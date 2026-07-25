@@ -2,11 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   AlertCircle,
-  ArrowDownRight,
   ArrowRight,
-  ArrowUpRight,
-  BarChart3,
-  Bell,
   CalendarDays,
   Check,
   CheckCircle2,
@@ -16,142 +12,31 @@ import {
   Clock3,
   ExternalLink,
   FileText,
-  HelpCircle,
   History,
-  Home,
-  Instagram,
   LayoutDashboard,
   Link2,
-  LockKeyhole,
   Menu,
-  MessageCircle,
-  MoreHorizontal,
   PenLine,
   Plus,
   Search,
   Send,
   Settings,
-  Sparkles,
-  Target,
   Trash2,
   TrendingUp,
   Users,
   X,
-  Zap,
 } from "lucide-react";
 import "./styles.css";
 
 const members = [
-  {
-    id: 1,
-    name: "火华",
-    initials: "火",
-    color: "#d36c47",
-    projects: ["自媒体", "团队系统"],
-    work: "确认跟进台首页结构，整理第一版填写字段",
-    result: "完成产品框架判断，进入可点击原型阶段",
-    tomorrow: "测试填写流程，删掉没有价值的字段",
-    status: "进行中",
-    progress: 72,
-    time: "18:42",
-  },
-  {
-    id: 2,
-    name: "麦橙",
-    initials: "麦",
-    color: "#627c69",
-    projects: ["冥想知识地图"],
-    work: "整理呼吸练习相关资料，校对知识节点",
-    result: "确认 12 个节点关系，补充 4 个来源",
-    tomorrow: "完成第二层分类并交叉检查",
-    status: "已完成",
-    progress: 100,
-    time: "18:16",
-  },
-  {
-    id: 3,
-    name: "佳昌",
-    initials: "佳",
-    color: "#6b7f9f",
-    projects: ["小红书"],
-    work: "复盘近 7 天封面表现，调整选题表达",
-    result: "产出 3 版封面方向，发布 1 篇图文",
-    tomorrow: "观察发布后 24 小时数据",
-    status: "等待反馈",
-    progress: 64,
-    time: "17:55",
-    blocker: "需要确认下一批内容是否统一使用人物封面",
-    help: "需要团队确认",
-    owner: "火华",
-  },
-  {
-    id: 4,
-    name: "大昌",
-    initials: "大",
-    color: "#a26e55",
-    projects: ["车机", "产品开发"],
-    work: "测试语音入口与驾驶场景下的操作路径",
-    result: "记录 6 个高频误触点，提交交互修改建议",
-    tomorrow: "和开发确认修改优先级",
-    status: "进行中",
-    progress: 58,
-    time: "17:21",
-  },
-  {
-    id: 5,
-    name: "小昌",
-    initials: "小",
-    color: "#7a6e91",
-    projects: ["产品开发"],
-    work: "联调内容录入和历史记录接口",
-    result: "录入流程已通，历史筛选仍有异常",
-    tomorrow: "修复日期筛选并补充空状态",
-    status: "进行中",
-    progress: 81,
-    time: "16:48",
-    blocker: "测试环境偶发丢失草稿，暂时无法稳定复现",
-    help: "自己处理中",
-    owner: "小昌",
-  },
-  {
-    id: 6,
-    name: "阿宝",
-    initials: "宝",
-    color: "#ad8450",
-    projects: ["店铺"],
-    work: "更新商品详情并检查咨询话术",
-    result: "完成 8 个商品页面更新，新增 2 条问答",
-    tomorrow: "整理本周咨询中的重复问题",
-    status: "已完成",
-    progress: 100,
-    time: "16:32",
-  },
-  {
-    id: 7,
-    name: "陈硕",
-    initials: "陈",
-    color: "#69858a",
-    projects: ["知识库"],
-    work: "草稿已保存，尚未提交完整进展",
-    result: "—",
-    tomorrow: "—",
-    status: "草稿",
-    progress: 35,
-    time: "15:06",
-  },
-  {
-    id: 8,
-    name: "清源",
-    initials: "清",
-    color: "#989b97",
-    projects: [],
-    work: "今天还没有提交进度",
-    result: "—",
-    tomorrow: "—",
-    status: "未填写",
-    progress: 0,
-    time: "—",
-  },
+  { id: 1, name: "火华", initials: "火", color: "#d36c47" },
+  { id: 2, name: "麦橙", initials: "麦", color: "#627c69" },
+  { id: 3, name: "佳昌", initials: "佳", color: "#6b7f9f" },
+  { id: 4, name: "大昌", initials: "大", color: "#a26e55" },
+  { id: 5, name: "小昌", initials: "小", color: "#7a6e91" },
+  { id: 6, name: "阿宝", initials: "宝", color: "#ad8450" },
+  { id: 7, name: "陈硕", initials: "陈", color: "#69858a" },
+  { id: 8, name: "清源", initials: "清", color: "#989b97" },
 ];
 
 const observerMember = {
@@ -191,60 +76,41 @@ const readDailyEntry = (memberId, dateKey) => {
   }
 };
 
-const socialData = [
-  {
-    key: "x",
-    name: "X / Twitter",
-    short: "𝕏",
-    color: "#252825",
-    posts: 3,
-    exposure: "48,260",
-    engagement: "1,842",
-    followers: 38,
-    delta: 12.4,
-    owners: ["火", "麦"],
-  },
-  {
-    key: "red",
-    name: "小红书",
-    short: "RED",
-    color: "#d4564f",
-    posts: 2,
-    exposure: "63,890",
-    engagement: "3,206",
-    followers: 76,
-    delta: 24.8,
-    owners: ["佳", "火", "宝"],
-  },
-  {
-    key: "douyin",
-    name: "抖音",
-    short: "抖",
-    color: "#536f73",
-    posts: 2,
-    exposure: "12,410",
-    engagement: "982",
-    followers: 17,
-    delta: -6.2,
-    owners: ["大", "小"],
-  },
-];
+const readAllDailyEntries = () => {
+  const entries = [];
+  try {
+    for (let index = 0; index < window.localStorage.length; index += 1) {
+      const key = window.localStorage.key(index);
+      if (!key?.startsWith("daily-entry:")) continue;
+      const value = window.localStorage.getItem(key);
+      if (!value) continue;
+      const entry = JSON.parse(value);
+      if (entry?.memberId && entry?.date) entries.push(entry);
+    }
+  } catch {
+    return [];
+  }
+  return entries.sort((first, second) => {
+    const dateComparison = String(second.date).localeCompare(String(first.date));
+    if (dateComparison !== 0) return dateComparison;
+    return String(second.updatedAt || "").localeCompare(String(first.updatedAt || ""));
+  });
+};
 
-const historyRows = [
-  { date: "07月25日", member: "火华", project: "团队系统", result: "确认首页结构并进入原型阶段", social: "发布 1 条 · 曝光 18,420", state: "已提交" },
-  { date: "07月25日", member: "佳昌", project: "小红书", result: "产出 3 版封面方向", social: "发布 1 篇 · 曝光 31,250", state: "已提交" },
-  { date: "07月24日", member: "麦橙", project: "冥想知识地图", result: "补齐呼吸练习资料来源", social: "未填写平台数据", state: "已提交" },
-  { date: "07月24日", member: "大昌", project: "车机", result: "完成第一轮车内语音测试", social: "发布 1 条 · 播放 8,980", state: "已提交" },
-  { date: "07月23日", member: "火华", project: "自媒体", result: "确认本周内容主题", social: "发布 2 条 · 曝光 42,700", state: "已提交" },
+const formatShortDate = (dateKey) => {
+  const [, month, day] = String(dateKey).split("-");
+  return month && day ? `${month}月${day}日` : dateKey;
+};
+
+const socialData = [
+  { key: "x", name: "X / Twitter", short: "𝕏", color: "#252825" },
+  { key: "red", name: "小红书", short: "RED", color: "#d4564f" },
+  { key: "douyin", name: "抖音", short: "抖", color: "#536f73" },
 ];
 
 const SOCIAL_ACCOUNT_STORAGE_KEY = "genjintai-social-accounts";
 const socialAccountPlatforms = ["X / Twitter", "小红书", "抖音", "视频号", "B站", "公众号"];
-const initialSocialAccounts = [
-  { id: "account-x-1", platform: "X / Twitter", name: "团队主账号", owner: "火华", url: "https://x.com/", isExample: true },
-  { id: "account-red-1", platform: "小红书", name: "内容实验账号", owner: "佳昌", url: "https://www.xiaohongshu.com/", isExample: true },
-  { id: "account-douyin-1", platform: "抖音", name: "产品观察账号", owner: "大昌", url: "https://www.douyin.com/", isExample: true },
-];
+const DEMO_SOCIAL_ACCOUNT_IDS = new Set(["account-x-1", "account-red-1", "account-douyin-1"]);
 const socialMetricFields = [
   { key: "posts", label: "发布内容", unit: "条" },
   { key: "exposure", label: "曝光量 / 播放量", unit: "次" },
@@ -257,13 +123,10 @@ const socialMetricFields = [
 const readSocialAccounts = () => {
   try {
     const stored = window.localStorage.getItem(SOCIAL_ACCOUNT_STORAGE_KEY);
-    if (!stored) return initialSocialAccounts;
-    const exampleIds = new Set(initialSocialAccounts.map((account) => account.id));
-    return JSON.parse(stored).map((account) =>
-      exampleIds.has(account.id) ? { ...account, isExample: true } : account
-    );
+    if (!stored) return [];
+    return JSON.parse(stored).filter((account) => !DEMO_SOCIAL_ACCOUNT_IDS.has(account.id));
   } catch {
-    return initialSocialAccounts;
+    return [];
   }
 };
 
@@ -379,12 +242,6 @@ function Sidebar({ page, setPage, mobileOpen, setMobileOpen, currentMember, onSw
     { id: "history", label: "历史记录", icon: History },
     { id: "socialAccounts", label: "自媒体账户", icon: Link2 },
   ].filter((item) => !(currentMember.isObserver && item.id === "entry"));
-  const future = [
-    { label: "项目跟进", icon: Target },
-    { label: "信息跟进", icon: Sparkles },
-    { label: "用户反馈", icon: MessageCircle },
-    { label: "周期复盘", icon: BarChart3 },
-  ];
   return (
     <>
       {mobileOpen && <button className="mobile-scrim" onClick={() => setMobileOpen(false)} aria-label="关闭导航" />}
@@ -415,21 +272,6 @@ function Sidebar({ page, setPage, mobileOpen, setMobileOpen, currentMember, onSw
               >
                 <Icon size={18} />
                 <span>{item.label}</span>
-                {item.id === "entry" && <i className="nav-dot" />}
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className="side-label future-title">后续能力</div>
-        <nav className="nav-list future-nav">
-          {future.map((item) => {
-            const Icon = item.icon;
-            return (
-              <button key={item.label} disabled>
-                <Icon size={17} />
-                <span>{item.label}</span>
-                <LockKeyhole size={13} className="lock" />
               </button>
             );
           })}
@@ -447,10 +289,9 @@ function Sidebar({ page, setPage, mobileOpen, setMobileOpen, currentMember, onSw
           <Avatar member={currentMember} small />
           <div>
             <strong>{currentMember.name}</strong>
-            {currentMember.isObserver && <span>查看与维护</span>}
+            {currentMember.isObserver && <span>查看数据</span>}
             <button onClick={onSwitchMember}>切换成员</button>
           </div>
-          <MoreHorizontal size={17} />
         </div>
       </aside>
     </>
@@ -471,7 +312,7 @@ function Topbar({ page, setMobileOpen, currentMember, currentEntry }) {
   };
   const entryState =
     currentMember.isObserver
-      ? "查看与维护"
+      ? "数据查看"
       : currentEntry?.submissionStatus === "submitted"
         ? "今日已提交"
         : "今日未提交";
@@ -490,14 +331,13 @@ function Topbar({ page, setMobileOpen, currentMember, currentEntry }) {
         <span className={`save-state ${!isSubmitted ? "not-started" : ""} ${currentMember.isObserver ? "observer-state" : ""}`}>
           {currentMember.isObserver ? <Settings size={15} /> : isSubmitted ? <CheckCircle2 size={15} /> : <Clock3 size={15} />} {entryState}
         </span>
-        <button className="icon-button" aria-label="通知"><Bell size={18} /><i /></button>
         <Avatar member={currentMember} small />
       </div>
     </header>
   );
 }
 
-function StatCard({ label, value, suffix, note, icon: Icon, accent, trend }) {
+function StatCard({ label, value, suffix, note, icon: Icon, accent }) {
   return (
     <article className={`stat-card ${accent ? "stat-accent" : ""}`}>
       <div className="stat-head">
@@ -505,11 +345,7 @@ function StatCard({ label, value, suffix, note, icon: Icon, accent, trend }) {
         <span className="stat-icon"><Icon size={17} /></span>
       </div>
       <div className="stat-value">{value}<small>{suffix}</small></div>
-      <div className="stat-note">
-        {trend === "up" && <ArrowUpRight size={14} />}
-        {trend === "down" && <ArrowDownRight size={14} />}
-        {note}
-      </div>
+      <div className="stat-note">{note}</div>
     </article>
   );
 }
@@ -521,7 +357,7 @@ function MemberRow({ member, onOpen }) {
         <Avatar member={member} />
         <div>
           <strong>{member.name}</strong>
-          <span>{member.projects.length ? member.projects.join(" · ") : "尚未选择项目"}</span>
+          <span>{member.status === "已提交" ? "今日记录已提交" : member.status === "草稿" ? "有一份未提交草稿" : "今日尚未填写"}</span>
         </div>
       </div>
       <div className="member-main">
@@ -560,7 +396,6 @@ function SocialCard({ item }) {
           {item.owners.map((owner, index) => <i key={owner} style={{ zIndex: 4 - index }}>{owner}</i>)}
         </div>
         <span>{item.owners.length ? `${item.owners.length} 位成员已提交` : "今天还没有提交数据"}</span>
-        <ChevronRight size={15} />
       </div>
     </article>
   );
@@ -609,6 +444,8 @@ function Dashboard({ setPage, openMember, currentMember, todayEntries }) {
   const totalExposure = socialSummary.reduce((sum, item) => sum + item.exposureValue, 0);
   const submittedPercentage = Math.round((submittedEntries.length / members.length) * 100);
   const filledSocialAccounts = socialSummary.reduce((sum, item) => sum + item.accountCount, 0);
+  const currentDateKey = formatDateKey(new Date());
+  const [, currentMonth, currentDay] = currentDateKey.split("-");
   const filtered = useMemo(() => {
     if (filter === "全部") return dashboardMembers;
     if (filter === "有卡点") return dashboardMembers.filter((member) => member.blocker);
@@ -619,12 +456,12 @@ function Dashboard({ setPage, openMember, currentMember, todayEntries }) {
     <div className="page dashboard-page">
       <div className="page-heading">
         <div>
-          <div className="eyebrow"><span /> SATURDAY · 07 / 25</div>
+          <div className="eyebrow"><span /> TODAY · {currentMonth} / {currentDay}</div>
           <h1>今天，团队推进到了这里</h1>
           <p>先看结果和卡点，再决定下一步需要谁介入。</p>
         </div>
         {currentMember.isObserver ? (
-          <span className="observer-badge"><Settings size={16} /> 查看与维护视角</span>
+          <span className="observer-badge"><Settings size={16} /> 数据查看视角</span>
         ) : (
           <button className="primary-button" onClick={() => setPage("entry")}><PenLine size={17} /> 填写今日进度</button>
         )}
@@ -676,7 +513,6 @@ function Dashboard({ setPage, openMember, currentMember, todayEntries }) {
         <section className="section-card">
           <div className="section-heading compact">
             <div><h2>今日自媒体数据</h2><p>只展示今天发生的变化</p></div>
-            <button className="text-button">查看明细 <ArrowRight size={15} /></button>
           </div>
           <div className="social-list">
             {socialSummary.map((item) => <SocialCard key={item.key} item={item} />)}
@@ -692,7 +528,6 @@ function Dashboard({ setPage, openMember, currentMember, todayEntries }) {
               <div className="blocker-list">
                 {blockerMembers.map((member) => <BlockerItem key={member.id} member={member} />)}
               </div>
-              <button className="all-blockers">查看全部卡点 <ArrowRight size={15} /></button>
             </>
           ) : (
             <div className="blocker-empty"><CheckCircle2 size={20} /><strong>今天还没有提交卡点</strong></div>
@@ -711,15 +546,11 @@ function Entry({ setPage, currentMember, onEntryChange }) {
   const yesterdayKey = formatDateKey(yesterday);
   const storedTodayEntry = readDailyEntry(currentMember.id, todayKey);
   const storedYesterdayEntry = readDailyEntry(currentMember.id, yesterdayKey);
-  const fallbackDeliveries =
-    currentMember.status === "未填写" ? [""] : [currentMember.work];
-  const fallbackTomorrow =
-    currentMember.tomorrow === "—" ? "" : currentMember.tomorrow;
+  const fallbackDeliveries = [""];
+  const fallbackTomorrow = "";
   const yesterdayPlan =
     storedYesterdayEntry?.tomorrowPlan?.trim() ||
-    (fallbackTomorrow
-      ? fallbackTomorrow
-      : "昨天没有留下需要继续推进的事项。");
+    "昨天没有留下需要继续推进的事项。";
 
   const [availableSocialAccounts] = useState(readSocialAccounts);
   const [platform, setPlatform] = useState(() => {
@@ -1014,7 +845,7 @@ function Entry({ setPage, currentMember, onEntryChange }) {
                     onClick={() => toggleSocialAccount(account.id)}
                   >
                     <i>{selected && <Check size={12} />}</i>
-                    <span><strong>{account.name}</strong><small>{account.platform}{account.isExample ? " · 示例数据" : ""}</small></span>
+                    <span><strong>{account.name}</strong><small>{account.platform}</small></span>
                     <ChevronDown size={15} />
                   </button>
                 );
@@ -1180,7 +1011,7 @@ function MemberLogin({ onLogin }) {
               }}
             >
               <Avatar member={observerMember} small />
-              <span><strong>思考中</strong><small>查看仪表盘并维护记录，不参与每日填写</small></span>
+              <span><strong>思考中</strong><small>查看仪表盘与历史记录，不参与每日填写</small></span>
               {name === observerMember.name ? <Check size={14} /> : <Settings size={14} />}
             </button>
           </div>
@@ -1355,7 +1186,7 @@ function SocialAccountsPage() {
             return (
               <div className="account-row" key={account.id}>
                 <span><i className={`account-platform platform-${account.platform.replace(/[^a-zA-Z]/g, "").toLowerCase() || "cn"}`}>{account.platform === "X / Twitter" ? "𝕏" : account.platform.slice(0, 1)}</i>{account.platform}</span>
-                <strong className="account-name">{account.name}{account.isExample && <small>示例数据</small>}</strong>
+                <strong className="account-name">{account.name}</strong>
                 <span className="account-owner"><Avatar member={owner} small />{account.owner}</span>
                 <a href={account.url} target="_blank" rel="noreferrer">
                   <span>{account.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}</span>
@@ -1379,7 +1210,93 @@ function SocialAccountsPage() {
   );
 }
 
-function HistoryPage({ openMember }) {
+function HistoryPage({ openMember, entries }) {
+  const [query, setQuery] = useState("");
+  const [dateRange, setDateRange] = useState("7");
+  const [memberFilter, setMemberFilter] = useState("all");
+  const [platformFilter, setPlatformFilter] = useState("all");
+  const accounts = readSocialAccounts();
+  const submittedEntries = entries.filter((entry) => entry.submissionStatus === "submitted");
+  const deliveryCount = submittedEntries.reduce(
+    (sum, entry) => sum + (entry.deliveries?.filter((item) => item.trim()).length || 0),
+    0
+  );
+  const blockerCount = submittedEntries.filter((entry) => entry.blockerType !== "none").length;
+
+  const getEntryPlatforms = (entry) => {
+    const platforms = new Set();
+    Object.entries(entry.socialMetrics || {}).forEach(([accountId, metric]) => {
+      if (!metric?.enabled) return;
+      const account = accounts.find((item) => item.id === accountId);
+      if (account) platforms.add(account.platform);
+    });
+    return [...platforms];
+  };
+
+  const getEntrySocialSummary = (entry) => {
+    let posts = 0;
+    let exposure = 0;
+    let accountCount = 0;
+    Object.entries(entry.socialMetrics || {}).forEach(([accountId, metric]) => {
+      if (!metric?.enabled || !accounts.some((account) => account.id === accountId)) return;
+      posts += numberValue(metric.posts);
+      exposure += numberValue(metric.exposure);
+      accountCount += 1;
+    });
+    return accountCount
+      ? `${accountCount} 个账户 · 发布 ${posts} 条 · 曝光 ${exposure.toLocaleString("zh-CN")}`
+      : "未填写自媒体数据";
+  };
+
+  const filteredEntries = entries.filter((entry) => {
+    const member = members.find((item) => String(item.id) === String(entry.memberId));
+    const normalizedQuery = query.trim().toLowerCase();
+    const searchableText = [
+      member?.name,
+      ...(entry.deliveries || []),
+      entry.discovery,
+      entry.blockerDescription,
+      entry.tomorrowPlan,
+    ].filter(Boolean).join(" ").toLowerCase();
+    const matchesQuery = !normalizedQuery || searchableText.includes(normalizedQuery);
+    const matchesMember = memberFilter === "all" || String(entry.memberId) === memberFilter;
+    const platforms = getEntryPlatforms(entry);
+    const matchesPlatform = platformFilter === "all" || platforms.includes(platformFilter);
+    const entryDate = new Date(`${entry.date}T00:00:00`);
+    const cutoff = new Date();
+    cutoff.setHours(0, 0, 0, 0);
+    cutoff.setDate(cutoff.getDate() - Number(dateRange || 0) + 1);
+    const matchesDate = dateRange === "all" || entryDate >= cutoff;
+    return matchesQuery && matchesMember && matchesPlatform && matchesDate;
+  });
+
+  const exportHistory = () => {
+    const escapeCsv = (value) => `"${String(value ?? "").replaceAll('"', '""')}"`;
+    const rows = filteredEntries.map((entry) => {
+      const member = members.find((item) => String(item.id) === String(entry.memberId));
+      return [
+        entry.date,
+        member?.name || entry.memberName,
+        entry.submissionStatus === "submitted" ? "已提交" : "草稿",
+        (entry.deliveries || []).filter(Boolean).join("；"),
+        entry.discovery,
+        entry.blockerDescription,
+        entry.tomorrowPlan,
+        getEntrySocialSummary(entry),
+      ].map(escapeCsv).join(",");
+    });
+    const csv = [
+      ["日期", "成员", "状态", "交付", "最大发现", "卡点", "明日计划", "自媒体数据"].map(escapeCsv).join(","),
+      ...rows,
+    ].join("\n");
+    const blobUrl = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = blobUrl;
+    link.download = `跟进台历史记录-${formatDateKey(new Date())}.csv`;
+    link.click();
+    URL.revokeObjectURL(blobUrl);
+  };
+
   return (
     <div className="page history-page">
       <div className="page-heading">
@@ -1388,91 +1305,172 @@ function HistoryPage({ openMember }) {
           <h1>回看真实发生过的变化</h1>
           <p>不是归档日报，而是找到项目如何一步步走到今天。</p>
         </div>
-        <button className="secondary-button"><FileText size={16} /> 导出记录</button>
+        <button className="secondary-button" onClick={exportHistory} disabled={!filteredEntries.length}>
+          <FileText size={16} /> 导出当前结果
+        </button>
       </div>
       <section className="history-summary">
-        <div><span>本周记录</span><strong>31</strong><small>条</small></div>
-        <div><span>产生结果</span><strong>76</strong><small>项</small></div>
-        <div><span>已解决卡点</span><strong>9</strong><small>/ 12</small></div>
-        <p>过去 7 天，团队最明显的变化是：<strong>从记录“做了什么”，逐渐转向记录“产生了什么结果”。</strong></p>
+        <div><span>全部记录</span><strong>{entries.length}</strong><small>条</small></div>
+        <div><span>正式提交</span><strong>{submittedEntries.length}</strong><small>条</small></div>
+        <div><span>交付事项</span><strong>{deliveryCount}</strong><small>项</small></div>
+        <p>已提交记录中共有 <strong>{blockerCount} 个卡点</strong>。草稿会保留在列表中，但不会进入首页统计。</p>
       </section>
       <section className="section-card history-card">
         <div className="history-tools">
-          <div className="search-box"><Search size={16} /><input placeholder="搜索结果、项目或成员" /></div>
-          <button>最近 7 天 <ChevronDown size={15} /></button>
-          <button>全部成员 <ChevronDown size={15} /></button>
-          <button>全部项目 <ChevronDown size={15} /></button>
+          <div className="search-box">
+            <Search size={16} />
+            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索交付、发现、卡点或成员" />
+          </div>
+          <label>
+            <select value={dateRange} onChange={(event) => setDateRange(event.target.value)}>
+              <option value="7">最近 7 天</option>
+              <option value="30">最近 30 天</option>
+              <option value="all">全部日期</option>
+            </select>
+            <ChevronDown size={14} />
+          </label>
+          <label>
+            <select value={memberFilter} onChange={(event) => setMemberFilter(event.target.value)}>
+              <option value="all">全部成员</option>
+              {members.map((member) => <option key={member.id} value={String(member.id)}>{member.name}</option>)}
+            </select>
+            <ChevronDown size={14} />
+          </label>
+          <label>
+            <select value={platformFilter} onChange={(event) => setPlatformFilter(event.target.value)}>
+              <option value="all">全部平台</option>
+              {socialData.map((platform) => <option key={platform.key} value={platform.name}>{platform.name}</option>)}
+            </select>
+            <ChevronDown size={14} />
+          </label>
         </div>
         <div className="history-table">
-          <div className="history-head"><span>日期</span><span>成员 / 项目</span><span>当天产生的结果</span><span>自媒体数据</span><span>状态</span><span /></div>
-          {historyRows.map((row, index) => {
-            const member = members.find((m) => m.name === row.member) || members[0];
+          <div className="history-head"><span>日期</span><span>成员</span><span>当天记录</span><span>自媒体数据</span><span>状态</span><span /></div>
+          {filteredEntries.map((entry) => {
+            const member = members.find((item) => String(item.id) === String(entry.memberId)) || members[0];
+            const detailMember = buildDashboardMembers([entry]).find((item) => item.id === member.id);
             return (
-              <button className="history-row" key={`${row.date}-${index}`} onClick={() => openMember(member)}>
-                <span>{row.date}</span>
-                <span className="history-person"><Avatar member={member} small /><i><strong>{row.member}</strong><small>{row.project}</small></i></span>
-                <span>{row.result}</span>
-                <span>{row.social}</span>
-                <span><i className="status green">{row.state}</i></span>
+              <button className="history-row" key={`${entry.memberId}-${entry.date}`} onClick={() => openMember(detailMember)}>
+                <span>{formatShortDate(entry.date)}</span>
+                <span className="history-person">
+                  <Avatar member={member} small />
+                  <i><strong>{member.name}</strong><small>{formatEntryTime(entry.updatedAt)} 更新</small></i>
+                </span>
+                <span>{entry.discovery || entry.deliveries?.find(Boolean) || "未填写当天记录"}</span>
+                <span>{getEntrySocialSummary(entry)}</span>
+                <span><i className={`status ${entry.submissionStatus === "submitted" ? "green" : "gray"}`}>{entry.submissionStatus === "submitted" ? "已提交" : "草稿"}</i></span>
                 <ChevronRight size={16} />
               </button>
             );
           })}
+          {!filteredEntries.length && (
+            <div className="history-empty">
+              <History size={22} />
+              <strong>没有符合条件的记录</strong>
+              <span>{entries.length ? "调整搜索或筛选条件后再试。" : "保存草稿或提交今日进度后，记录会出现在这里。"}</span>
+            </div>
+          )}
         </div>
       </section>
     </div>
   );
 }
 
-function MemberDrawer({ member, onClose, currentMember }) {
+function MemberDrawer({ member, onClose }) {
   if (!member) return null;
+  const entry = member.entry;
+  const helper = members.find(
+    (item) => String(item.id) === String(entry?.blockerAssigneeId)
+  );
+  const accounts = readSocialAccounts();
+  const socialRecords = Object.entries(entry?.socialMetrics || {})
+    .filter(([, metric]) => metric?.enabled)
+    .map(([accountId, metric]) => ({
+      account: accounts.find((item) => item.id === accountId),
+      metric,
+    }))
+    .filter((record) => record.account);
+  const entryDate = entry?.date
+    ? new Date(`${entry.date}T00:00:00`)
+    : null;
+
   return (
     <>
       <button className="drawer-scrim" onClick={onClose} aria-label="关闭详情" />
       <aside className="drawer">
         <div className="drawer-head">
-          <span>今日进度详情</span>
+          <span>进度记录详情</span>
           <button onClick={onClose}><X size={19} /></button>
         </div>
         <div className="drawer-person">
           <Avatar member={member} />
-          <div><h2>{member.name}</h2><p>{member.projects.join(" · ") || "未选择项目"}</p></div>
+          <div><h2>{member.name}</h2><p>{entry ? "成员每日记录" : "当天暂无记录"}</p></div>
           <span className={`status ${statusClass[member.status]}`}>{member.status}</span>
         </div>
-        <div className="drawer-meta">
-          <span><CalendarDays size={14} /> 2026年7月25日</span>
-          <span><Clock3 size={14} /> {member.time} 更新</span>
-        </div>
-        <div className="drawer-section">
-          <label>今天主要推进</label>
-          <p>{member.work}</p>
-        </div>
-        <div className="drawer-section result">
-          <label><CheckCircle2 size={14} /> 今天产生的结果</label>
-          <p>{member.result}</p>
-        </div>
-        <div className="drawer-section">
-          <label>当前进度</label>
-          <div className="drawer-progress"><i><span style={{ width: `${member.progress}%` }} /></i><strong>{member.progress}%</strong></div>
-        </div>
-        {member.blocker && (
-          <div className="drawer-section blocker">
-            <label><AlertCircle size={14} /> 当前卡点</label>
-            <p>{member.blocker}</p>
-            <span>{member.help} · 跟进人：{member.owner}</span>
-          </div>
-        )}
-        <div className="drawer-section tomorrow">
-          <label><ArrowRight size={14} /> 明日动作</label>
-          <p>{member.tomorrow}</p>
-        </div>
-        {currentMember.isObserver ? (
+        {entry ? (
           <>
-            <button className="primary-button drawer-action" disabled>编辑记录（待数据接通） <Settings size={16} /></button>
-            <p className="observer-edit-note">你拥有记录维护权限。正式编辑将在数据保存功能接通后启用。</p>
+            <div className="drawer-meta">
+              <span><CalendarDays size={14} /> {formatDisplayDate(entryDate)}</span>
+              <span><Clock3 size={14} /> {formatEntryTime(entry.updatedAt)} 更新</span>
+            </div>
+            <div className="drawer-section">
+              <label>今天交付了什么</label>
+              <ol className="drawer-deliveries">
+                {(entry.deliveries || []).filter(Boolean).map((delivery, index) => (
+                  <li key={`${delivery}-${index}`}>{delivery}</li>
+                ))}
+              </ol>
+            </div>
+            <div className="drawer-section result">
+              <label><CheckCircle2 size={14} /> 今天最大的发现</label>
+              <p>{entry.discovery || "未填写"}</p>
+            </div>
+            {entry.blockerType !== "none" && (
+              <div className="drawer-section blocker">
+                <label><AlertCircle size={14} /> 今天遇到的卡点</label>
+                <p>{entry.blockerDescription || "未填写具体内容"}</p>
+                <span>
+                  {entry.blockerType === "team"
+                    ? helper
+                      ? `需要 ${helper.name} 协助处理`
+                      : "需要团队协助，尚未指定成员"
+                    : "由本人继续处理"}
+                </span>
+              </div>
+            )}
+            <div className="drawer-section tomorrow">
+              <label><ArrowRight size={14} /> 明天继续做什么</label>
+              <p>{entry.tomorrowPlan || "未填写"}</p>
+            </div>
+            <div className="drawer-section">
+              <label>自媒体数据</label>
+              {socialRecords.length ? (
+                <div className="drawer-social-list">
+                  {socialRecords.map(({ account, metric }) => (
+                    <article key={account.id}>
+                      <div>
+                        <strong>{account.name}</strong>
+                        <span>{account.platform}</span>
+                      </div>
+                      <p>
+                        发布 {numberValue(metric.posts)} 条 ·
+                        曝光 {numberValue(metric.exposure).toLocaleString("zh-CN")} 次 ·
+                        新增粉丝 {numberValue(metric.newFollowers)} 人
+                      </p>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <p className="drawer-empty-text">这条记录没有填写自媒体数据。</p>
+              )}
+            </div>
           </>
         ) : (
-          <button className="primary-button drawer-action">进入完整记录 <ArrowRight size={16} /></button>
+          <div className="drawer-empty">
+            <History size={24} />
+            <strong>当天没有保存或提交记录</strong>
+            <span>成员保存草稿或提交进度后，完整内容会显示在这里。</span>
+          </div>
         )}
       </aside>
     </>
@@ -1489,9 +1487,13 @@ function App() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [entryRevision, setEntryRevision] = useState(0);
   const todayKey = formatDateKey(new Date());
-  const todayEntries = useMemo(
-    () => members.map((member) => readDailyEntry(member.id, todayKey)).filter(Boolean),
+  const allEntries = useMemo(
+    () => readAllDailyEntries(),
     [entryRevision, currentMember?.id, todayKey]
+  );
+  const todayEntries = useMemo(
+    () => allEntries.filter((entry) => entry.date === todayKey),
+    [allEntries, todayKey]
   );
   const submittedCount = todayEntries.filter(
     (entry) => entry.submissionStatus === "submitted"
@@ -1546,10 +1548,10 @@ function App() {
             onEntryChange={() => setEntryRevision((current) => current + 1)}
           />
         )}
-        {page === "history" && <HistoryPage openMember={setDrawerMember} />}
+        {page === "history" && <HistoryPage openMember={setDrawerMember} entries={allEntries} />}
         {page === "socialAccounts" && <SocialAccountsPage />}
       </div>
-      <MemberDrawer member={drawerMember} onClose={() => setDrawerMember(null)} currentMember={currentMember} />
+      <MemberDrawer member={drawerMember} onClose={() => setDrawerMember(null)} />
     </div>
   );
 }
