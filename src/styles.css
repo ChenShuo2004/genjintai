@@ -218,7 +218,18 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .yesterday-callout > div:nth-child(2) { display: grid; gap: 3px; flex: 1; }
 .yesterday-callout span { color: #718076; font-size: 9px; }
 .yesterday-callout strong { font-size: 11px; font-weight: 550; }
-.yesterday-callout button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #cbd7cc; border-radius: 8px; background: rgba(255,255,255,.7); color: var(--moss); font-size: 9px; padding: 7px 10px; cursor: pointer; }
+.previous-plan-check {
+  display: inline-flex; align-items: center; gap: 7px; padding: 8px 10px; border: 1px solid #cbd7cc;
+  border-radius: 9px; color: var(--moss); background: rgba(255,255,255,.72); cursor: pointer;
+}
+.previous-plan-check input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.previous-plan-check > i {
+  width: 17px; height: 17px; display: grid; place-items: center; border: 1px solid #aebcaf;
+  border-radius: 5px; color: white; background: white; font-style: normal;
+}
+.previous-plan-check.checked { border-color: #91a795; background: #f6faf5; }
+.previous-plan-check.checked > i { border-color: var(--moss); background: var(--moss); }
+.previous-plan-check > span { color: var(--moss-dark); font-size: 9px; font-weight: 600; white-space: nowrap; }
 .entry-layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(330px, .8fr); gap: 16px; align-items: start; }
 .form-card, .social-form-card { background: white; border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
 .social-form-card { position: sticky; top: 84px; }
@@ -229,9 +240,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .field { display: grid; gap: 9px; margin-bottom: 23px; }
 .field > label { font-size: 11px; font-weight: 650; }
 .field label em { color: var(--clay); font-style: normal; font-weight: 500; font-size: 8px; margin-left: 4px; }
-.project-pills { display: flex; flex-wrap: wrap; gap: 7px; }
-.project-pills button { display: inline-flex; align-items: center; gap: 5px; padding: 7px 9px; border-radius: 8px; border: 1px dashed #cfd4ce; background: white; color: #788079; font-size: 9px; cursor: pointer; }
-.project-pills button.selected { border-style: solid; border-color: #cad7cb; background: var(--moss-soft); color: var(--moss-dark); }
 .work-items { display: grid; gap: 8px; }
 .work-input { display: flex; align-items: center; gap: 9px; border: 1px solid var(--line-strong); border-radius: 10px; padding: 0 10px; }
 .work-input:focus-within { border-color: #92a698; box-shadow: 0 0 0 3px rgba(83,110,91,.08); }
@@ -243,12 +251,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .field textarea:focus { border-color: #92a698; box-shadow: 0 0 0 3px rgba(83,110,91,.08); }
 .field textarea.short { min-height: 72px; }
 .field > small { color: #9aa09a; font-size: 8px; }
-.two-fields { display: grid; grid-template-columns: 1fr 1.4fr; gap: 16px; }
-.select-input { display: flex; justify-content: space-between; align-items: center; background: white; border: 1px solid var(--line-strong); border-radius: 10px; padding: 11px 12px; font-size: 10px; cursor: pointer; }
-.progress-field label { display: flex; justify-content: space-between; }
-.progress-field label strong { color: var(--moss); font: 700 11px Arial; }
-.progress-field input { accent-color: var(--moss); width: 100%; }
-.progress-field > div { display: flex; justify-content: space-between; color: #a0a6a0; font-size: 8px; }
 .choice-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .choice-grid button { display: flex; align-items: flex-start; gap: 8px; text-align: left; border: 1px solid var(--line); background: white; border-radius: 10px; padding: 11px; cursor: pointer; }
 .choice-grid button > i { width: 15px; height: 15px; border-radius: 50%; border: 1px solid #cbd1cb; display: grid; place-items: center; color: white; margin-top: 1px; flex: 0 0 auto; }
@@ -257,6 +259,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .choice-grid button span { color: var(--muted); font-size: 8px; }
 .choice-grid button.selected { border-color: #91a495; background: #f5f8f4; }
 .choice-grid button.selected > i { background: var(--moss); border-color: var(--moss); }
+.blocker-detail-field { margin-top: -10px; padding: 14px; border-radius: 11px; background: var(--clay-soft); border: 1px solid #f0d5c8; }
+.blocker-detail-field textarea { border-color: #e3c2b3; background: rgba(255,255,255,.82); }
+.form-error { display: flex; align-items: center; gap: 7px; padding: 10px 12px; margin-top: -8px; border-radius: 9px; color: #ad5a3b; background: var(--clay-soft); font-size: 9px; }
 .platform-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 18px; }
 .platform-tabs button { border: 1px solid var(--line); border-radius: 9px; background: white; padding: 8px; font-size: 8px; cursor: pointer; }
 .platform-tabs button span { margin-right: 5px; font-weight: 750; }
@@ -461,7 +466,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   .social-card { display: block; }
   .social-metrics { margin: 16px 0 13px; }
   .social-foot { border-top: 1px solid #edf0eb; padding-top: 9px; }
-  .yesterday-callout button { display: none; }
+  .previous-plan-check > span { display: none; }
   .form-card, .social-form-card { padding: 18px 15px; }
   .two-fields, .choice-grid { grid-template-columns: 1fr; }
   .metric-fields { grid-template-columns: 1fr 1fr; }

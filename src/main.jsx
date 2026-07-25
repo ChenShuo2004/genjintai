@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   AlertCircle,
@@ -162,6 +162,32 @@ const observerMember = {
 const loginProfiles = [...members, observerMember];
 const MEMBER_STORAGE_KEY = "genjintai-current-member";
 
+const formatDateKey = (date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
+const formatTime = (date) =>
+  date.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
+
+const formatDisplayDate = (date) => {
+  const weekdays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+  return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日 · ${weekdays[date.getDay()]}`;
+};
+
+const dailyEntryKey = (memberId, dateKey) => `daily-entry:${memberId}:${dateKey}`;
+
+const readDailyEntry = (memberId, dateKey) => {
+  try {
+    const stored = window.localStorage.getItem(dailyEntryKey(memberId, dateKey));
+    return stored ? JSON.parse(stored) : null;
+  } catch {
+    return null;
+  }
+};
+
 const socialData = [
   {
     key: "x",
@@ -314,6 +340,11 @@ function Sidebar({ page, setPage, mobileOpen, setMobileOpen, currentMember, onSw
 }
 
 function Topbar({ page, setMobileOpen, currentMember }) {
+  const [currentDate, setCurrentDate] = useState(new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setCurrentDate(new Date()), 60000);
+    return () => window.clearInterval(timer);
+  }, []);
   const titles = {
     dashboard: "今日总览",
     entry: "填写进度",
@@ -337,7 +368,7 @@ function Topbar({ page, setMobileOpen, currentMember }) {
         </div>
       </div>
       <div className="topbar-right">
-        <span className="date-pill"><CalendarDays size={15} /> 2026年7月25日 · 周六</span>
+        <span className="date-pill"><CalendarDays size={15} /> {formatDisplayDate(currentDate)}</span>
         <span className={`save-state ${currentMember.status === "未填写" ? "not-started" : ""} ${currentMember.isObserver ? "observer-state" : ""}`}>
           {currentMember.isObserver ? <Settings size={15} /> : <CheckCircle2 size={15} />} {entryState}
         </span>
@@ -510,24 +541,98 @@ function Dashboard({ setPage, openMember, currentMember }) {
 }
 
 function Entry({ setPage, currentMember }) {
+  const now = new Date();
+  const todayKey = formatDateKey(now);
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const yesterdayKey = formatDateKey(yesterday);
+  const storedTodayEntry = readDailyEntry(currentMember.id, todayKey);
+  const storedYesterdayEntry = readDailyEntry(currentMember.id, yesterdayKey);
+  const fallbackDeliveries =
+    currentMember.status === "未填写" ? [""] : [currentMember.work];
+  const fallbackTomorrow =
+    currentMember.tomorrow === "—" ? "" : currentMember.tomorrow;
+  const yesterdayPlan =
+    storedYesterdayEntry?.tomorrowPlan?.trim() ||
+    (fallbackTomorrow
+      ? fallbackTomorrow
+      : "昨天没有留下需要继续推进的事项。");
+
   const [platform, setPlatform] = useState("red");
   const [saved, setSaved] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const [progress, setProgress] = useState(currentMember.progress);
-  const [blocker, setBlocker] = useState("none");
+  const [validationError, setValidationError] = useState("");
+  const [saveStatus, setSaveStatus] = useState("saved");
+  const [currentTime, setCurrentTime] = useState(new Date());
   const [items, setItems] = useState(
-    currentMember.status === "未填写" ? [""] : [currentMember.work]
+    storedTodayEntry?.deliveries?.length ? storedTodayEntry.deliveries : fallbackDeliveries
   );
-  const resultText = currentMember.result === "—" ? "" : currentMember.result;
-  const tomorrowText = currentMember.tomorrow === "—" ? "" : currentMember.tomorrow;
-  const yesterdayPlan = currentMember.projects.length
-    ? `继续推进「${currentMember.projects[0]}」相关工作，并记录当天产生的结果。`
-    : "先填写今天实际推进的事情。";
+  const [discovery, setDiscovery] = useState(storedTodayEntry?.discovery || "");
+  const [blocker, setBlocker] = useState(storedTodayEntry?.blockerType || "none");
+  const [blockerDescription, setBlockerDescription] = useState(
+    storedTodayEntry?.blockerDescription || ""
+  );
+  const [tomorrowPlan, setTomorrowPlan] = useState(
+    storedTodayEntry?.tomorrowPlan ?? fallbackTomorrow
+  );
+  const [previousPlanAdvanced, setPreviousPlanAdvanced] = useState(
+    storedTodayEntry?.previousPlanAdvanced || false
+  );
+
+  const createEntryRecord = (submissionStatus = "draft") => ({
+    version: 1,
+    memberId: currentMember.id,
+    memberName: currentMember.name,
+    date: todayKey,
+    deliveries: items,
+    discovery,
+    blockerType: blocker,
+    blockerDescription: blocker === "none" ? "" : blockerDescription,
+    tomorrowPlan,
+    previousPlanAdvanced,
+    submissionStatus,
+    updatedAt: new Date().toISOString(),
+  });
+
+  const persistEntry = (submissionStatus = "draft") => {
+    const record = createEntryRecord(submissionStatus);
+    window.localStorage.setItem(
+      dailyEntryKey(currentMember.id, todayKey),
+      JSON.stringify(record)
+    );
+    setSaveStatus("saved");
+    return record;
+  };
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setCurrentTime(new Date()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    setSaveStatus("saving");
+    const timer = window.setTimeout(() => {
+      persistEntry("draft");
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [items, discovery, blocker, blockerDescription, tomorrowPlan, previousPlanAdvanced]);
+
   const doSave = () => {
+    persistEntry("draft");
+    setValidationError("");
     setSaved(true);
     setTimeout(() => setSaved(false), 2200);
   };
+
   const doSubmit = () => {
+    const hasDelivery = items.some((item) => item.trim());
+    const blockerIsComplete = blocker === "none" || blockerDescription.trim();
+    if (!hasDelivery || !discovery.trim() || !tomorrowPlan.trim() || !blockerIsComplete) {
+      setValidationError("请先补全今天的交付、最大发现、卡点内容和明日计划。");
+      return;
+    }
+    persistEntry("submitted");
+    setValidationError("");
     setSubmitted(true);
     setTimeout(() => {
       setPage("dashboard");
@@ -550,10 +655,18 @@ function Entry({ setPage, currentMember }) {
       <section className="yesterday-callout">
         <div className="yesterday-icon"><ArrowRight size={19} /></div>
         <div>
-          <span>承接昨天的计划</span>
+          <span>昨天计划继续做</span>
           <strong>{yesterdayPlan}</strong>
         </div>
-        <button>标记为已推进 <Check size={15} /></button>
+        <label className={`previous-plan-check ${previousPlanAdvanced ? "checked" : ""}`}>
+          <input
+            type="checkbox"
+            checked={previousPlanAdvanced}
+            onChange={(event) => setPreviousPlanAdvanced(event.target.checked)}
+          />
+          <i>{previousPlanAdvanced && <Check size={13} />}</i>
+          <span>{previousPlanAdvanced ? "今天已推进" : "今天是否推进？"}</span>
+        </label>
       </section>
 
       <div className="entry-layout">
@@ -564,17 +677,7 @@ function Entry({ setPage, currentMember }) {
           </div>
 
           <div className="field">
-            <label>所属项目 <em>必填</em></label>
-            <div className="project-pills">
-              {currentMember.projects.map((project) => (
-                <button className="selected" key={project}>{project} <X size={13} /></button>
-              ))}
-              <button><Plus size={14} /> 选择项目</button>
-            </div>
-          </div>
-
-          <div className="field">
-            <label>今天主要推进了什么 <em>必填</em></label>
+            <label>今天交付了什么 <em>必填</em></label>
             <div className="work-items">
               {items.map((item, index) => (
                 <div className="work-input" key={`${item}-${index}`}>
@@ -584,25 +687,16 @@ function Entry({ setPage, currentMember }) {
                 </div>
               ))}
             </div>
-            <button className="add-row" onClick={() => setItems([...items, ""])}><Plus size={15} /> 添加一条推进事项</button>
+            <button className="add-row" onClick={() => setItems([...items, ""])}><Plus size={15} /> 添加一条交付</button>
           </div>
 
           <div className="field">
-            <label>今天产生了什么结果 <em>必填</em></label>
-            <textarea defaultValue={resultText} placeholder="写下今天已经完成、确认或交付的结果" />
-            <small>写已经完成、确认、发布或交付的内容，避免只写“正在研究”。</small>
-          </div>
-
-          <div className="two-fields">
-            <div className="field">
-              <label>当前状态</label>
-              <button className="select-input">进行中 <ChevronDown size={16} /></button>
-            </div>
-            <div className="field progress-field">
-              <label>当前进度 <strong>{progress}%</strong></label>
-              <input type="range" min="0" max="100" value={progress} onChange={(e) => setProgress(e.target.value)} />
-              <div><span>刚开始</span><span>已完成</span></div>
-            </div>
+            <label>今天最大的发现 <em>必填</em></label>
+            <textarea
+              value={discovery}
+              onChange={(event) => setDiscovery(event.target.value)}
+              placeholder="今天有什么新的判断、规律或认知？"
+            />
           </div>
 
           <div className="field">
@@ -613,17 +707,49 @@ function Entry({ setPage, currentMember }) {
                 ["self", "有，自己处理中", "暂时不需要协助"],
                 ["team", "有，需要团队协助", "希望有人介入"],
               ].map(([id, title, desc]) => (
-                <button key={id} className={blocker === id ? "selected" : ""} onClick={() => setBlocker(id)}>
+                <button
+                  key={id}
+                  className={blocker === id ? "selected" : ""}
+                  onClick={() => {
+                    setBlocker(id);
+                    if (id === "none") setBlockerDescription("");
+                  }}
+                >
                   <i>{blocker === id && <Check size={12} />}</i><div><strong>{title}</strong><span>{desc}</span></div>
                 </button>
               ))}
             </div>
           </div>
 
+          {blocker !== "none" && (
+            <div className="field blocker-detail-field">
+              <label>具体卡在哪里？ <em>必填</em></label>
+              <textarea
+                className="short"
+                value={blockerDescription}
+                onChange={(event) => setBlockerDescription(event.target.value)}
+                placeholder={
+                  blocker === "team"
+                    ? "写清楚具体问题，以及希望团队如何协助。"
+                    : "写清楚具体问题，方便后续确认是否已经解决。"
+                }
+                autoFocus
+              />
+            </div>
+          )}
+
           <div className="field">
-            <label>明天准备继续什么 <em>必填</em></label>
-            <textarea className="short" defaultValue={tomorrowText} placeholder="明天准备继续推进什么？" />
+            <label>明天继续做什么 <em>必填</em></label>
+            <textarea
+              className="short"
+              value={tomorrowPlan}
+              onChange={(event) => setTomorrowPlan(event.target.value)}
+              placeholder="这段内容会在明天填写时出现在页面顶部。"
+            />
+            <small>保存后，明天会自动带到页面顶部，用来确认是否继续推进。</small>
           </div>
+
+          {validationError && <div className="form-error"><AlertCircle size={15} /> {validationError}</div>}
         </main>
 
         <aside className="social-form-card">
@@ -662,7 +788,11 @@ function Entry({ setPage, currentMember }) {
       </div>
 
       <div className="action-bar">
-        <div><CheckCircle2 size={16} /><span>内容已自动保存</span><small>18:46</small></div>
+        <div>
+          <CheckCircle2 size={16} />
+          <span>{saveStatus === "saving" ? "正在自动保存" : "内容已自动保存"}</span>
+          <small>当前 {formatTime(currentTime)}</small>
+        </div>
         <div><button className="secondary-button" onClick={doSave}>保存草稿</button><button className="primary-button" onClick={doSubmit}><Send size={16} /> 更新今日进度</button></div>
       </div>
     </div>
