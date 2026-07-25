@@ -151,6 +151,15 @@ const members = [
   },
 ];
 
+const observerMember = {
+  id: "observer-thinking",
+  name: "思考中",
+  initials: "思",
+  color: "#3f5547",
+  isObserver: true,
+};
+
+const loginProfiles = [...members, observerMember];
 const MEMBER_STORAGE_KEY = "genjintai-current-member";
 
 const socialData = [
@@ -225,7 +234,7 @@ function Sidebar({ page, setPage, mobileOpen, setMobileOpen, currentMember, onSw
     { id: "dashboard", label: "今日总览", icon: LayoutDashboard },
     { id: "entry", label: "填写进度", icon: PenLine },
     { id: "history", label: "历史记录", icon: History },
-  ];
+  ].filter((item) => !(currentMember.isObserver && item.id === "entry"));
   const future = [
     { label: "项目跟进", icon: Target },
     { label: "信息跟进", icon: Sparkles },
@@ -294,6 +303,7 @@ function Sidebar({ page, setPage, mobileOpen, setMobileOpen, currentMember, onSw
           <Avatar member={currentMember} small />
           <div>
             <strong>{currentMember.name}</strong>
+            {currentMember.isObserver && <span>查看与维护</span>}
             <button onClick={onSwitchMember}>切换成员</button>
           </div>
           <MoreHorizontal size={17} />
@@ -310,7 +320,9 @@ function Topbar({ page, setMobileOpen, currentMember }) {
     history: "历史记录",
   };
   const entryState =
-    currentMember.status === "未填写"
+    currentMember.isObserver
+      ? "查看与维护"
+      : currentMember.status === "未填写"
       ? "今日未填写"
       : currentMember.status === "草稿"
         ? "草稿已保存"
@@ -326,8 +338,8 @@ function Topbar({ page, setMobileOpen, currentMember }) {
       </div>
       <div className="topbar-right">
         <span className="date-pill"><CalendarDays size={15} /> 2026年7月25日 · 周六</span>
-        <span className={`save-state ${currentMember.status === "未填写" ? "not-started" : ""}`}>
-          <CheckCircle2 size={15} /> {entryState}
+        <span className={`save-state ${currentMember.status === "未填写" ? "not-started" : ""} ${currentMember.isObserver ? "observer-state" : ""}`}>
+          {currentMember.isObserver ? <Settings size={15} /> : <CheckCircle2 size={15} />} {entryState}
         </span>
         <button className="icon-button" aria-label="通知"><Bell size={18} /><i /></button>
         <Avatar member={currentMember} small />
@@ -452,7 +464,7 @@ function BlockerItem({ member }) {
   );
 }
 
-function Dashboard({ setPage, openMember }) {
+function Dashboard({ setPage, openMember, currentMember }) {
   const [filter, setFilter] = useState("全部");
   const filtered = useMemo(() => {
     if (filter === "全部") return members;
@@ -468,7 +480,11 @@ function Dashboard({ setPage, openMember }) {
           <h1>今天，团队推进到了这里</h1>
           <p>先看结果和卡点，再决定下一步需要谁介入。</p>
         </div>
-        <button className="primary-button" onClick={() => setPage("entry")}><PenLine size={17} /> 填写今日进度</button>
+        {currentMember.isObserver ? (
+          <span className="observer-badge"><Settings size={16} /> 查看与维护视角</span>
+        ) : (
+          <button className="primary-button" onClick={() => setPage("entry")}><PenLine size={17} /> 填写今日进度</button>
+        )}
       </div>
 
       <ContinuityStrip />
@@ -690,7 +706,7 @@ function MemberLogin({ onLogin }) {
   const submitName = (event) => {
     event.preventDefault();
     const normalizedName = name.trim();
-    const matchedMember = members.find((member) => member.name === normalizedName);
+    const matchedMember = loginProfiles.find((member) => member.name === normalizedName);
     if (!matchedMember) {
       setError("没有找到这个名字，请确认后重新输入。");
       return;
@@ -741,7 +757,7 @@ function MemberLogin({ onLogin }) {
             进入我的填写页 <ArrowRight size={16} />
           </button>
           <div className="member-hint">
-            <span>直接选择成员</span>
+            <span>需要填写进度的成员</span>
             <div>
               {members.map((member) => (
                 <button
@@ -760,6 +776,19 @@ function MemberLogin({ onLogin }) {
                 </button>
               ))}
             </div>
+            <button
+              type="button"
+              className={`observer-choice ${name === observerMember.name ? "selected" : ""}`}
+              aria-pressed={name === observerMember.name}
+              onClick={() => {
+                setName(observerMember.name);
+                setError("");
+              }}
+            >
+              <Avatar member={observerMember} small />
+              <span><strong>思考中</strong><small>查看仪表盘并维护记录，不参与每日填写</small></span>
+              {name === observerMember.name ? <Check size={14} /> : <Settings size={14} />}
+            </button>
           </div>
         </form>
       </section>
@@ -812,7 +841,7 @@ function HistoryPage({ openMember }) {
   );
 }
 
-function MemberDrawer({ member, onClose }) {
+function MemberDrawer({ member, onClose, currentMember }) {
   if (!member) return null;
   return (
     <>
@@ -854,7 +883,14 @@ function MemberDrawer({ member, onClose }) {
           <label><ArrowRight size={14} /> 明日动作</label>
           <p>{member.tomorrow}</p>
         </div>
-        <button className="primary-button drawer-action">进入完整记录 <ArrowRight size={16} /></button>
+        {currentMember.isObserver ? (
+          <>
+            <button className="primary-button drawer-action" disabled>编辑记录（待数据接通） <Settings size={16} /></button>
+            <p className="observer-edit-note">你拥有记录维护权限。正式编辑将在数据保存功能接通后启用。</p>
+          </>
+        ) : (
+          <button className="primary-button drawer-action">进入完整记录 <ArrowRight size={16} /></button>
+        )}
       </aside>
     </>
   );
@@ -863,7 +899,7 @@ function MemberDrawer({ member, onClose }) {
 function App() {
   const [currentMember, setCurrentMember] = useState(() => {
     const savedMemberId = window.localStorage.getItem(MEMBER_STORAGE_KEY);
-    return members.find((member) => String(member.id) === savedMemberId) || null;
+    return loginProfiles.find((member) => String(member.id) === savedMemberId) || null;
   });
   const [page, setPage] = useState("dashboard");
   const [drawerMember, setDrawerMember] = useState(null);
@@ -872,7 +908,7 @@ function App() {
   const loginAsMember = (member) => {
     window.localStorage.setItem(MEMBER_STORAGE_KEY, String(member.id));
     setCurrentMember(member);
-    setPage("entry");
+    setPage(member.isObserver ? "dashboard" : "entry");
   };
 
   const switchMember = () => {
@@ -899,11 +935,11 @@ function App() {
       />
       <div className="main-shell">
         <Topbar page={page} setMobileOpen={setMobileOpen} currentMember={currentMember} />
-        {page === "dashboard" && <Dashboard setPage={setPage} openMember={setDrawerMember} />}
+        {page === "dashboard" && <Dashboard setPage={setPage} openMember={setDrawerMember} currentMember={currentMember} />}
         {page === "entry" && <Entry setPage={setPage} currentMember={currentMember} />}
         {page === "history" && <HistoryPage openMember={setDrawerMember} />}
       </div>
-      <MemberDrawer member={drawerMember} onClose={() => setDrawerMember(null)} />
+      <MemberDrawer member={drawerMember} onClose={() => setDrawerMember(null)} currentMember={currentMember} />
     </div>
   );
 }
