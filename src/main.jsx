@@ -1981,10 +1981,12 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
   );
 }
 
-function HistoryPage({ openMember, entries }) {
+function HistoryPage({ openMember, entries, currentMember }) {
   const [query, setQuery] = useState("");
   const [dateRange, setDateRange] = useState("7");
-  const [memberFilter, setMemberFilter] = useState("all");
+  const [memberFilter, setMemberFilter] = useState(() =>
+    currentMember.isObserver ? "all" : String(currentMember.id)
+  );
   const [platformFilter, setPlatformFilter] = useState("all");
   const accounts = readSocialAccounts();
   const longTermItems = readLongTermItems();
@@ -2349,8 +2351,14 @@ function HistoryPage({ openMember, entries }) {
           </label>
           <label>
             <select value={memberFilter} onChange={(event) => setMemberFilter(event.target.value)}>
-              <option value="all">全部成员</option>
-              {members.map((member) => <option key={member.id} value={String(member.id)}>{member.name}</option>)}
+              <option value="all">{currentMember.isObserver ? "全部成员（默认）" : "全部成员"}</option>
+              {members.map((member) => (
+                <option key={member.id} value={String(member.id)}>
+                  {!currentMember.isObserver && member.id === currentMember.id
+                    ? `我的记录（${member.name}）`
+                    : member.name}
+                </option>
+              ))}
             </select>
             <ChevronDown size={14} />
           </label>
@@ -2683,7 +2691,13 @@ function App() {
             onEntryChange={() => setEntryRevision((current) => current + 1)}
           />
         )}
-        {page === "history" && <HistoryPage openMember={setDrawerMember} entries={allEntries} />}
+        {page === "history" && (
+          <HistoryPage
+            openMember={setDrawerMember}
+            entries={allEntries}
+            currentMember={currentMember}
+          />
+        )}
         {page === "longTerm" && (
           <LongTermPage
             items={longTermItems}
