@@ -267,9 +267,94 @@ const readSocialAccounts = () => {
   }
 };
 
+const numberValue = (value) => Number(value || 0);
+
+const formatEntryTime = (timestamp) => {
+  if (!timestamp) return "—";
+  const date = new Date(timestamp);
+  return Number.isNaN(date.getTime()) ? "—" : formatTime(date);
+};
+
+const buildDashboardMembers = (entries) =>
+  members.map((member) => {
+    const entry = entries.find((record) => String(record.memberId) === String(member.id));
+    if (!entry) {
+      return {
+        ...member,
+        work: "今天还没有提交进度",
+        result: "—",
+        tomorrow: "—",
+        status: "未填写",
+        progress: 0,
+        time: "—",
+        blocker: undefined,
+      };
+    }
+    const isSubmitted = entry.submissionStatus === "submitted";
+    const helper = members.find((item) => String(item.id) === String(entry.blockerAssigneeId));
+    return {
+      ...member,
+      work: isSubmitted
+        ? entry.deliveries?.filter(Boolean).join("；") || "今天没有填写交付"
+        : "草稿已保存，尚未提交今日进度",
+      result: isSubmitted ? entry.discovery || "—" : "—",
+      tomorrow: isSubmitted ? entry.tomorrowPlan || "—" : "—",
+      status: isSubmitted ? "已提交" : "草稿",
+      progress: isSubmitted ? 100 : 35,
+      time: formatEntryTime(entry.updatedAt),
+      blocker:
+        isSubmitted && entry.blockerType !== "none"
+          ? entry.blockerDescription
+          : undefined,
+      help:
+        entry.blockerType === "team" ? "需要团队协助" : "自己处理中",
+      owner: helper?.name || member.name,
+      helper,
+      entry,
+    };
+  });
+
+const buildSocialSummary = (entries) => {
+  const accounts = readSocialAccounts();
+  return socialData.map((platform) => {
+    let posts = 0;
+    let exposure = 0;
+    let engagement = 0;
+    let followers = 0;
+    const owners = new Set();
+    const accountIds = new Set();
+
+    entries.forEach((entry) => {
+      Object.entries(entry.socialMetrics || {}).forEach(([accountId, metric]) => {
+        const account = accounts.find((item) => item.id === accountId);
+        if (!metric?.enabled || account?.platform !== platform.name) return;
+        posts += numberValue(metric.posts);
+        exposure += numberValue(metric.exposure);
+        engagement += numberValue(metric.likes) + numberValue(metric.comments) + numberValue(metric.saves);
+        followers += numberValue(metric.newFollowers);
+        accountIds.add(accountId);
+        const owner = members.find((member) => String(member.id) === String(entry.memberId));
+        if (owner) owners.add(owner.initials);
+      });
+    });
+
+    return {
+      ...platform,
+      posts,
+      exposure: exposure.toLocaleString("zh-CN"),
+      exposureValue: exposure,
+      engagement: engagement.toLocaleString("zh-CN"),
+      followers,
+      owners: [...owners],
+      accountCount: accountIds.size,
+    };
+  });
+};
+
 const statusClass = {
   进行中: "blue",
   已完成: "green",
+  已提交: "green",
   等待反馈: "amber",
   草稿: "gray",
   未填写: "muted",
@@ -287,7 +372,7 @@ function Avatar({ member, small = false }) {
   );
 }
 
-function Sidebar({ page, setPage, mobileOpen, setMobileOpen, currentMember, onSwitchMember }) {
+function Sidebar({ page, setPage, mobileOpen, setMobileOpen, currentMember, onSwitchMember, submittedCount }) {
   const nav = [
     { id: "dashboard", label: "今日总览", icon: LayoutDashboard },
     { id: "entry", label: "填写进度", icon: PenLine },
@@ -353,8 +438,8 @@ function Sidebar({ page, setPage, mobileOpen, setMobileOpen, currentMember, onSw
         <div className="side-note">
           <span className="pulse" />
           <div>
-            <strong>今日 6 人已提交</strong>
-            <span>还差 2 位成员</span>
+            <strong>今日 {submittedCount} 人已提交</strong>
+            <span>{submittedCount === members.length ? "今日已全部提交" : `还差 ${members.length - submittedCount} 位成员`}</span>
           </div>
         </div>
 
@@ -372,7 +457,7 @@ function Sidebar({ page, setPage, mobileOpen, setMobileOpen, currentMember, onSw
   );
 }
 
-function Topbar({ page, setMobileOpen, currentMember }) {
+function Topbar({ page, setMobileOpen, currentMember, currentEntry }) {
   const [currentDate, setCurrentDate] = useState(new Date());
   useEffect(() => {
     const timer = window.setInterval(() => setCurrentDate(new Date()), 60000);
@@ -387,11 +472,10 @@ function Topbar({ page, setMobileOpen, currentMember }) {
   const entryState =
     currentMember.isObserver
       ? "查看与维护"
-      : currentMember.status === "未填写"
-      ? "今日未填写"
-      : currentMember.status === "草稿"
-        ? "草稿已保存"
-        : "今日已提交";
+      : currentEntry?.submissionStatus === "submitted"
+        ? "今日已提交"
+        : "今日未提交";
+  const isSubmitted = currentEntry?.submissionStatus === "submitted";
   return (
     <header className="topbar">
       <div className="topbar-left">
@@ -403,8 +487,8 @@ function Topbar({ page, setMobileOpen, currentMember }) {
       </div>
       <div className="topbar-right">
         <span className="date-pill"><CalendarDays size={15} /> {formatDisplayDate(currentDate)}</span>
-        <span className={`save-state ${currentMember.status === "未填写" ? "not-started" : ""} ${currentMember.isObserver ? "observer-state" : ""}`}>
-          {currentMember.isObserver ? <Settings size={15} /> : <CheckCircle2 size={15} />} {entryState}
+        <span className={`save-state ${!isSubmitted ? "not-started" : ""} ${currentMember.isObserver ? "observer-state" : ""}`}>
+          {currentMember.isObserver ? <Settings size={15} /> : isSubmitted ? <CheckCircle2 size={15} /> : <Clock3 size={15} />} {entryState}
         </span>
         <button className="icon-button" aria-label="通知"><Bell size={18} /><i /></button>
         <Avatar member={currentMember} small />
@@ -464,10 +548,7 @@ function SocialCard({ item }) {
       <div className="social-title">
         <span className="platform-mark" style={{ color: item.color }}>{item.short}</span>
         <div><strong>{item.name}</strong><span>{item.posts} 条内容发布</span></div>
-        <span className={`delta ${item.delta >= 0 ? "positive" : "negative"}`}>
-          {item.delta >= 0 ? <ArrowUpRight size={13} /> : <ArrowDownRight size={13} />}
-          {Math.abs(item.delta)}%
-        </span>
+        <span className="account-total">{item.accountCount} 个账户</span>
       </div>
       <div className="social-metrics">
         <div><span>曝光 / 播放</span><strong>{item.exposure}</strong></div>
@@ -478,7 +559,7 @@ function SocialCard({ item }) {
         <div className="mini-avatars">
           {item.owners.map((owner, index) => <i key={owner} style={{ zIndex: 4 - index }}>{owner}</i>)}
         </div>
-        <span>{item.owners.length} 位成员填写</span>
+        <span>{item.owners.length ? `${item.owners.length} 位成员已提交` : "今天还没有提交数据"}</span>
         <ChevronRight size={15} />
       </div>
     </article>
@@ -490,26 +571,50 @@ function BlockerItem({ member }) {
     <article className="blocker-item">
       <div className="blocker-top">
         <Avatar member={member} small />
-        <div><strong>{member.name}</strong><span>{member.projects[0]}</span></div>
-        <span className={member.help === "需要团队确认" ? "help team" : "help"}>{member.help}</span>
+        <div><strong>{member.name} 提出了一个卡点</strong><span>{member.help}</span></div>
+        {member.helper ? (
+          <span className="blocker-helper" title={`需要 ${member.helper.name} 协助`}>
+            <Avatar member={member.helper} small />
+            <i>{member.helper.name}</i>
+          </span>
+        ) : (
+          <span className="help">自己处理</span>
+        )}
       </div>
       <p>{member.blocker}</p>
       <div className="blocker-foot">
-        <span><Clock3 size={13} /> 已持续 1 天</span>
-        <span>跟进人：{member.owner}</span>
+        <span><Clock3 size={13} /> 今日提交</span>
+        <span>{member.helper ? `需要 ${member.helper.name} 一起处理` : "由本人继续处理"}</span>
       </div>
     </article>
   );
 }
 
-function Dashboard({ setPage, openMember, currentMember }) {
+function Dashboard({ setPage, openMember, currentMember, todayEntries }) {
   const [filter, setFilter] = useState("全部");
+  const submittedEntries = useMemo(
+    () => todayEntries.filter((entry) => entry.submissionStatus === "submitted"),
+    [todayEntries]
+  );
+  const dashboardMembers = useMemo(
+    () => buildDashboardMembers(todayEntries),
+    [todayEntries]
+  );
+  const blockerMembers = dashboardMembers.filter((member) => member.blocker);
+  const teamBlockerCount = blockerMembers.filter((member) => member.helper).length;
+  const socialSummary = useMemo(
+    () => buildSocialSummary(submittedEntries),
+    [submittedEntries]
+  );
+  const totalExposure = socialSummary.reduce((sum, item) => sum + item.exposureValue, 0);
+  const submittedPercentage = Math.round((submittedEntries.length / members.length) * 100);
+  const filledSocialAccounts = socialSummary.reduce((sum, item) => sum + item.accountCount, 0);
   const filtered = useMemo(() => {
-    if (filter === "全部") return members;
-    if (filter === "有卡点") return members.filter((m) => m.blocker);
-    if (filter === "未提交") return members.filter((m) => ["草稿", "未填写"].includes(m.status));
-    return members;
-  }, [filter]);
+    if (filter === "全部") return dashboardMembers;
+    if (filter === "有卡点") return dashboardMembers.filter((member) => member.blocker);
+    if (filter === "未提交") return dashboardMembers.filter((member) => member.status !== "已提交");
+    return dashboardMembers;
+  }, [dashboardMembers, filter]);
   return (
     <div className="page dashboard-page">
       <div className="page-heading">
@@ -525,11 +630,29 @@ function Dashboard({ setPage, openMember, currentMember }) {
         )}
       </div>
 
-      <section className="stats-grid">
-        <StatCard label="已提交成员" value="6" suffix="/ 8" note="75% 已完成填写" icon={Users} />
-        <StatCard label="今日可见结果" value="18" suffix="项" note="比昨天多 4 项" icon={CheckCircle2} trend="up" />
-        <StatCard label="需要处理的卡点" value="2" suffix="个" note="其中 1 个需要团队确认" icon={AlertCircle} accent />
-        <StatCard label="今日总曝光" value="12.4" suffix="万" note="较昨日上升 16.8%" icon={TrendingUp} trend="up" />
+      <section className="stats-grid stats-grid-three">
+        <StatCard
+          label="已提交成员"
+          value={submittedEntries.length}
+          suffix={`/ ${members.length}`}
+          note={`${submittedPercentage}% 已完成填写`}
+          icon={Users}
+        />
+        <StatCard
+          label="需要处理的卡点"
+          value={blockerMembers.length}
+          suffix="个"
+          note={teamBlockerCount ? `其中 ${teamBlockerCount} 个已指定协助人` : "暂无需要成员协助的卡点"}
+          icon={AlertCircle}
+          accent
+        />
+        <StatCard
+          label="今日总曝光"
+          value={totalExposure.toLocaleString("zh-CN")}
+          suffix="次"
+          note={`${filledSocialAccounts} 个账户已提交数据`}
+          icon={TrendingUp}
+        />
       </section>
 
       <section className="section-card progress-section">
@@ -556,25 +679,31 @@ function Dashboard({ setPage, openMember, currentMember }) {
             <button className="text-button">查看明细 <ArrowRight size={15} /></button>
           </div>
           <div className="social-list">
-            {socialData.map((item) => <SocialCard key={item.key} item={item} />)}
+            {socialSummary.map((item) => <SocialCard key={item.key} item={item} />)}
           </div>
         </section>
         <section className="section-card blockers-section">
           <div className="section-heading compact">
             <div><h2>需要处理的卡点</h2><p>卡点不会埋在日报里</p></div>
-            <span className="blocker-count">2</span>
+            <span className="blocker-count">{blockerMembers.length}</span>
           </div>
-          <div className="blocker-list">
-            {members.filter((m) => m.blocker).map((m) => <BlockerItem key={m.id} member={m} />)}
-          </div>
-          <button className="all-blockers">查看全部卡点 <ArrowRight size={15} /></button>
+          {blockerMembers.length ? (
+            <>
+              <div className="blocker-list">
+                {blockerMembers.map((member) => <BlockerItem key={member.id} member={member} />)}
+              </div>
+              <button className="all-blockers">查看全部卡点 <ArrowRight size={15} /></button>
+            </>
+          ) : (
+            <div className="blocker-empty"><CheckCircle2 size={20} /><strong>今天还没有提交卡点</strong></div>
+          )}
         </section>
       </div>
     </div>
   );
 }
 
-function Entry({ setPage, currentMember }) {
+function Entry({ setPage, currentMember, onEntryChange }) {
   const now = new Date();
   const todayKey = formatDateKey(now);
   const yesterday = new Date(now);
@@ -604,8 +733,6 @@ function Entry({ setPage, currentMember }) {
   const [saved, setSaved] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [validationError, setValidationError] = useState("");
-  const [saveStatus, setSaveStatus] = useState("saved");
-  const [currentTime, setCurrentTime] = useState(new Date());
   const [items, setItems] = useState(
     storedTodayEntry?.deliveries?.length ? storedTodayEntry.deliveries : fallbackDeliveries
   );
@@ -613,6 +740,9 @@ function Entry({ setPage, currentMember }) {
   const [blocker, setBlocker] = useState(storedTodayEntry?.blockerType || "none");
   const [blockerDescription, setBlockerDescription] = useState(
     storedTodayEntry?.blockerDescription || ""
+  );
+  const [blockerAssigneeId, setBlockerAssigneeId] = useState(
+    storedTodayEntry?.blockerAssigneeId || ""
   );
   const [tomorrowPlan, setTomorrowPlan] = useState(
     storedTodayEntry?.tomorrowPlan ?? fallbackTomorrow
@@ -663,7 +793,7 @@ function Entry({ setPage, currentMember }) {
     );
 
   const createEntryRecord = (submissionStatus = "draft") => ({
-    version: 2,
+    version: 3,
     memberId: currentMember.id,
     memberName: currentMember.name,
     date: todayKey,
@@ -671,6 +801,7 @@ function Entry({ setPage, currentMember }) {
     discovery,
     blockerType: blocker,
     blockerDescription: blocker === "none" ? "" : blockerDescription,
+    blockerAssigneeId: blocker === "team" ? blockerAssigneeId : "",
     tomorrowPlan,
     previousPlanAdvanced,
     socialMetrics,
@@ -684,22 +815,9 @@ function Entry({ setPage, currentMember }) {
       dailyEntryKey(currentMember.id, todayKey),
       JSON.stringify(record)
     );
-    setSaveStatus("saved");
+    onEntryChange(record);
     return record;
   };
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setCurrentTime(new Date()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  useEffect(() => {
-    setSaveStatus("saving");
-    const timer = window.setTimeout(() => {
-      persistEntry("draft");
-    }, 650);
-    return () => window.clearTimeout(timer);
-  }, [items, discovery, blocker, blockerDescription, tomorrowPlan, previousPlanAdvanced, socialMetrics]);
 
   const doSave = () => {
     persistEntry("draft");
@@ -711,8 +829,9 @@ function Entry({ setPage, currentMember }) {
   const doSubmit = () => {
     const hasDelivery = items.some((item) => item.trim());
     const blockerIsComplete = blocker === "none" || blockerDescription.trim();
-    if (!hasDelivery || !discovery.trim() || !tomorrowPlan.trim() || !blockerIsComplete) {
-      setValidationError("请先补全今天的交付、最大发现、卡点内容和明日计划。");
+    const helperIsComplete = blocker !== "team" || blockerAssigneeId;
+    if (!hasDelivery || !discovery.trim() || !tomorrowPlan.trim() || !blockerIsComplete || !helperIsComplete) {
+      setValidationError("请先补全今天的交付、最大发现、卡点内容、协助成员和明日计划。");
       return;
     }
     persistEntry("submitted");
@@ -796,6 +915,7 @@ function Entry({ setPage, currentMember }) {
                   onClick={() => {
                     setBlocker(id);
                     if (id === "none") setBlockerDescription("");
+                    if (id !== "team") setBlockerAssigneeId("");
                   }}
                 >
                   <i>{blocker === id && <Check size={12} />}</i><div><strong>{title}</strong><span>{desc}</span></div>
@@ -818,6 +938,30 @@ function Entry({ setPage, currentMember }) {
                 }
                 autoFocus
               />
+            </div>
+          )}
+
+          {blocker === "team" && (
+            <div className="field blocker-helper-field">
+              <label>希望谁一起处理？ <em>必填</em></label>
+              <div className="helper-picker">
+                {members.filter((member) => member.id !== currentMember.id).map((member) => {
+                  const selected = String(blockerAssigneeId) === String(member.id);
+                  return (
+                    <button
+                      key={member.id}
+                      className={selected ? "selected" : ""}
+                      aria-pressed={selected}
+                      onClick={() => setBlockerAssigneeId(selected ? "" : member.id)}
+                    >
+                      <Avatar member={member} small />
+                      <span>{member.name}</span>
+                      {selected && <Check size={13} />}
+                    </button>
+                  );
+                })}
+              </div>
+              <small>提交后，协助成员会显示在首页卡点旁边。</small>
             </div>
           )}
 
@@ -943,11 +1087,6 @@ function Entry({ setPage, currentMember }) {
       </div>
 
       <div className="action-bar">
-        <div>
-          <CheckCircle2 size={16} />
-          <span>{saveStatus === "saving" ? "正在自动保存" : "内容已自动保存"}</span>
-          <small>当前 {formatTime(currentTime)}</small>
-        </div>
         <div><button className="secondary-button" onClick={doSave}>保存草稿</button><button className="primary-button" onClick={doSubmit}><Send size={16} /> 更新今日进度</button></div>
       </div>
     </div>
@@ -1348,6 +1487,18 @@ function App() {
   const [page, setPage] = useState("dashboard");
   const [drawerMember, setDrawerMember] = useState(null);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [entryRevision, setEntryRevision] = useState(0);
+  const todayKey = formatDateKey(new Date());
+  const todayEntries = useMemo(
+    () => members.map((member) => readDailyEntry(member.id, todayKey)).filter(Boolean),
+    [entryRevision, currentMember?.id, todayKey]
+  );
+  const submittedCount = todayEntries.filter(
+    (entry) => entry.submissionStatus === "submitted"
+  ).length;
+  const currentEntry = currentMember
+    ? todayEntries.find((entry) => String(entry.memberId) === String(currentMember.id))
+    : null;
 
   const loginAsMember = (member) => {
     window.localStorage.setItem(MEMBER_STORAGE_KEY, String(member.id));
@@ -1376,11 +1527,25 @@ function App() {
         setMobileOpen={setMobileOpen}
         currentMember={currentMember}
         onSwitchMember={switchMember}
+        submittedCount={submittedCount}
       />
       <div className="main-shell">
-        <Topbar page={page} setMobileOpen={setMobileOpen} currentMember={currentMember} />
-        {page === "dashboard" && <Dashboard setPage={setPage} openMember={setDrawerMember} currentMember={currentMember} />}
-        {page === "entry" && <Entry setPage={setPage} currentMember={currentMember} />}
+        <Topbar page={page} setMobileOpen={setMobileOpen} currentMember={currentMember} currentEntry={currentEntry} />
+        {page === "dashboard" && (
+          <Dashboard
+            setPage={setPage}
+            openMember={setDrawerMember}
+            currentMember={currentMember}
+            todayEntries={todayEntries}
+          />
+        )}
+        {page === "entry" && (
+          <Entry
+            setPage={setPage}
+            currentMember={currentMember}
+            onEntryChange={() => setEntryRevision((current) => current + 1)}
+          />
+        )}
         {page === "history" && <HistoryPage openMember={setDrawerMember} />}
         {page === "socialAccounts" && <SocialAccountsPage />}
       </div>
