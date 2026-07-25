@@ -245,6 +245,27 @@ const initialSocialAccounts = [
   { id: "account-red-1", platform: "小红书", name: "内容实验账号", owner: "佳昌", url: "https://www.xiaohongshu.com/", isExample: true },
   { id: "account-douyin-1", platform: "抖音", name: "产品观察账号", owner: "大昌", url: "https://www.douyin.com/", isExample: true },
 ];
+const socialMetricFields = [
+  { key: "posts", label: "发布内容", unit: "条" },
+  { key: "exposure", label: "曝光量 / 播放量", unit: "次" },
+  { key: "likes", label: "点赞", unit: "次" },
+  { key: "comments", label: "评论", unit: "条" },
+  { key: "saves", label: "收藏", unit: "次" },
+  { key: "newFollowers", label: "新增粉丝", unit: "人" },
+];
+
+const readSocialAccounts = () => {
+  try {
+    const stored = window.localStorage.getItem(SOCIAL_ACCOUNT_STORAGE_KEY);
+    if (!stored) return initialSocialAccounts;
+    const exampleIds = new Set(initialSocialAccounts.map((account) => account.id));
+    return JSON.parse(stored).map((account) =>
+      exampleIds.has(account.id) ? { ...account, isExample: true } : account
+    );
+  } catch {
+    return initialSocialAccounts;
+  }
+};
 
 const statusClass = {
   进行中: "blue",
@@ -571,7 +592,15 @@ function Entry({ setPage, currentMember }) {
       ? fallbackTomorrow
       : "昨天没有留下需要继续推进的事项。");
 
-  const [platform, setPlatform] = useState("red");
+  const [availableSocialAccounts] = useState(readSocialAccounts);
+  const [platform, setPlatform] = useState(() => {
+    const firstOwnedPlatform = socialData.find((item) =>
+      availableSocialAccounts.some(
+        (account) => account.owner === currentMember.name && account.platform === item.name
+      )
+    );
+    return firstOwnedPlatform?.key || "x";
+  });
   const [saved, setSaved] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [validationError, setValidationError] = useState("");
@@ -591,9 +620,50 @@ function Entry({ setPage, currentMember }) {
   const [previousPlanAdvanced, setPreviousPlanAdvanced] = useState(
     storedTodayEntry?.previousPlanAdvanced || false
   );
+  const [socialMetrics, setSocialMetrics] = useState(
+    storedTodayEntry?.socialMetrics || {}
+  );
+
+  const activePlatform = socialData.find((item) => item.key === platform) || socialData[0];
+  const platformAccounts = availableSocialAccounts.filter(
+    (account) =>
+      account.owner === currentMember.name &&
+      account.platform === activePlatform.name
+  );
+  const selectedPlatformAccounts = platformAccounts.filter(
+    (account) => socialMetrics[account.id]?.enabled
+  );
+  const platformAccountCount = (platformName) =>
+    availableSocialAccounts.filter(
+      (account) => account.owner === currentMember.name && account.platform === platformName
+    ).length;
+  const updateSocialMetric = (accountId, field, value) => {
+    setSocialMetrics((current) => ({
+      ...current,
+      [accountId]: {
+        ...current[accountId],
+        enabled: current[accountId]?.enabled ?? true,
+        [field]: value,
+      },
+    }));
+  };
+  const toggleSocialAccount = (accountId) => {
+    setSocialMetrics((current) => ({
+      ...current,
+      [accountId]: {
+        ...current[accountId],
+        enabled: !current[accountId]?.enabled,
+      },
+    }));
+  };
+  const summaryValue = (field) =>
+    selectedPlatformAccounts.reduce(
+      (sum, account) => sum + Number(socialMetrics[account.id]?.[field] || 0),
+      0
+    );
 
   const createEntryRecord = (submissionStatus = "draft") => ({
-    version: 1,
+    version: 2,
     memberId: currentMember.id,
     memberName: currentMember.name,
     date: todayKey,
@@ -603,6 +673,7 @@ function Entry({ setPage, currentMember }) {
     blockerDescription: blocker === "none" ? "" : blockerDescription,
     tomorrowPlan,
     previousPlanAdvanced,
+    socialMetrics,
     submissionStatus,
     updatedAt: new Date().toISOString(),
   });
@@ -628,7 +699,7 @@ function Entry({ setPage, currentMember }) {
       persistEntry("draft");
     }, 650);
     return () => window.clearTimeout(timer);
-  }, [items, discovery, blocker, blockerDescription, tomorrowPlan, previousPlanAdvanced]);
+  }, [items, discovery, blocker, blockerDescription, tomorrowPlan, previousPlanAdvanced, socialMetrics]);
 
   const doSave = () => {
     persistEntry("draft");
@@ -772,30 +843,102 @@ function Entry({ setPage, currentMember }) {
           <div className="platform-tabs">
             {socialData.map((item) => (
               <button key={item.key} className={platform === item.key ? "active" : ""} onClick={() => setPlatform(item.key)}>
-                <span style={{ color: item.color }}>{item.short}</span>{item.name === "X / Twitter" ? "X" : item.name}
+                <span style={{ color: item.color }}>{item.short}</span>
+                {item.name === "X / Twitter" ? "Twitter" : item.name}
+                <small>{platformAccountCount(item.name)}</small>
               </button>
             ))}
           </div>
-          <div className="operation-toggle">
-            <div><strong>今天运营了小红书</strong><span>开启后记录今日数据</span></div>
-            <button aria-label="平台运营开关"><i /></button>
+          <div className="account-picker-head">
+            <div>
+              <strong>选择今天运营的账户</strong>
+              <span>只显示由你负责的 {activePlatform.name} 账户，可多选。</span>
+            </div>
+            {selectedPlatformAccounts.length > 0 && <small>已选 {selectedPlatformAccounts.length} 个</small>}
           </div>
-          <div className="metric-fields">
-            <label><span>发布内容</span><div><input type="number" defaultValue="2" /><em>条</em></div></label>
-            <label><span>曝光量</span><div><input type="number" defaultValue="63890" /><em>次</em></div></label>
-            <label><span>点赞</span><div><input type="number" defaultValue="2348" /><em>次</em></div></label>
-            <label><span>评论</span><div><input type="number" defaultValue="286" /><em>条</em></div></label>
-            <label><span>收藏</span><div><input type="number" defaultValue="461" /><em>次</em></div></label>
-            <label><span>新增粉丝</span><div><input type="number" defaultValue="76" /><em>人</em></div></label>
+
+          {platformAccounts.length > 0 ? (
+            <div className="account-picker">
+              {platformAccounts.map((account) => {
+                const selected = Boolean(socialMetrics[account.id]?.enabled);
+                return (
+                  <button
+                    key={account.id}
+                    className={selected ? "selected" : ""}
+                    aria-pressed={selected}
+                    aria-label={`${selected ? "取消选择" : "选择"}账户 ${account.name}`}
+                    onClick={() => toggleSocialAccount(account.id)}
+                  >
+                    <i>{selected && <Check size={12} />}</i>
+                    <span><strong>{account.name}</strong><small>{account.platform}{account.isExample ? " · 示例数据" : ""}</small></span>
+                    <ChevronDown size={15} />
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="social-account-empty">
+              <Link2 size={20} />
+              <strong>你还没有负责这个平台的账户</strong>
+              <span>先到账户台账中补充平台、账户名称和所属人。</span>
+              <button className="secondary-button" onClick={() => setPage("socialAccounts")}>前往添加账户</button>
+            </div>
+          )}
+
+          <div className="selected-account-forms">
+            {selectedPlatformAccounts.map((account) => {
+              const metric = socialMetrics[account.id] || {};
+              return (
+                <section className="social-account-entry" key={account.id}>
+                  <div className="social-account-entry-head">
+                    <div>
+                      <span style={{ color: activePlatform.color }}>{activePlatform.short}</span>
+                      <div><strong>{account.name}</strong><small>填写这个账户今天的数据</small></div>
+                    </div>
+                    <button onClick={() => toggleSocialAccount(account.id)} aria-label={`收起账户 ${account.name}`}><X size={15} /></button>
+                  </div>
+                  <div className="metric-fields">
+                    {socialMetricFields.map((field) => (
+                      <label key={field.key}>
+                        <span>{field.label}</span>
+                        <div>
+                          <input
+                            type="number"
+                            min="0"
+                            value={metric[field.key] ?? ""}
+                            onChange={(event) => updateSocialMetric(account.id, field.key, event.target.value)}
+                            aria-label={`${account.name} ${field.label}`}
+                          />
+                          <em>{field.unit}</em>
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                  <div className="field social-note">
+                    <label>补充说明</label>
+                    <textarea
+                      className="short"
+                      value={metric.note || ""}
+                      onChange={(event) => updateSocialMetric(account.id, "note", event.target.value)}
+                      placeholder="这个账户今天有什么值得继续观察？"
+                      aria-label={`${account.name} 补充说明`}
+                    />
+                  </div>
+                </section>
+              );
+            })}
           </div>
-          <div className="live-summary">
-            <span><Sparkles size={15} /> 今日摘要</span>
-            <p>发布 <strong>2</strong> 条内容，获得 <strong>63,890</strong> 次曝光，新增 <strong>76</strong> 位粉丝。</p>
-          </div>
-          <div className="field social-note">
-            <label>补充说明</label>
-            <textarea className="short" placeholder="今天的数据有什么值得继续观察？" />
-          </div>
+
+          {selectedPlatformAccounts.length > 0 && (
+            <div className="live-summary">
+              <span><Sparkles size={15} /> {activePlatform.name} 今日合计</span>
+              <p>
+                {selectedPlatformAccounts.length} 个账户发布 <strong>{summaryValue("posts")}</strong> 条内容，
+                获得 <strong>{summaryValue("exposure").toLocaleString("zh-CN")}</strong> 次曝光，
+                新增 <strong>{summaryValue("newFollowers")}</strong> 位粉丝。
+              </p>
+            </div>
+          )}
         </aside>
       </div>
 
@@ -909,18 +1052,7 @@ function MemberLogin({ onLogin }) {
 }
 
 function SocialAccountsPage() {
-  const [accounts, setAccounts] = useState(() => {
-    try {
-      const stored = window.localStorage.getItem(SOCIAL_ACCOUNT_STORAGE_KEY);
-      if (!stored) return initialSocialAccounts;
-      const exampleIds = new Set(initialSocialAccounts.map((account) => account.id));
-      return JSON.parse(stored).map((account) =>
-        exampleIds.has(account.id) ? { ...account, isExample: true } : account
-      );
-    } catch {
-      return initialSocialAccounts;
-    }
-  });
+  const [accounts, setAccounts] = useState(readSocialAccounts);
   const [query, setQuery] = useState("");
   const [platformFilter, setPlatformFilter] = useState("全部平台");
   const [ownerFilter, setOwnerFilter] = useState("全部成员");
