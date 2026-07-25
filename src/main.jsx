@@ -204,9 +204,7 @@ const normalizeEntryWorkItems = (entry) => {
       content: delivery,
     }));
 
-  return [...projectItems, ...customItems].length
-    ? [...projectItems, ...customItems]
-    : [createBlankWorkItem()];
+  return [...projectItems, ...customItems];
 };
 
 const getEntryDeliveryContents = (entry) => {
@@ -884,10 +882,7 @@ function Entry({ setPage, currentMember, onEntryChange, longTermItems, socialAcc
     );
   };
   const removeWorkItem = (itemId) => {
-    setWorkItems((current) => {
-      const next = current.filter((item) => item.id !== itemId);
-      return next.length ? next : [createBlankWorkItem()];
-    });
+    setWorkItems((current) => current.filter((item) => item.id !== itemId));
   };
 
   const projectUpdates = workItems
