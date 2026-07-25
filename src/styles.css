@@ -669,9 +669,15 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 /* Long-term work */
 .work-domain-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 11px; margin-bottom: 16px; }
 .work-domain-card {
+  position: relative; width: 100%; color: var(--ink); text-align: left; font-family: inherit; cursor: pointer;
   min-height: 126px; display: grid; grid-template-columns: 44px 1fr; gap: 12px; align-content: space-between;
   padding: 18px; border: 1px solid var(--line); border-radius: 15px; background: white;
+  transition: border-color .18s ease, box-shadow .18s ease, opacity .18s ease, transform .18s ease;
 }
+.work-domain-card:hover { border-color: #aebbb0; box-shadow: 0 9px 22px rgba(31,39,32,.07); transform: translateY(-1px); }
+.work-domain-card:focus-visible { outline: 3px solid rgba(83,110,91,.18); outline-offset: 2px; }
+.work-domain-grid.has-domain-filter .work-domain-card:not(.selected) { opacity: .58; }
+.work-domain-card.selected { border-color: #6f8a76; box-shadow: 0 0 0 2px rgba(83,110,91,.12), 0 10px 24px rgba(31,39,32,.08); }
 .work-domain-card > i {
   width: 42px; height: 42px; display: grid; place-items: center; border-radius: 12px;
   color: white; background: var(--moss); font: 750 11px Arial, sans-serif; font-style: normal;
@@ -681,6 +687,10 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .work-domain-card h2 { margin: 0; font: 650 18px "Songti SC", "STSong", serif; }
 .work-domain-card > strong { grid-column: 1 / -1; font: 700 22px Arial, sans-serif; }
 .work-domain-card > strong small { color: var(--muted); font: 500 8px "PingFang SC", sans-serif; }
+.work-domain-card > em {
+  position: absolute; right: 14px; bottom: 15px; display: inline-flex; align-items: center; gap: 4px;
+  color: var(--moss); font-size: 8px; font-style: normal; font-weight: 650;
+}
 .domain-ai-tools { background: #f5f2eb; }
 .domain-ai-tools > i { background: #756749; }
 .domain-reading-room { background: #eef3ef; }

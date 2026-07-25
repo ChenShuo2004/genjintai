@@ -1661,6 +1661,23 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
   const [showForm, setShowForm] = useState(false);
   const [formError, setFormError] = useState("");
   const [form, setForm] = useState(makeEmptyForm);
+  const [selectedAreaId, setSelectedAreaId] = useState("all");
+  const visibleAreas =
+    selectedAreaId === "all"
+      ? longTermAreas
+      : longTermAreas.filter((area) => area.id === selectedAreaId);
+
+  const toggleAddForm = () => {
+    if (showForm) {
+      setShowForm(false);
+      return;
+    }
+    setForm({
+      ...makeEmptyForm(),
+      areaId: selectedAreaId === "all" ? longTermAreas[0].id : selectedAreaId,
+    });
+    setShowForm(true);
+  };
 
   const addItem = async (event) => {
     event.preventDefault();
@@ -1747,22 +1764,31 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
           <h1>所有日常推进，都回到一件长期的事</h1>
           <p>三大板块固定，具体事项由团队补充；每个人的每日记录共同推动同一事项向前。</p>
         </div>
-        <button className="primary-button" onClick={() => setShowForm((current) => !current)}>
+        <button className="primary-button" onClick={toggleAddForm}>
           {showForm ? <X size={16} /> : <Plus size={16} />}
           {showForm ? "取消添加" : "添加具体事项"}
         </button>
       </div>
 
-      <section className="work-domain-grid">
+      <section className={`work-domain-grid ${selectedAreaId !== "all" ? "has-domain-filter" : ""}`}>
         {longTermAreas.map((area) => {
           const areaItems = items.filter((item) => item.areaId === area.id);
           const activeCount = areaItems.filter((item) => item.status === "进行中" || item.status === "等待反馈").length;
+          const isSelected = selectedAreaId === area.id;
           return (
-            <article key={area.id} className={`work-domain-card domain-${area.id}`}>
+            <button
+              type="button"
+              key={area.id}
+              className={`work-domain-card domain-${area.id} ${isSelected ? "selected" : ""}`}
+              aria-pressed={isSelected}
+              aria-label={`${isSelected ? "取消筛选" : "只看"}${area.name}事项`}
+              onClick={() => setSelectedAreaId((current) => current === area.id ? "all" : area.id)}
+            >
               <i>{area.mark}</i>
               <div><span>{area.description}</span><h2>{area.name}</h2></div>
               <strong>{activeCount}<small> / {areaItems.length} 项推进中</small></strong>
-            </article>
+              <em>{isSelected ? <><Check size={12} /> 正在查看</> : "查看事项"}</em>
+            </button>
           );
         })}
       </section>
@@ -1818,7 +1844,7 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
       )}
 
       <div className="work-domain-sections">
-        {longTermAreas.map((area) => {
+        {visibleAreas.map((area) => {
           const areaItems = items.filter((item) => item.areaId === area.id);
           return (
             <section className="work-domain-section section-card" key={area.id}>
