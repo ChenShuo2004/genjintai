@@ -764,6 +764,17 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .domain-empty button { border: 0; color: var(--moss); background: transparent; font-size: 9px; cursor: pointer; }
 
 /* History */
+.history-export-actions { display: flex; align-items: center; gap: 8px; }
+.weekly-export-button {
+  min-height: 42px; display: inline-flex; align-items: center; gap: 9px; padding: 8px 13px; border: 0; border-radius: 11px;
+  color: white; background: var(--sidebar); box-shadow: 0 8px 18px rgba(31,39,32,.14); cursor: pointer; transition: .18s ease;
+}
+.weekly-export-button:hover:not(:disabled) { background: #29352d; transform: translateY(-1px); }
+.weekly-export-button:focus-visible { outline: 3px solid rgba(224, 113, 67, .28); outline-offset: 2px; }
+.weekly-export-button > span { display: grid; gap: 2px; text-align: left; }
+.weekly-export-button strong { font-size: 10px; }
+.weekly-export-button small { color: #aeb9af; font-size: 7px; font-weight: 500; }
+.weekly-export-button:disabled { opacity: .45; box-shadow: none; cursor: not-allowed; }
 .history-summary { display: grid; grid-template-columns: 130px 130px 150px 1fr; align-items: center; border-radius: var(--radius); background: var(--sidebar); color: white; padding: 18px 22px; margin-bottom: 16px; }
 .history-summary > div { display: grid; grid-template-columns: auto 1fr; align-items: baseline; border-right: 1px solid #3b433c; padding-right: 20px; margin-right: 20px; }
 .history-summary > div span { grid-column: 1 / -1; color: #9ea89f; font-size: 8px; margin-bottom: 6px; }
@@ -874,6 +885,10 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   .page-heading p { max-width: 300px; line-height: 1.5; }
   .page-heading > .primary-button { padding: 10px; font-size: 0; }
   .page-heading > .primary-button svg { margin: 0; }
+  .history-page .page-heading { align-items: stretch; }
+  .history-export-actions { align-items: stretch; }
+  .history-export-actions .secondary-button { padding: 10px; font-size: 0; }
+  .weekly-export-button { flex: 1; justify-content: center; }
   .stats-grid { grid-template-columns: 1fr 1fr; }
   .stat-card { padding: 14px; }
   .stat-value { font-size: 23px; }

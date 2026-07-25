@@ -11,6 +11,7 @@ import {
   ChevronRight,
   CircleDot,
   Clock3,
+  Download,
   ExternalLink,
   FileText,
   History,
@@ -79,6 +80,18 @@ const formatDisplayDate = (date) => {
 };
 
 const dailyEntryKey = (memberId, dateKey) => `daily-entry:${memberId}:${dateKey}`;
+
+const downloadTextFile = (content, type, filename) => {
+  const blobUrl = URL.createObjectURL(new Blob([content], { type }));
+  const link = document.createElement("a");
+  link.href = blobUrl;
+  link.download = filename;
+  link.style.display = "none";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1200);
+};
 
 const readDailyEntry = (memberId, dateKey) => {
   try {
@@ -2051,12 +2064,249 @@ function HistoryPage({ openMember, entries }) {
       ["日期", "成员", "状态", "交付", "最大发现", "卡点", "明日计划", "自媒体数据"].map(escapeCsv).join(","),
       ...rows,
     ].join("\n");
-    const blobUrl = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" }));
-    const link = document.createElement("a");
-    link.href = blobUrl;
-    link.download = `跟进台历史记录-${formatDateKey(new Date())}.csv`;
-    link.click();
-    URL.revokeObjectURL(blobUrl);
+    downloadTextFile(
+      `\uFEFF${csv}`,
+      "text/csv;charset=utf-8",
+      `跟进台历史记录-${formatDateKey(new Date())}.csv`
+    );
+  };
+
+  const exportWeeklyMarkdown = () => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const rangeStart = new Date(today);
+    rangeStart.setDate(rangeStart.getDate() - 6);
+    const rangeStartKey = formatDateKey(rangeStart);
+    const rangeEndKey = formatDateKey(today);
+    const weeklyEntries = entries
+      .filter((entry) => entry.date >= rangeStartKey && entry.date <= rangeEndKey)
+      .sort((first, second) =>
+        String(second.date).localeCompare(String(first.date)) ||
+        Number(first.memberId) - Number(second.memberId)
+      );
+    const submittedCount = weeklyEntries.filter(
+      (entry) => entry.submissionStatus === "submitted"
+    ).length;
+    const weeklyWorkCount = weeklyEntries.reduce(
+      (sum, entry) =>
+        sum +
+        normalizeEntryWorkItems(entry).filter((item) => String(item.content || "").trim()).length,
+      0
+    );
+    const weeklyProjectUpdates = weeklyEntries.flatMap((entry) =>
+      getEntryProjectUpdates(entry).map((update) => ({ ...update, entry }))
+    );
+    const weeklyBlockers = weeklyEntries.filter((entry) => entry.blockerType !== "none");
+    const enabledSocialRecords = weeklyEntries.flatMap((entry) =>
+      Object.entries(entry.socialMetrics || {})
+        .filter(([, metric]) => metric?.enabled)
+        .map(([accountId, metric]) => ({ entry, accountId, metric }))
+    );
+    const weeklyExposure = enabledSocialRecords.reduce(
+      (sum, record) => sum + numberValue(record.metric.exposure),
+      0
+    );
+    const cleanInline = (value, fallback = "无") => {
+      const text = String(value ?? "").trim();
+      return text ? text.replace(/\r?\n+/g, " / ") : fallback;
+    };
+    const recordStatus = (entry) =>
+      entry.submissionStatus === "submitted" ? "已提交" : "草稿";
+    const blockerLabel = (entry) => {
+      if (entry.blockerType === "none") return "没有卡点";
+      const typeLabel = entry.blockerType === "team" ? "需要团队协助" : "自己处理中";
+      const helper = members.find(
+        (member) => String(member.id) === String(entry.blockerAssigneeId)
+      );
+      return `${typeLabel}：${cleanInline(entry.blockerDescription)}${
+        helper ? `；协助人：${helper.name}` : ""
+      }`;
+    };
+    const metricLabels = [
+      ["posts", "发布"],
+      ["exposure", "曝光/播放"],
+      ["likes", "点赞"],
+      ["comments", "评论"],
+      ["saves", "收藏"],
+      ["shares", "转发"],
+      ["newFollowers", "新增粉丝"],
+      ["totalFollowers", "粉丝总量"],
+      ["inquiries", "私信/咨询"],
+      ["conversions", "成交/转化"],
+    ];
+    const lines = [
+      "---",
+      "document_type: genjintai_7_day_export",
+      `range_start: ${rangeStartKey}`,
+      `range_end: ${rangeEndKey}`,
+      `generated_at: ${new Date().toISOString()}`,
+      "scope: all_members_all_records",
+      `record_count: ${weeklyEntries.length}`,
+      `submitted_count: ${submittedCount}`,
+      `draft_count: ${weeklyEntries.length - submittedCount}`,
+      "---",
+      "",
+      "# 跟进台｜近 7 天团队记录",
+      "",
+      `> 时间范围：${rangeStartKey} 至 ${rangeEndKey}（含首尾日期）`,
+      "> 说明：本文件同时保留“按成员”和“按长期事项”两种阅读路径；草稿不等同于正式提交。",
+      "",
+      "## 0. 周期概览",
+      "",
+      `- 团队成员：${members.length} 人`,
+      `- 每日记录：${weeklyEntries.length} 条（已提交 ${submittedCount} 条，草稿 ${weeklyEntries.length - submittedCount} 条）`,
+      `- 推进事项：${weeklyWorkCount} 条`,
+      `- 长期事项推进：${weeklyProjectUpdates.length} 次`,
+      `- 卡点记录：${weeklyBlockers.length} 条`,
+      `- 自媒体账户数据：${enabledSocialRecords.length} 条`,
+      `- 自媒体总曝光/播放：${weeklyExposure.toLocaleString("zh-CN")}`,
+      "",
+      "## 1. 按成员记录",
+      "",
+    ];
+
+    members.forEach((member) => {
+      const memberEntries = weeklyEntries.filter(
+        (entry) => String(entry.memberId) === String(member.id)
+      );
+      lines.push(`### ${member.name}`, "");
+      if (!memberEntries.length) {
+        lines.push("- 本周期没有记录。", "");
+        return;
+      }
+      memberEntries.forEach((entry) => {
+        const workItems = normalizeEntryWorkItems(entry).filter((item) =>
+          String(item.content || "").trim()
+        );
+        const socialRecords = Object.entries(entry.socialMetrics || {})
+          .filter(([, metric]) => metric?.enabled)
+          .map(([accountId, metric]) => ({
+            account: accounts.find((account) => account.id === accountId),
+            accountId,
+            metric,
+          }));
+        lines.push(
+          `#### ${entry.date}｜${recordStatus(entry)}`,
+          "",
+          `- 更新时间：${cleanInline(entry.updatedAt)}`,
+          `- 前一天计划是否推进：${entry.previousPlanAdvanced ? "是" : "未标记"}`,
+          "- 当天推进："
+        );
+        if (workItems.length) {
+          workItems.forEach((workItem) => {
+            const linkedItem =
+              workItem.type === "longTerm"
+                ? longTermItems.find(
+                    (item) => String(item.id) === String(workItem.longTermItemId)
+                  )
+                : null;
+            const area = linkedItem
+              ? longTermAreas.find((item) => item.id === linkedItem.areaId)
+              : null;
+            const prefix = linkedItem
+              ? `长期事项｜${area?.name || "未分类"} / ${linkedItem.title}`
+              : "自由事项";
+            lines.push(`  - [${prefix}] ${cleanInline(workItem.content)}`);
+          });
+        } else {
+          lines.push("  - 无");
+        }
+        lines.push(
+          `- 最大的发现：${cleanInline(entry.discovery)}`,
+          `- 卡点：${blockerLabel(entry)}`,
+          `- 后续计划：${cleanInline(entry.tomorrowPlan)}`,
+          "- 自媒体数据："
+        );
+        if (socialRecords.length) {
+          socialRecords.forEach(({ account, accountId, metric }) => {
+            const metrics = metricLabels
+              .filter(([key]) => metric[key] !== undefined && metric[key] !== "")
+              .map(([key, label]) => `${label} ${numberValue(metric[key]).toLocaleString("zh-CN")}`)
+              .join("；");
+            lines.push(
+              `  - ${account?.platform || "未知平台"}｜${account?.name || accountId}：${metrics || "未填写数字"}${
+                metric.note ? `；备注：${cleanInline(metric.note)}` : ""
+              }${account?.url ? `；链接：${account.url}` : ""}`
+            );
+          });
+        } else {
+          lines.push("  - 无");
+        }
+        lines.push("");
+      });
+    });
+
+    lines.push("## 2. 按长期事项跟进", "");
+    const projectGroups = new Map();
+    weeklyProjectUpdates.forEach(({ entry, ...update }) => {
+      const item = longTermItems.find(
+        (record) => String(record.id) === String(update.longTermItemId)
+      );
+      const groupKey = String(update.longTermItemId);
+      if (!projectGroups.has(groupKey)) {
+        projectGroups.set(groupKey, {
+          item,
+          updates: [],
+        });
+      }
+      projectGroups.get(groupKey).updates.push({ ...update, entry });
+    });
+    if (!projectGroups.size) {
+      lines.push("- 本周期没有关联长期事项的推进记录。", "");
+    } else {
+      longTermAreas.forEach((area) => {
+        const areaGroups = [...projectGroups.values()].filter(
+          (group) => (group.item?.areaId || longTermAreas[0].id) === area.id
+        );
+        if (!areaGroups.length) return;
+        lines.push(`### ${area.name}`, "");
+        areaGroups
+          .sort((first, second) =>
+            String(first.item?.title || "").localeCompare(String(second.item?.title || ""), "zh-CN")
+          )
+          .forEach((group) => {
+            const item = group.item;
+            lines.push(
+              `#### ${item?.title || "已删除的长期事项"}`,
+              "",
+              `- 当前状态：${item?.status || "未知"}`,
+              `- 整体进度：${item?.progress ?? "未知"}${item ? "%" : ""}`,
+              `- 当前重点：${cleanInline(item?.currentFocus)}`,
+              `- 目标日期：${cleanInline(item?.targetDate, "未设置")}`,
+              `- 本周期推进次数：${group.updates.length}`,
+              "- 推进记录："
+            );
+            group.updates
+              .sort((first, second) =>
+                String(second.entry.date).localeCompare(String(first.entry.date))
+              )
+              .forEach((update) => {
+                const member = members.find(
+                  (record) => String(record.id) === String(update.entry.memberId)
+                );
+                lines.push(
+                  `  - ${update.entry.date}｜${member?.name || update.entry.memberName || "未知成员"}｜${recordStatus(update.entry)}：${cleanInline(update.content)}`
+                );
+              });
+            lines.push("");
+          });
+      });
+    }
+
+    lines.push(
+      "## 3. AI 阅读提示",
+      "",
+      "- 分析成员时，请区分“已提交”和“草稿”。",
+      "- 分析事项进展时，以“按长期事项跟进”为主，以“按成员记录”为上下文补充。",
+      "- 不要把没有记录解释为没有工作，只能判断系统内没有记录。",
+      ""
+    );
+    const markdown = lines.join("\n");
+    downloadTextFile(
+      markdown,
+      "text/markdown;charset=utf-8",
+      `跟进台-近7天-AI资料-${rangeStartKey}至${rangeEndKey}.md`
+    );
   };
 
   return (
@@ -2067,9 +2317,15 @@ function HistoryPage({ openMember, entries }) {
           <h1>回看真实发生过的变化</h1>
           <p>不是归档日报，而是找到项目如何一步步走到今天。</p>
         </div>
-        <button className="secondary-button" onClick={exportHistory} disabled={!filteredEntries.length}>
-          <FileText size={16} /> 导出当前结果
-        </button>
+        <div className="history-export-actions">
+          <button className="secondary-button" onClick={exportHistory} disabled={!filteredEntries.length}>
+            <FileText size={16} /> 导出当前结果 CSV
+          </button>
+          <button className="weekly-export-button" onClick={exportWeeklyMarkdown}>
+            <Download size={16} />
+            <span><strong>导出近 7 天 MD</strong><small>全部成员 · 按成员与事项</small></span>
+          </button>
+        </div>
       </div>
       <section className="history-summary">
         <div><span>全部记录</span><strong>{entries.length}</strong><small>条</small></div>
