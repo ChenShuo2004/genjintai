@@ -648,7 +648,6 @@ function Entry({ setPage, currentMember }) {
         <div>
           <div className="eyebrow"><span /> DAILY CHECK-IN</div>
           <h1>今天实际发生了什么？</h1>
-          <p>不用证明自己很忙，只记录推进、结果和需要的协作。</p>
         </div>
       </div>
 
