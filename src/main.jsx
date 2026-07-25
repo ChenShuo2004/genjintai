@@ -365,33 +365,6 @@ function StatCard({ label, value, suffix, note, icon: Icon, accent, trend }) {
   );
 }
 
-function ContinuityStrip() {
-  return (
-    <section className="continuity">
-      <div className="continuity-title">
-        <span>今日接力</span>
-        <strong>事情不是每天重新开始</strong>
-      </div>
-      <div className="continuity-flow">
-        <div className="continuity-step previous">
-          <span>昨天计划</span>
-          <p>确定团队进度系统的页面框架</p>
-        </div>
-        <ArrowRight size={18} className="flow-arrow" />
-        <div className="continuity-step current">
-          <span><i /> 今天结果</span>
-          <p>框架已确认，原型正在搭建</p>
-        </div>
-        <ArrowRight size={18} className="flow-arrow" />
-        <div className="continuity-step next">
-          <span>明天动作</span>
-          <p>让团队真实试填，观察卡点</p>
-        </div>
-      </div>
-    </section>
-  );
-}
-
 function MemberRow({ member, onOpen }) {
   return (
     <button className={`member-row ${member.status === "未填写" ? "unsubmitted" : ""}`} onClick={() => onOpen(member)}>
@@ -486,8 +459,6 @@ function Dashboard({ setPage, openMember, currentMember }) {
           <button className="primary-button" onClick={() => setPage("entry")}><PenLine size={17} /> 填写今日进度</button>
         )}
       </div>
-
-      <ContinuityStrip />
 
       <section className="stats-grid">
         <StatCard label="已提交成员" value="6" suffix="/ 8" note="75% 已完成填写" icon={Users} />
