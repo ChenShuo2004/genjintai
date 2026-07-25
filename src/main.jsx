@@ -772,18 +772,44 @@ function Dashboard({ setPage, openMember, currentMember, todayEntries, longTermI
   );
 }
 
-function Entry({ setPage, currentMember, onEntryChange, longTermItems, socialAccounts }) {
+function Entry(props) {
+  const todayKey = formatDateKey(new Date());
+  const [selectedDate, setSelectedDate] = useState(todayKey);
+
+  return (
+    <EntryForm
+      key={`${props.currentMember.id}-${selectedDate}`}
+      {...props}
+      selectedDate={selectedDate}
+      onDateChange={setSelectedDate}
+      todayKey={todayKey}
+    />
+  );
+}
+
+function EntryForm({
+  setPage,
+  currentMember,
+  onEntryChange,
+  longTermItems,
+  socialAccounts,
+  selectedDate,
+  onDateChange,
+  todayKey,
+}) {
   const now = new Date();
-  const todayKey = formatDateKey(now);
-  const yesterday = new Date(now);
+  const selectedDateValue = new Date(`${selectedDate}T12:00:00`);
+  const isToday = selectedDate === todayKey;
+  const dayLabel = isToday ? "今天" : "当天";
+  const yesterday = new Date(selectedDateValue);
   yesterday.setDate(yesterday.getDate() - 1);
   const yesterdayKey = formatDateKey(yesterday);
-  const storedTodayEntry = readDailyEntry(currentMember.id, todayKey);
+  const storedTodayEntry = readDailyEntry(currentMember.id, selectedDate);
   const storedYesterdayEntry = readDailyEntry(currentMember.id, yesterdayKey);
   const fallbackTomorrow = "";
   const yesterdayPlan =
     storedYesterdayEntry?.tomorrowPlan?.trim() ||
-    "昨天没有留下需要继续推进的事项。";
+    `${isToday ? "昨天" : "前一天"}没有留下需要继续推进的事项。`;
 
   const availableSocialAccounts = socialAccounts;
   const [platform, setPlatform] = useState(() => {
@@ -897,7 +923,7 @@ function Entry({ setPage, currentMember, onEntryChange, longTermItems, socialAcc
     version: 5,
     memberId: currentMember.id,
     memberName: currentMember.name,
-    date: todayKey,
+    date: selectedDate,
     workItems,
     projectUpdates,
     deliveries: workItems.map((item) => item.content).filter(Boolean),
@@ -915,7 +941,7 @@ function Entry({ setPage, currentMember, onEntryChange, longTermItems, socialAcc
   const persistEntry = async (submissionStatus = "draft") => {
     const record = createEntryRecord(submissionStatus);
     window.localStorage.setItem(
-      dailyEntryKey(currentMember.id, todayKey),
+      dailyEntryKey(currentMember.id, selectedDate),
       JSON.stringify(record)
     );
     onEntryChange(record);
@@ -941,7 +967,7 @@ function Entry({ setPage, currentMember, onEntryChange, longTermItems, socialAcc
     const blockerIsComplete = blocker === "none" || blockerDescription.trim();
     const helperIsComplete = blocker !== "team" || blockerAssigneeId;
     if (!hasWorkItem || !discovery.trim() || !tomorrowPlan.trim() || !blockerIsComplete || !helperIsComplete) {
-      setValidationError("请补全今日推进、最大发现、卡点内容、协助成员和明日计划。长期事项可以不选。");
+      setValidationError(`请补全${dayLabel}推进、最大发现、卡点内容、协助成员和后续计划。长期事项可以不选。`);
       return;
     }
     try {
@@ -959,19 +985,40 @@ function Entry({ setPage, currentMember, onEntryChange, longTermItems, socialAcc
   return (
     <div className="page entry-page">
       {(saved || submitted) && (
-        <div className="toast"><CheckCircle2 size={18} /> {submitted ? "今日进度已更新，正在返回首页" : "草稿已保存"}</div>
+        <div className="toast">
+          <CheckCircle2 size={18} />
+          {submitted ? `${isToday ? "今日" : "所选日期"}进度已更新，正在返回首页` : "草稿已保存"}
+        </div>
       )}
       <div className="page-heading entry-heading">
         <div>
           <div className="eyebrow"><span /> DAILY CHECK-IN</div>
-          <h1>今天实际发生了什么？</h1>
+          <h1>{isToday ? "今天实际发生了什么？" : `${selectedDateValue.getMonth() + 1}月${selectedDateValue.getDate()}日实际发生了什么？`}</h1>
         </div>
+        <label className="entry-date-picker">
+          <span><CalendarDays size={14} /> 填写日期</span>
+          <input
+            type="date"
+            value={selectedDate}
+            max={todayKey}
+            onInput={(event) => onDateChange(event.currentTarget.value || todayKey)}
+            onChange={(event) => onDateChange(event.currentTarget.value || todayKey)}
+          />
+          <small>{isToday ? "默认填写今天" : "正在补填历史记录"}</small>
+        </label>
       </div>
+
+      {!isToday && (
+        <div className="historical-entry-note">
+          <Clock3 size={15} />
+          正在填写 {formatShortDate(selectedDate)} 的记录，保存和提交不会覆盖今天的数据。
+        </div>
+      )}
 
       <section className="yesterday-callout">
         <div className="yesterday-icon"><ArrowRight size={19} /></div>
         <div>
-          <span>昨天计划继续做</span>
+          <span>{isToday ? "昨天" : "前一天"}计划继续做</span>
           <strong>{yesterdayPlan}</strong>
         </div>
         <label className={`previous-plan-check ${previousPlanAdvanced ? "checked" : ""}`}>
@@ -981,7 +1028,7 @@ function Entry({ setPage, currentMember, onEntryChange, longTermItems, socialAcc
             onChange={(event) => setPreviousPlanAdvanced(event.target.checked)}
           />
           <i>{previousPlanAdvanced && <Check size={13} />}</i>
-          <span>{previousPlanAdvanced ? "今天已推进" : "今天是否推进？"}</span>
+          <span>{previousPlanAdvanced ? `${dayLabel}已推进` : `${dayLabel}是否推进？`}</span>
         </label>
       </section>
 
@@ -993,8 +1040,8 @@ function Entry({ setPage, currentMember, onEntryChange, longTermItems, socialAcc
           </div>
 
           <div className="field work-progress-field">
-            <label>今天推进了什么？ <em>必填</em></label>
-            <small>先直接写今天做的事；只有确实属于长期事项时，再主动关联。</small>
+            <label>{dayLabel}推进了什么？ <em>必填</em></label>
+            <small>先直接写{dayLabel}做的事；只有确实属于长期事项时，再主动关联。</small>
 
             <div className="work-items">
               {workItems.map((workItem, index) => {
@@ -1027,8 +1074,8 @@ function Entry({ setPage, currentMember, onEntryChange, longTermItems, socialAcc
                       value={workItem.content}
                       onChange={(event) => updateWorkItem(workItem.id, event.target.value)}
                       placeholder={linkedItem
-                        ? `今天在“${linkedItem.title}”上具体推进了什么？`
-                        : "今天具体推进或交付了什么？"}
+                        ? `${dayLabel}在“${linkedItem.title}”上具体推进了什么？`
+                        : `${dayLabel}具体推进或交付了什么？`}
                     />
                   </div>
                 );
@@ -1069,7 +1116,7 @@ function Entry({ setPage, currentMember, onEntryChange, longTermItems, socialAcc
             {showLongTermPicker && (
               <div className="compact-project-picker">
                 <div className="compact-picker-head">
-                  <div><strong>选择一个长期事项</strong><span>选择后再填写今天具体做了什么。</span></div>
+                  <div><strong>选择一个长期事项</strong><span>选择后再填写{dayLabel}具体做了什么。</span></div>
                   <button type="button" onClick={() => setShowLongTermPicker(false)}><X size={14} /></button>
                 </div>
                 {selectableLongTermItems.length ? (
@@ -1102,16 +1149,16 @@ function Entry({ setPage, currentMember, onEntryChange, longTermItems, socialAcc
           </div>
 
           <div className="field">
-            <label>今天最大的发现 <em>必填</em></label>
+            <label>{dayLabel}最大的发现 <em>必填</em></label>
             <textarea
               value={discovery}
               onChange={(event) => setDiscovery(event.target.value)}
-              placeholder="今天有什么新的判断、规律或认知？"
+              placeholder={`${dayLabel}有什么新的判断、规律或认知？`}
             />
           </div>
 
           <div className="field">
-            <label>今天有没有遇到卡点？</label>
+            <label>{dayLabel}有没有遇到卡点？</label>
             <div className="choice-grid">
               {[
                 ["none", "没有卡点", "可以继续推进"],
@@ -1191,7 +1238,7 @@ function Entry({ setPage, currentMember, onEntryChange, longTermItems, socialAcc
         <aside className="social-form-card">
           <div className="form-title">
             <span className="step-mark">02</span>
-            <div><h2>自媒体数据</h2><p>只填今天运营的平台。</p></div>
+            <div><h2>自媒体数据</h2><p>只填{dayLabel}运营的平台。</p></div>
           </div>
           <div className="platform-tabs">
             {socialData.map((item) => (
@@ -1204,7 +1251,7 @@ function Entry({ setPage, currentMember, onEntryChange, longTermItems, socialAcc
           </div>
           <div className="account-picker-head">
             <div>
-              <strong>选择今天运营的账户</strong>
+              <strong>选择{dayLabel}运营的账户</strong>
               <span>只显示由你负责的 {activePlatform.name} 账户，可多选。</span>
             </div>
             {selectedPlatformAccounts.length > 0 && <small>已选 {selectedPlatformAccounts.length} 个</small>}
@@ -1296,7 +1343,7 @@ function Entry({ setPage, currentMember, onEntryChange, longTermItems, socialAcc
       </div>
 
       <div className="action-bar">
-        <div><button className="secondary-button" onClick={doSave}>保存草稿</button><button className="primary-button" onClick={doSubmit}><Send size={16} /> 更新今日进度</button></div>
+        <div><button className="secondary-button" onClick={doSave}>保存草稿</button><button className="primary-button" onClick={doSubmit}><Send size={16} /> {isToday ? "更新今日进度" : "更新这天进度"}</button></div>
       </div>
     </div>
   );

@@ -266,6 +266,23 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 
 /* Entry */
 .entry-heading { align-items: center; }
+.entry-date-picker {
+  min-width: 204px; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 5px 12px;
+  padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--paper);
+  box-shadow: 0 7px 18px rgba(31,39,32,.04);
+}
+.entry-date-picker > span { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-soft); font-size: 9px; font-weight: 650; }
+.entry-date-picker > span svg { color: var(--moss); }
+.entry-date-picker input {
+  grid-column: 2; grid-row: 1 / span 2; min-width: 126px; padding: 7px 8px; border: 1px solid #d7ddd6;
+  border-radius: 8px; color: var(--ink); background: #f8f9f6; font: 650 10px/1 Arial, sans-serif; cursor: pointer;
+}
+.entry-date-picker input:focus { outline: 2px solid rgba(85,113,91,.18); border-color: #9aada0; }
+.entry-date-picker small { color: var(--muted); font-size: 8px; }
+.historical-entry-note {
+  display: flex; align-items: center; gap: 8px; margin: -8px 0 16px; padding: 9px 12px;
+  border: 1px solid #ead9bf; border-radius: 10px; color: #765c37; background: #fbf5e9; font-size: 9px;
+}
 .yesterday-callout { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid #d9e1d9; background: #edf2ec; border-radius: 14px; margin-bottom: 16px; }
 .yesterday-icon { width: 33px; height: 33px; border-radius: 10px; display: grid; place-items: center; color: white; background: var(--moss); }
 .yesterday-callout > div:nth-child(2) { display: grid; gap: 3px; flex: 1; }
@@ -825,6 +842,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   .notification-panel { position: fixed; top: 60px; left: 12px; right: 12px; width: auto; }
   .page { padding: 28px 16px 60px; }
   .page-heading { align-items: flex-start; }
+  .entry-heading { flex-direction: column; }
+  .entry-date-picker { width: 100%; }
   .page-heading h1 { font-size: 23px; }
   .page-heading p { max-width: 300px; line-height: 1.5; }
   .page-heading > .primary-button { padding: 10px; font-size: 0; }
