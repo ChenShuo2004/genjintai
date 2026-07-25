@@ -114,6 +114,11 @@ const SOCIAL_ACCOUNT_STORAGE_KEY = "genjintai-social-accounts";
 const LONG_TERM_STORAGE_KEY = "genjintai-long-term-items";
 const socialAccountPlatforms = ["X / Twitter", "小红书", "抖音", "视频号", "B站", "公众号"];
 const longTermStatuses = ["进行中", "等待反馈", "已完成", "暂停"];
+const longTermAreas = [
+  { id: "ai-tools", name: "AI 工具", mark: "AI", description: "产品、实验与可用工具" },
+  { id: "reading-room", name: "阅览室", mark: "阅", description: "内容更新、框架与体验" },
+  { id: "knowledge-map", name: "知识地图", mark: "图", description: "主题知识与案例结构" },
+];
 const DEMO_SOCIAL_ACCOUNT_IDS = new Set(["account-x-1", "account-red-1", "account-douyin-1"]);
 const socialMetricFields = [
   { key: "posts", label: "发布内容", unit: "条" },
@@ -139,10 +144,28 @@ const readLongTermItems = () => {
     const stored = window.localStorage.getItem(LONG_TERM_STORAGE_KEY);
     if (!stored) return [];
     const items = JSON.parse(stored);
-    return Array.isArray(items) ? items : [];
+    return Array.isArray(items)
+      ? items.map((item) => ({
+          ...item,
+          areaId: longTermAreas.some((area) => area.id === item.areaId)
+            ? item.areaId
+            : longTermAreas[0].id,
+        }))
+      : [];
   } catch {
     return [];
   }
+};
+
+const getEntryProjectUpdates = (entry) =>
+  Array.isArray(entry?.projectUpdates)
+    ? entry.projectUpdates.filter((update) => update?.content?.trim())
+    : [];
+
+const getEntryDeliveryContents = (entry) => {
+  const updates = getEntryProjectUpdates(entry);
+  if (updates.length) return updates.map((update) => update.content.trim());
+  return (entry?.deliveries || []).filter((delivery) => delivery?.trim());
 };
 
 const numberValue = (value) => Number(value || 0);
@@ -153,8 +176,9 @@ const formatEntryTime = (timestamp) => {
   return Number.isNaN(date.getTime()) ? "—" : formatTime(date);
 };
 
-const buildDashboardMembers = (entries) =>
-  members.map((member) => {
+const buildDashboardMembers = (entries) => {
+  const longTermItems = readLongTermItems();
+  return members.map((member) => {
     const entry = entries.find((record) => String(record.memberId) === String(member.id));
     if (!entry) {
       return {
@@ -166,14 +190,19 @@ const buildDashboardMembers = (entries) =>
         progress: 0,
         time: "—",
         blocker: undefined,
+        projectNames: [],
       };
     }
     const isSubmitted = entry.submissionStatus === "submitted";
     const helper = members.find((item) => String(item.id) === String(entry.blockerAssigneeId));
+    const deliveryContents = getEntryDeliveryContents(entry);
+    const projectNames = getEntryProjectUpdates(entry)
+      .map((update) => longTermItems.find((item) => item.id === update.longTermItemId)?.title)
+      .filter(Boolean);
     return {
       ...member,
       work: isSubmitted
-        ? entry.deliveries?.filter(Boolean).join("；") || "今天没有填写交付"
+        ? deliveryContents.join("；") || "今天没有填写推进"
         : "草稿已保存，尚未提交今日进度",
       result: isSubmitted ? entry.discovery || "—" : "—",
       tomorrow: isSubmitted ? entry.tomorrowPlan || "—" : "—",
@@ -189,8 +218,10 @@ const buildDashboardMembers = (entries) =>
       owner: helper?.name || member.name,
       helper,
       entry,
+      projectNames,
     };
   });
+};
 
 const buildSocialSummary = (entries) => {
   const accounts = readSocialAccounts();
@@ -234,6 +265,7 @@ const statusClass = {
   已完成: "green",
   已提交: "green",
   等待反馈: "amber",
+  暂停: "gray",
   草稿: "gray",
   未填写: "muted",
 };
@@ -432,7 +464,15 @@ function MemberRow({ member, onOpen }) {
         <Avatar member={member} />
         <div>
           <strong>{member.name}</strong>
-          <span>{member.status === "已提交" ? "今日记录已提交" : member.status === "草稿" ? "有一份未提交草稿" : "今日尚未填写"}</span>
+          <span>
+            {member.projectNames?.length
+              ? member.projectNames.join(" · ")
+              : member.status === "已提交"
+                ? "今日记录已提交"
+                : member.status === "草稿"
+                  ? "有一份未提交草稿"
+                  : "今日尚未填写"}
+          </span>
         </div>
       </div>
       <div className="member-main">
@@ -548,7 +588,7 @@ function Dashboard({ setPage, openMember, currentMember, todayEntries, longTermI
           label="长期事项"
           value={activeLongTermItems.length}
           suffix="个"
-          note={`${longTermItems.length} 个事项已登记`}
+          note={`3 大板块 · ${longTermItems.length} 个具体事项`}
           icon={Target}
           onClick={() => setPage("longTerm")}
         />
@@ -583,7 +623,7 @@ function Dashboard({ setPage, openMember, currentMember, todayEntries, longTermI
   );
 }
 
-function Entry({ setPage, currentMember, onEntryChange }) {
+function Entry({ setPage, currentMember, onEntryChange, longTermItems }) {
   const now = new Date();
   const todayKey = formatDateKey(now);
   const yesterday = new Date(now);
@@ -591,7 +631,6 @@ function Entry({ setPage, currentMember, onEntryChange }) {
   const yesterdayKey = formatDateKey(yesterday);
   const storedTodayEntry = readDailyEntry(currentMember.id, todayKey);
   const storedYesterdayEntry = readDailyEntry(currentMember.id, yesterdayKey);
-  const fallbackDeliveries = [""];
   const fallbackTomorrow = "";
   const yesterdayPlan =
     storedYesterdayEntry?.tomorrowPlan?.trim() ||
@@ -609,8 +648,11 @@ function Entry({ setPage, currentMember, onEntryChange }) {
   const [saved, setSaved] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [validationError, setValidationError] = useState("");
-  const [items, setItems] = useState(
-    storedTodayEntry?.deliveries?.length ? storedTodayEntry.deliveries : fallbackDeliveries
+  const legacyDeliveries = storedTodayEntry?.projectUpdates?.length
+    ? []
+    : (storedTodayEntry?.deliveries || []).filter((delivery) => delivery?.trim());
+  const [projectUpdates, setProjectUpdates] = useState(
+    storedTodayEntry?.projectUpdates || []
   );
   const [discovery, setDiscovery] = useState(storedTodayEntry?.discovery || "");
   const [blocker, setBlocker] = useState(storedTodayEntry?.blockerType || "none");
@@ -667,13 +709,41 @@ function Entry({ setPage, currentMember, onEntryChange }) {
       (sum, account) => sum + Number(socialMetrics[account.id]?.[field] || 0),
       0
     );
+  const selectableLongTermItems = longTermItems.filter(
+    (item) => item.status !== "已完成" && item.status !== "暂停"
+  );
+  const toggleLongTermItem = (itemId) => {
+    setProjectUpdates((current) => {
+      const selected = current.some((update) => update.longTermItemId === itemId);
+      if (selected) return current.filter((update) => update.longTermItemId !== itemId);
+      return [
+        ...current,
+        {
+          id: `project-update-${Date.now()}-${itemId}`,
+          longTermItemId: itemId,
+          content: "",
+        },
+      ];
+    });
+  };
+  const updateProjectContent = (itemId, content) => {
+    setProjectUpdates((current) =>
+      current.map((update) =>
+        update.longTermItemId === itemId ? { ...update, content } : update
+      )
+    );
+  };
 
   const createEntryRecord = (submissionStatus = "draft") => ({
-    version: 3,
+    version: 4,
     memberId: currentMember.id,
     memberName: currentMember.name,
     date: todayKey,
-    deliveries: items,
+    projectUpdates,
+    deliveries: [
+      ...legacyDeliveries,
+      ...projectUpdates.map((update) => update.content).filter(Boolean),
+    ],
     discovery,
     blockerType: blocker,
     blockerDescription: blocker === "none" ? "" : blockerDescription,
@@ -703,11 +773,13 @@ function Entry({ setPage, currentMember, onEntryChange }) {
   };
 
   const doSubmit = () => {
-    const hasDelivery = items.some((item) => item.trim());
+    const hasProjectUpdate =
+      projectUpdates.length > 0 &&
+      projectUpdates.every((update) => update.content.trim());
     const blockerIsComplete = blocker === "none" || blockerDescription.trim();
     const helperIsComplete = blocker !== "team" || blockerAssigneeId;
-    if (!hasDelivery || !discovery.trim() || !tomorrowPlan.trim() || !blockerIsComplete || !helperIsComplete) {
-      setValidationError("请先补全今天的交付、最大发现、卡点内容、协助成员和明日计划。");
+    if (!hasProjectUpdate || !discovery.trim() || !tomorrowPlan.trim() || !blockerIsComplete || !helperIsComplete) {
+      setValidationError("请先选择长期事项，并补全每项推进、最大发现、卡点内容、协助成员和明日计划。");
       return;
     }
     persistEntry("submitted");
@@ -754,18 +826,81 @@ function Entry({ setPage, currentMember, onEntryChange }) {
             <div><h2>工作进展</h2><p>写清楚结果，比罗列动作更重要。</p></div>
           </div>
 
-          <div className="field">
-            <label>今天交付了什么 <em>必填</em></label>
-            <div className="work-items">
-              {items.map((item, index) => (
-                <div className="work-input" key={`${item}-${index}`}>
-                  <span>{index + 1}</span>
-                  <input value={item} onChange={(e) => setItems(items.map((v, i) => i === index ? e.target.value : v))} />
-                  <button onClick={() => setItems(items.filter((_, i) => i !== index))}><X size={15} /></button>
-                </div>
-              ))}
-            </div>
-            <button className="add-row" onClick={() => setItems([...items, ""])}><Plus size={15} /> 添加一条交付</button>
+          <div className="field project-update-field">
+            <label>今天推进了哪些长期事项？ <em>必填</em></label>
+            <small>先选择事项，再分别写清楚今天实际推进了什么。</small>
+            {selectableLongTermItems.length ? (
+              <div className="project-area-picker">
+                {longTermAreas.map((area) => {
+                  const areaItems = selectableLongTermItems.filter((item) => item.areaId === area.id);
+                  return (
+                    <section key={area.id}>
+                      <div><i>{area.mark}</i><strong>{area.name}</strong><span>{areaItems.length} 项</span></div>
+                      {areaItems.length ? (
+                        <div>
+                          {areaItems.map((item) => {
+                            const selected = projectUpdates.some((update) => update.longTermItemId === item.id);
+                            return (
+                              <button
+                                key={item.id}
+                                className={selected ? "selected" : ""}
+                                aria-pressed={selected}
+                                onClick={() => toggleLongTermItem(item.id)}
+                              >
+                                <i>{selected && <Check size={11} />}</i>
+                                {item.title}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <p>还没有可选择的事项</p>
+                      )}
+                    </section>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="project-picker-empty">
+                <Target size={20} />
+                <div><strong>还没有可以推进的长期事项</strong><span>先在长期事项页建立具体事项。</span></div>
+                <button className="secondary-button" onClick={() => setPage("longTerm")}>前往建立</button>
+              </div>
+            )}
+
+            {legacyDeliveries.length > 0 && (
+              <div className="legacy-deliveries">
+                <span>这份旧记录里还有未关联事项的交付：</span>
+                {legacyDeliveries.map((delivery, index) => <p key={`${delivery}-${index}`}>{delivery}</p>)}
+              </div>
+            )}
+
+            {projectUpdates.length > 0 && (
+              <div className="selected-project-updates">
+                {projectUpdates.map((update, index) => {
+                  const item = longTermItems.find((record) => record.id === update.longTermItemId);
+                  const area = longTermAreas.find((record) => record.id === item?.areaId);
+                  if (!item) return null;
+                  return (
+                    <article key={update.longTermItemId}>
+                      <div>
+                        <span>{area?.name}</span>
+                        <strong>{item.title}</strong>
+                        <button onClick={() => toggleLongTermItem(item.id)} aria-label={`取消选择${item.title}`}><X size={14} /></button>
+                      </div>
+                      <textarea
+                        className="short"
+                        value={update.content}
+                        onChange={(event) => updateProjectContent(item.id, event.target.value)}
+                        placeholder={`今天在“${item.title}”上具体推进了什么？`}
+                        aria-label={`${item.title}的今日推进`}
+                      />
+                      <small>推进记录 {index + 1}</small>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="field">
@@ -951,7 +1086,7 @@ function Entry({ setPage, currentMember, onEntryChange }) {
 
           {selectedPlatformAccounts.length > 0 && (
             <div className="live-summary">
-              <span><Sparkles size={15} /> {activePlatform.name} 今日合计</span>
+              <span><TrendingUp size={15} /> {activePlatform.name} 今日合计</span>
               <p>
                 {selectedPlatformAccounts.length} 个账户发布 <strong>{summaryValue("posts")}</strong> 条内容，
                 获得 <strong>{summaryValue("exposure").toLocaleString("zh-CN")}</strong> 次曝光，
@@ -1255,32 +1390,26 @@ function SocialAccountsPage() {
   );
 }
 
-function LongTermPage({ items, setItems, currentMember }) {
+function LongTermPage({ items, setItems, currentMember, entries }) {
   const todayKey = formatDateKey(new Date());
-  const [showForm, setShowForm] = useState(false);
-  const [formError, setFormError] = useState("");
-  const initialOwnerId = currentMember.isObserver ? String(members[0].id) : String(currentMember.id);
-  const emptyForm = {
+  const makeEmptyForm = () => ({
+    areaId: longTermAreas[0].id,
     title: "",
-    ownerId: initialOwnerId,
     startDate: todayKey,
     targetDate: "",
     status: "进行中",
     progress: 0,
     currentFocus: "",
-  };
-  const [form, setForm] = useState(emptyForm);
-  const activeItems = items.filter((item) => item.status === "进行中" || item.status === "等待反馈");
-  const completedItems = items.filter((item) => item.status === "已完成");
-  const overdueItems = items.filter(
-    (item) => item.targetDate && item.targetDate < todayKey && item.status !== "已完成"
-  );
+  });
+  const [showForm, setShowForm] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [form, setForm] = useState(makeEmptyForm);
 
   const addItem = (event) => {
     event.preventDefault();
     const title = form.title.trim();
     if (!title) {
-      setFormError("请填写长期事项名称。");
+      setFormError("请填写具体事项名称。");
       return;
     }
     const timestamp = new Date().toISOString();
@@ -1288,14 +1417,15 @@ function LongTermPage({ items, setItems, currentMember }) {
       {
         ...form,
         title,
-        progress: Number(form.progress),
+        progress: 0,
         id: `long-term-${Date.now()}`,
+        createdBy: currentMember.id,
         createdAt: timestamp,
         updatedAt: timestamp,
       },
       ...current,
     ]);
-    setForm(emptyForm);
+    setForm(makeEmptyForm());
     setFormError("");
     setShowForm(false);
   };
@@ -1311,51 +1441,73 @@ function LongTermPage({ items, setItems, currentMember }) {
   };
 
   const removeItem = (item) => {
-    if (window.confirm(`确认删除长期事项“${item.title}”吗？`)) {
+    if (window.confirm(`确认删除长期事项“${item.title}”吗？已有的每日推进记录仍会保留。`)) {
       setItems((current) => current.filter((record) => record.id !== item.id));
     }
   };
+
+  const getItemActivity = (itemId) =>
+    entries
+      .filter((entry) => entry.submissionStatus === "submitted")
+      .flatMap((entry) =>
+        getEntryProjectUpdates(entry)
+          .filter((update) => update.longTermItemId === itemId)
+          .map((update) => ({
+            ...update,
+            member: members.find((member) => String(member.id) === String(entry.memberId)),
+            date: entry.date,
+            updatedAt: entry.updatedAt,
+          }))
+      )
+      .sort((first, second) => String(second.updatedAt).localeCompare(String(first.updatedAt)));
 
   return (
     <div className="page long-term-page">
       <div className="page-heading">
         <div>
-          <div className="eyebrow"><span /> LONG-TERM WORK</div>
-          <h1>持续推进的长期事项</h1>
-          <p>把需要几天或几周完成的工作放在这里，只在真实变化时更新进度。</p>
+          <div className="eyebrow"><span /> THREE WORK DOMAINS</div>
+          <h1>所有日常推进，都回到一件长期的事</h1>
+          <p>三大板块固定，具体事项由团队补充；每个人的每日记录共同推动同一事项向前。</p>
         </div>
         <button className="primary-button" onClick={() => setShowForm((current) => !current)}>
           {showForm ? <X size={16} /> : <Plus size={16} />}
-          {showForm ? "取消登记" : "登记长期事项"}
+          {showForm ? "取消添加" : "添加具体事项"}
         </button>
       </div>
 
-      <section className="long-term-overview">
-        <div><span>进行中的事项</span><strong>{activeItems.length}</strong><small>个</small></div>
-        <div><span>已经完成</span><strong>{completedItems.length}</strong><small>个</small></div>
-        <div className={overdueItems.length ? "attention" : ""}><span>已超过目标日期</span><strong>{overdueItems.length}</strong><small>个</small></div>
-        <p><Target size={18} /> 每日进度记录当天变化，长期事项保存整体状态和完成度。</p>
+      <section className="work-domain-grid">
+        {longTermAreas.map((area) => {
+          const areaItems = items.filter((item) => item.areaId === area.id);
+          const activeCount = areaItems.filter((item) => item.status === "进行中" || item.status === "等待反馈").length;
+          return (
+            <article key={area.id} className={`work-domain-card domain-${area.id}`}>
+              <i>{area.mark}</i>
+              <div><span>{area.description}</span><h2>{area.name}</h2></div>
+              <strong>{activeCount}<small> / {areaItems.length} 项推进中</small></strong>
+            </article>
+          );
+        })}
       </section>
 
       {showForm && (
         <form className="long-term-form section-card" onSubmit={addItem}>
           <div className="long-term-form-head">
-            <div><strong>登记一件持续推进的事</strong><span>先说明这件事是什么、由谁负责以及预计何时完成。</span></div>
+            <div><strong>在三大板块下添加具体事项</strong><span>例如掼蛋、冥想与心理、日常更新；事项建立后，所有成员都可以在日报中选择。</span></div>
           </div>
           <div className="long-term-form-grid">
+            <label>
+              <span>所属板块</span>
+              <select value={form.areaId} onChange={(event) => setForm({ ...form, areaId: event.target.value })}>
+                {longTermAreas.map((area) => <option key={area.id} value={area.id}>{area.name}</option>)}
+              </select>
+            </label>
             <label className="wide">
-              <span>事项名称</span>
+              <span>具体事项名称</span>
               <input
                 value={form.title}
                 onChange={(event) => setForm({ ...form, title: event.target.value })}
-                placeholder="例如：完成团队进度系统第一版"
+                placeholder="例如：掼蛋、整体框架重构、冥想与心理"
               />
-            </label>
-            <label>
-              <span>负责人</span>
-              <select value={form.ownerId} onChange={(event) => setForm({ ...form, ownerId: event.target.value })}>
-                {members.map((member) => <option key={member.id} value={String(member.id)}>{member.name}</option>)}
-              </select>
             </label>
             <label>
               <span>当前状态</span>
@@ -1376,70 +1528,85 @@ function LongTermPage({ items, setItems, currentMember }) {
               <input
                 value={form.currentFocus}
                 onChange={(event) => setForm({ ...form, currentFocus: event.target.value })}
-                placeholder="现在最需要推动的下一步"
+                placeholder="这件事现在最需要推动什么"
               />
             </label>
           </div>
           <div className="long-term-form-actions">
             {formError && <span><AlertCircle size={14} /> {formError}</span>}
-            <button className="primary-button" type="submit">保存长期事项</button>
+            <button className="primary-button" type="submit">保存具体事项</button>
           </div>
         </form>
       )}
 
-      <section className="long-term-list">
-        {items.length ? items.map((item) => {
-          const owner = members.find((member) => String(member.id) === String(item.ownerId)) || members[0];
-          const isOverdue = item.targetDate && item.targetDate < todayKey && item.status !== "已完成";
+      <div className="work-domain-sections">
+        {longTermAreas.map((area) => {
+          const areaItems = items.filter((item) => item.areaId === area.id);
           return (
-            <article className="long-term-item section-card" key={item.id}>
-              <div className="long-term-item-main">
-                <Avatar member={owner} />
-                <div>
-                  <span>{owner.name} 负责</span>
-                  <h2>{item.title}</h2>
-                  <p>{item.currentFocus || "还没有填写当前重点。"}</p>
-                </div>
-              </div>
-              <div className="long-term-dates">
-                <span><CalendarDays size={14} /> {formatShortDate(item.startDate)} 开始</span>
-                <span className={isOverdue ? "overdue" : ""}>
-                  <Target size={14} /> {item.targetDate ? `${formatShortDate(item.targetDate)} 目标` : "未设目标日期"}
-                </span>
-              </div>
-              <div className="long-term-controls">
-                <label>
-                  <span>状态</span>
-                  <select value={item.status} onChange={(event) => updateItem(item.id, { status: event.target.value })}>
-                    {longTermStatuses.map((status) => <option key={status}>{status}</option>)}
-                  </select>
-                </label>
-                <label className="progress-control">
-                  <span>进度 <strong>{item.progress}%</strong></span>
-                  <input
-                    type="range"
-                    min="0"
-                    max="100"
-                    step="5"
-                    value={item.progress}
-                    onChange={(event) => updateItem(item.id, { progress: Number(event.target.value) })}
-                  />
-                </label>
-                <button className="account-delete" onClick={() => removeItem(item)} aria-label={`删除${item.title}`}>
-                  <Trash2 size={15} />
+            <section className="work-domain-section section-card" key={area.id}>
+              <div className="work-domain-heading">
+                <div><i>{area.mark}</i><span><strong>{area.name}</strong><small>{area.description}</small></span></div>
+                <button
+                  className="secondary-button"
+                  onClick={() => {
+                    setForm({ ...makeEmptyForm(), areaId: area.id });
+                    setShowForm(true);
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
+                >
+                  <Plus size={14} /> 添加事项
                 </button>
               </div>
-            </article>
+              <div className="domain-item-list">
+                {areaItems.length ? areaItems.map((item) => {
+                  const activity = getItemActivity(item.id);
+                  const contributors = [...new Map(activity.filter((record) => record.member).map((record) => [record.member.id, record.member])).values()];
+                  const latest = activity[0];
+                  const isOverdue = item.targetDate && item.targetDate < todayKey && item.status !== "已完成";
+                  return (
+                    <article className="domain-item" key={item.id}>
+                      <div className="domain-item-copy">
+                        <div><span className={`status ${statusClass[item.status] || "gray"}`}>{item.status}</span><small>{item.progress}%</small></div>
+                        <h3>{item.title}</h3>
+                        <p>{latest ? `${latest.member?.name || "成员"}：${latest.content}` : item.currentFocus || "还没有成员提交推进记录。"}</p>
+                        <div className="domain-item-meta">
+                          <span className={isOverdue ? "overdue" : ""}><CalendarDays size={13} /> {item.targetDate ? `${formatShortDate(item.targetDate)} 目标` : "未设目标日期"}</span>
+                          <span>{contributors.length} 位成员有推进记录</span>
+                          <div>{contributors.slice(0, 4).map((member) => <Avatar key={member.id} member={member} small />)}</div>
+                        </div>
+                      </div>
+                      <div className="long-term-controls">
+                        <label>
+                          <span>状态</span>
+                          <select value={item.status} onChange={(event) => updateItem(item.id, { status: event.target.value })}>
+                            {longTermStatuses.map((status) => <option key={status}>{status}</option>)}
+                          </select>
+                        </label>
+                        <label className="progress-control">
+                          <span>整体进度 <strong>{item.progress}%</strong></span>
+                          <input
+                            type="range"
+                            min="0"
+                            max="100"
+                            step="5"
+                            value={item.progress}
+                            onChange={(event) => updateItem(item.id, { progress: Number(event.target.value) })}
+                          />
+                        </label>
+                        <button className="account-delete" onClick={() => removeItem(item)} aria-label={`删除${item.title}`}>
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    </article>
+                  );
+                }) : (
+                  <div className="domain-empty"><span>这个板块还没有具体事项。</span><button onClick={() => { setForm({ ...makeEmptyForm(), areaId: area.id }); setShowForm(true); }}>添加第一项</button></div>
+                )}
+              </div>
+            </section>
           );
-        }) : (
-          <div className="long-term-empty section-card">
-            <Target size={25} />
-            <strong>还没有登记长期事项</strong>
-            <span>当一件事需要持续几天推进时，把它放进这里。</span>
-            <button className="secondary-button" onClick={() => setShowForm(true)}>登记第一件事项</button>
-          </div>
-        )}
-      </section>
+        })}
+      </div>
     </div>
   );
 }
@@ -1450,9 +1617,10 @@ function HistoryPage({ openMember, entries }) {
   const [memberFilter, setMemberFilter] = useState("all");
   const [platformFilter, setPlatformFilter] = useState("all");
   const accounts = readSocialAccounts();
+  const longTermItems = readLongTermItems();
   const submittedEntries = entries.filter((entry) => entry.submissionStatus === "submitted");
   const deliveryCount = submittedEntries.reduce(
-    (sum, entry) => sum + (entry.deliveries?.filter((item) => item.trim()).length || 0),
+    (sum, entry) => sum + getEntryDeliveryContents(entry).length,
     0
   );
   const blockerCount = submittedEntries.filter((entry) => entry.blockerType !== "none").length;
@@ -1487,7 +1655,10 @@ function HistoryPage({ openMember, entries }) {
     const normalizedQuery = query.trim().toLowerCase();
     const searchableText = [
       member?.name,
-      ...(entry.deliveries || []),
+      ...getEntryDeliveryContents(entry),
+      ...getEntryProjectUpdates(entry).map(
+        (update) => longTermItems.find((item) => item.id === update.longTermItemId)?.title
+      ),
       entry.discovery,
       entry.blockerDescription,
       entry.tomorrowPlan,
@@ -1512,7 +1683,7 @@ function HistoryPage({ openMember, entries }) {
         entry.date,
         member?.name || entry.memberName,
         entry.submissionStatus === "submitted" ? "已提交" : "草稿",
-        (entry.deliveries || []).filter(Boolean).join("；"),
+        getEntryDeliveryContents(entry).join("；"),
         entry.discovery,
         entry.blockerDescription,
         entry.tomorrowPlan,
@@ -1590,7 +1761,7 @@ function HistoryPage({ openMember, entries }) {
                   <Avatar member={member} small />
                   <i><strong>{member.name}</strong><small>{formatEntryTime(entry.updatedAt)} 更新</small></i>
                 </span>
-                <span>{entry.discovery || entry.deliveries?.find(Boolean) || "未填写当天记录"}</span>
+                <span>{entry.discovery || getEntryDeliveryContents(entry)[0] || "未填写当天记录"}</span>
                 <span>{getEntrySocialSummary(entry)}</span>
                 <span><i className={`status ${entry.submissionStatus === "submitted" ? "green" : "gray"}`}>{entry.submissionStatus === "submitted" ? "已提交" : "草稿"}</i></span>
                 <ChevronRight size={16} />
@@ -1617,6 +1788,8 @@ function MemberDrawer({ member, onClose }) {
     (item) => String(item.id) === String(entry?.blockerAssigneeId)
   );
   const accounts = readSocialAccounts();
+  const longTermItems = readLongTermItems();
+  const projectUpdates = getEntryProjectUpdates(entry);
   const socialRecords = Object.entries(entry?.socialMetrics || {})
     .filter(([, metric]) => metric?.enabled)
     .map(([accountId, metric]) => ({
@@ -1648,12 +1821,28 @@ function MemberDrawer({ member, onClose }) {
               <span><Clock3 size={14} /> {formatEntryTime(entry.updatedAt)} 更新</span>
             </div>
             <div className="drawer-section">
-              <label>今天交付了什么</label>
-              <ol className="drawer-deliveries">
-                {(entry.deliveries || []).filter(Boolean).map((delivery, index) => (
-                  <li key={`${delivery}-${index}`}>{delivery}</li>
-                ))}
-              </ol>
+              <label>今天推进的长期事项</label>
+              {projectUpdates.length ? (
+                <div className="drawer-project-updates">
+                  {projectUpdates.map((update) => {
+                    const item = longTermItems.find((record) => record.id === update.longTermItemId);
+                    const area = longTermAreas.find((record) => record.id === item?.areaId);
+                    return (
+                      <article key={update.id || update.longTermItemId}>
+                        <span>{area?.name || "长期事项"}</span>
+                        <strong>{item?.title || "已删除的事项"}</strong>
+                        <p>{update.content}</p>
+                      </article>
+                    );
+                  })}
+                </div>
+              ) : (
+                <ol className="drawer-deliveries">
+                  {getEntryDeliveryContents(entry).map((delivery, index) => (
+                    <li key={`${delivery}-${index}`}>{delivery}</li>
+                  ))}
+                </ol>
+              )}
             </div>
             <div className="drawer-section result">
               <label><CheckCircle2 size={14} /> 今天最大的发现</label>
@@ -1814,6 +2003,7 @@ function App() {
           <Entry
             setPage={setPage}
             currentMember={currentMember}
+            longTermItems={longTermItems}
             onEntryChange={() => setEntryRevision((current) => current + 1)}
           />
         )}
@@ -1823,6 +2013,7 @@ function App() {
             items={longTermItems}
             setItems={setLongTermItems}
             currentMember={currentMember}
+            entries={allEntries}
           />
         )}
         {page === "socialAccounts" && <SocialAccountsPage />}
