@@ -168,6 +168,45 @@ const getEntryDeliveryContents = (entry) => {
   return (entry?.deliveries || []).filter((delivery) => delivery?.trim());
 };
 
+const buildTodayProjectGroups = (entries, longTermItems, dashboardMembers) => {
+  const groups = new Map();
+
+  entries.forEach((entry) => {
+    const member = dashboardMembers.find(
+      (record) => String(record.id) === String(entry.memberId)
+    );
+
+    getEntryProjectUpdates(entry).forEach((update) => {
+      const item = longTermItems.find(
+        (record) => String(record.id) === String(update.longTermItemId)
+      );
+      const groupKey = item?.id || update.longTermItemId;
+      if (!groupKey) return;
+
+      if (!groups.has(groupKey)) {
+        groups.set(groupKey, {
+          id: groupKey,
+          title: item?.title || "已移除的长期事项",
+          areaId: item?.areaId || longTermAreas[0].id,
+          updates: [],
+        });
+      }
+
+      groups.get(groupKey).updates.push({
+        id: update.id || `${entry.memberId}-${groupKey}`,
+        content: update.content.trim(),
+        member,
+      });
+    });
+  });
+
+  return Array.from(groups.values()).sort((a, b) => {
+    const areaIndexA = longTermAreas.findIndex((area) => area.id === a.areaId);
+    const areaIndexB = longTermAreas.findIndex((area) => area.id === b.areaId);
+    return areaIndexA - areaIndexB || a.title.localeCompare(b.title, "zh-CN");
+  });
+};
+
 const numberValue = (value) => Number(value || 0);
 
 const formatEntryTime = (timestamp) => {
@@ -516,6 +555,65 @@ function SocialCard({ item }) {
   );
 }
 
+function TodayProjectProgress({ groups, onOpenMember }) {
+  return (
+    <section className="section-card today-project-section" id="today-projects">
+      <div className="section-heading">
+        <div>
+          <h2>今日事项推进</h2>
+          <p>按长期事项归组，看见今天是谁让哪件事向前走了一步。</p>
+        </div>
+        <span className="today-project-total">
+          {groups.reduce((sum, group) => sum + group.updates.length, 0)} 次推进
+        </span>
+      </div>
+
+      {groups.length ? (
+        <div className="today-project-grid">
+          {groups.map((group) => {
+            const area = longTermAreas.find((record) => record.id === group.areaId);
+            const contributorCount = new Set(
+              group.updates.map((update) => update.member?.id).filter(Boolean)
+            ).size;
+
+            return (
+              <article className="today-project-card" key={group.id}>
+                <header>
+                  <span className="today-project-area">{area?.name || "长期事项"}</span>
+                  <strong>{group.title}</strong>
+                  <small>{contributorCount} 人 · {group.updates.length} 次推进</small>
+                </header>
+                <div className="today-project-updates">
+                  {group.updates.map((update) => (
+                    <button
+                      key={update.id}
+                      type="button"
+                      onClick={() => update.member && onOpenMember(update.member)}
+                    >
+                      {update.member ? <Avatar member={update.member} /> : <span className="avatar avatar-small">—</span>}
+                      <span>
+                        <strong>{update.member?.name || "未知成员"}</strong>
+                        <p>{update.content}</p>
+                      </span>
+                      <ChevronRight size={15} />
+                    </button>
+                  ))}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="today-project-empty">
+          <Target size={22} />
+          <strong>今天还没有提交长期事项推进</strong>
+          <span>成员在“填写进度”中选择长期事项并提交后，会按事项汇总到这里。</span>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function Dashboard({ setPage, openMember, currentMember, todayEntries, longTermItems }) {
   const [filter, setFilter] = useState("全部");
   const submittedEntries = useMemo(
@@ -535,8 +633,13 @@ function Dashboard({ setPage, openMember, currentMember, todayEntries, longTermI
   const totalExposure = socialSummary.reduce((sum, item) => sum + item.exposureValue, 0);
   const submittedPercentage = Math.round((submittedEntries.length / members.length) * 100);
   const filledSocialAccounts = socialSummary.reduce((sum, item) => sum + item.accountCount, 0);
-  const activeLongTermItems = longTermItems.filter(
-    (item) => item.status === "进行中" || item.status === "等待反馈"
+  const todayProjectGroups = useMemo(
+    () => buildTodayProjectGroups(submittedEntries, longTermItems, dashboardMembers),
+    [submittedEntries, longTermItems, dashboardMembers]
+  );
+  const todayProjectUpdateCount = todayProjectGroups.reduce(
+    (sum, group) => sum + group.updates.length,
+    0
   );
   const currentDateKey = formatDateKey(new Date());
   const [, currentMonth, currentDay] = currentDateKey.split("-");
@@ -585,14 +688,18 @@ function Dashboard({ setPage, openMember, currentMember, todayEntries, longTermI
           icon={TrendingUp}
         />
         <StatCard
-          label="长期事项"
-          value={activeLongTermItems.length}
-          suffix="个"
-          note={`3 大板块 · ${longTermItems.length} 个具体事项`}
+          label="今日事项推进"
+          value={todayProjectUpdateCount}
+          suffix="次"
+          note={todayProjectGroups.length
+            ? `涉及 ${todayProjectGroups.length} 个长期事项`
+            : "今天还没有提交事项推进"}
           icon={Target}
-          onClick={() => setPage("longTerm")}
+          onClick={() => document.getElementById("today-projects")?.scrollIntoView({ behavior: "smooth" })}
         />
       </section>
+
+      <TodayProjectProgress groups={todayProjectGroups} onOpenMember={openMember} />
 
       <section className="section-card progress-section">
         <div className="section-heading">

@@ -159,6 +159,49 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .stat-value small { font: 500 13px "PingFang SC", sans-serif; color: var(--muted); margin-left: 4px; }
 .stat-note { display: flex; align-items: center; gap: 3px; color: #7d867e; font-size: 10px; }
 .section-card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; box-shadow: 0 4px 18px rgba(31,39,32,.025); }
+.today-project-section { margin-bottom: 16px; scroll-margin-top: 78px; }
+.today-project-total {
+  padding: 7px 10px; border-radius: 9px; color: var(--moss); background: var(--moss-soft);
+  font-size: 10px; font-weight: 700; white-space: nowrap;
+}
+.today-project-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 12px; }
+.today-project-card {
+  min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 13px;
+  background: #fbfcf9;
+}
+.today-project-card > header {
+  display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; padding: 14px 15px 12px;
+  border-bottom: 1px solid #e8ebe6; background: linear-gradient(90deg, #f0f4ee 0, #fbfcf9 72%);
+}
+.today-project-card > header strong { grid-column: 1; font-size: 13px; line-height: 1.35; }
+.today-project-card > header small {
+  grid-column: 2; grid-row: 2; align-self: center; color: var(--muted); font-size: 8px; white-space: nowrap;
+}
+.today-project-area {
+  grid-column: 1 / -1; color: var(--moss); font: 700 8px/1.2 Arial, "PingFang SC", sans-serif;
+  letter-spacing: .08em;
+}
+.today-project-updates { display: grid; }
+.today-project-updates > button {
+  width: 100%; display: grid; grid-template-columns: 30px minmax(0, 1fr) 15px; gap: 10px; align-items: center;
+  padding: 11px 14px; border: 0; border-bottom: 1px solid #edf0eb; background: transparent;
+  color: var(--ink); text-align: left; cursor: pointer; transition: .16s ease;
+}
+.today-project-updates > button:last-child { border-bottom: 0; }
+.today-project-updates > button:hover { background: white; }
+.today-project-updates > button > span:nth-child(2) { min-width: 0; display: grid; gap: 3px; }
+.today-project-updates strong { font-size: 10px; }
+.today-project-updates p {
+  margin: 0; color: var(--ink-soft); font-size: 10px; line-height: 1.5;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.today-project-updates svg { color: #adb5ae; }
+.today-project-empty {
+  min-height: 130px; display: grid; place-items: center; align-content: center; gap: 7px;
+  padding: 22px; border: 1px dashed #d6dcd5; border-radius: 13px; color: #829087; text-align: center;
+}
+.today-project-empty strong { color: var(--ink-soft); font-size: 11px; }
+.today-project-empty span { max-width: 420px; color: var(--muted); font-size: 9px; line-height: 1.55; }
 .progress-section { margin-bottom: 16px; }
 .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 17px; }
 .section-heading h2 { font-size: 15px; margin: 0 0 4px; }
@@ -710,6 +753,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   .account-form-fields { grid-template-columns: 1fr 1fr; }
   .long-term-form-grid { grid-template-columns: 1fr 1fr; }
   .domain-item { grid-template-columns: 1fr; gap: 15px; }
+  .today-project-grid { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 720px) {
@@ -734,6 +778,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   .stat-value { font-size: 23px; }
   .section-card { padding: 15px; }
   .section-heading { align-items: flex-start; }
+  .today-project-total { margin-top: 1px; }
   .member-row { grid-template-columns: 1fr 80px 14px; padding: 12px 4px; }
   .member-main { grid-column: 1 / -1; grid-row: 2; padding-left: 48px; margin-top: 3px; }
   .member-state { grid-column: 2; grid-row: 1; }
