@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import {
   AlertCircle,
   ArrowRight,
+  Bell,
   CalendarDays,
   Check,
   CheckCircle2,
@@ -21,6 +22,7 @@ import {
   Search,
   Send,
   Settings,
+  Target,
   Trash2,
   TrendingUp,
   Users,
@@ -109,7 +111,9 @@ const socialData = [
 ];
 
 const SOCIAL_ACCOUNT_STORAGE_KEY = "genjintai-social-accounts";
+const LONG_TERM_STORAGE_KEY = "genjintai-long-term-items";
 const socialAccountPlatforms = ["X / Twitter", "小红书", "抖音", "视频号", "B站", "公众号"];
+const longTermStatuses = ["进行中", "等待反馈", "已完成", "暂停"];
 const DEMO_SOCIAL_ACCOUNT_IDS = new Set(["account-x-1", "account-red-1", "account-douyin-1"]);
 const socialMetricFields = [
   { key: "posts", label: "发布内容", unit: "条" },
@@ -125,6 +129,17 @@ const readSocialAccounts = () => {
     const stored = window.localStorage.getItem(SOCIAL_ACCOUNT_STORAGE_KEY);
     if (!stored) return [];
     return JSON.parse(stored).filter((account) => !DEMO_SOCIAL_ACCOUNT_IDS.has(account.id));
+  } catch {
+    return [];
+  }
+};
+
+const readLongTermItems = () => {
+  try {
+    const stored = window.localStorage.getItem(LONG_TERM_STORAGE_KEY);
+    if (!stored) return [];
+    const items = JSON.parse(stored);
+    return Array.isArray(items) ? items : [];
   } catch {
     return [];
   }
@@ -240,6 +255,7 @@ function Sidebar({ page, setPage, mobileOpen, setMobileOpen, currentMember, onSw
     { id: "dashboard", label: "今日总览", icon: LayoutDashboard },
     { id: "entry", label: "填写进度", icon: PenLine },
     { id: "history", label: "历史记录", icon: History },
+    { id: "longTerm", label: "长期事项", icon: Target },
     { id: "socialAccounts", label: "自媒体账户", icon: Link2 },
   ].filter((item) => !(currentMember.isObserver && item.id === "entry"));
   return (
@@ -298,8 +314,16 @@ function Sidebar({ page, setPage, mobileOpen, setMobileOpen, currentMember, onSw
   );
 }
 
-function Topbar({ page, setMobileOpen, currentMember, currentEntry }) {
+function Topbar({
+  page,
+  setMobileOpen,
+  currentMember,
+  currentEntry,
+  notifications,
+  onOpenNotification,
+}) {
   const [currentDate, setCurrentDate] = useState(new Date());
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   useEffect(() => {
     const timer = window.setInterval(() => setCurrentDate(new Date()), 60000);
     return () => window.clearInterval(timer);
@@ -308,6 +332,7 @@ function Topbar({ page, setMobileOpen, currentMember, currentEntry }) {
     dashboard: "今日总览",
     entry: "填写进度",
     history: "历史记录",
+    longTerm: "长期事项",
     socialAccounts: "自媒体账户",
   };
   const entryState =
@@ -331,22 +356,72 @@ function Topbar({ page, setMobileOpen, currentMember, currentEntry }) {
         <span className={`save-state ${!isSubmitted ? "not-started" : ""} ${currentMember.isObserver ? "observer-state" : ""}`}>
           {currentMember.isObserver ? <Settings size={15} /> : isSubmitted ? <CheckCircle2 size={15} /> : <Clock3 size={15} />} {entryState}
         </span>
+        <div className="notification-wrap">
+          <button
+            className={`notification-button ${notificationsOpen ? "active" : ""}`}
+            onClick={() => setNotificationsOpen((current) => !current)}
+            aria-label={`协助通知，${notifications.length} 条`}
+            aria-expanded={notificationsOpen}
+          >
+            <Bell size={17} />
+            {notifications.length > 0 && <i>{notifications.length}</i>}
+          </button>
+          {notificationsOpen && (
+            <div className="notification-panel">
+              <div className="notification-head">
+                <div><strong>需要你协助</strong><span>{notifications.length} 条待处理请求</span></div>
+                <button onClick={() => setNotificationsOpen(false)} aria-label="关闭通知"><X size={15} /></button>
+              </div>
+              {notifications.length ? (
+                <div className="notification-list">
+                  {notifications.map((notification) => (
+                    <button
+                      key={`${notification.entry.memberId}-${notification.entry.date}`}
+                      onClick={() => {
+                        setNotificationsOpen(false);
+                        onOpenNotification(notification.member);
+                      }}
+                    >
+                      <Avatar member={notification.requester} small />
+                      <span>
+                        <strong>{notification.requester.name} 需要你协助</strong>
+                        <p>{notification.entry.blockerDescription}</p>
+                        <small>{formatShortDate(notification.entry.date)} · {formatEntryTime(notification.entry.updatedAt)} 提交</small>
+                      </span>
+                      <ChevronRight size={15} />
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="notification-empty">
+                  <CheckCircle2 size={21} />
+                  <strong>目前没有需要你协助的事项</strong>
+                  <span>有人在提交进度时指定你，通知会出现在这里。</span>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
         <Avatar member={currentMember} small />
       </div>
     </header>
   );
 }
 
-function StatCard({ label, value, suffix, note, icon: Icon, accent }) {
+function StatCard({ label, value, suffix, note, icon: Icon, accent, onClick }) {
+  const Card = onClick ? "button" : "article";
   return (
-    <article className={`stat-card ${accent ? "stat-accent" : ""}`}>
+    <Card
+      className={`stat-card ${accent ? "stat-accent" : ""} ${onClick ? "stat-action" : ""}`}
+      {...(onClick ? { type: "button", onClick } : {})}
+    >
       <div className="stat-head">
         <span>{label}</span>
         <span className="stat-icon"><Icon size={17} /></span>
       </div>
       <div className="stat-value">{value}<small>{suffix}</small></div>
       <div className="stat-note">{note}</div>
-    </article>
+    </Card>
   );
 }
 
@@ -401,31 +476,7 @@ function SocialCard({ item }) {
   );
 }
 
-function BlockerItem({ member }) {
-  return (
-    <article className="blocker-item">
-      <div className="blocker-top">
-        <Avatar member={member} small />
-        <div><strong>{member.name} 提出了一个卡点</strong><span>{member.help}</span></div>
-        {member.helper ? (
-          <span className="blocker-helper" title={`需要 ${member.helper.name} 协助`}>
-            <Avatar member={member.helper} small />
-            <i>{member.helper.name}</i>
-          </span>
-        ) : (
-          <span className="help">自己处理</span>
-        )}
-      </div>
-      <p>{member.blocker}</p>
-      <div className="blocker-foot">
-        <span><Clock3 size={13} /> 今日提交</span>
-        <span>{member.helper ? `需要 ${member.helper.name} 一起处理` : "由本人继续处理"}</span>
-      </div>
-    </article>
-  );
-}
-
-function Dashboard({ setPage, openMember, currentMember, todayEntries }) {
+function Dashboard({ setPage, openMember, currentMember, todayEntries, longTermItems }) {
   const [filter, setFilter] = useState("全部");
   const submittedEntries = useMemo(
     () => todayEntries.filter((entry) => entry.submissionStatus === "submitted"),
@@ -444,6 +495,9 @@ function Dashboard({ setPage, openMember, currentMember, todayEntries }) {
   const totalExposure = socialSummary.reduce((sum, item) => sum + item.exposureValue, 0);
   const submittedPercentage = Math.round((submittedEntries.length / members.length) * 100);
   const filledSocialAccounts = socialSummary.reduce((sum, item) => sum + item.accountCount, 0);
+  const activeLongTermItems = longTermItems.filter(
+    (item) => item.status === "进行中" || item.status === "等待反馈"
+  );
   const currentDateKey = formatDateKey(new Date());
   const [, currentMonth, currentDay] = currentDateKey.split("-");
   const filtered = useMemo(() => {
@@ -467,7 +521,7 @@ function Dashboard({ setPage, openMember, currentMember, todayEntries }) {
         )}
       </div>
 
-      <section className="stats-grid stats-grid-three">
+      <section className="stats-grid">
         <StatCard
           label="已提交成员"
           value={submittedEntries.length}
@@ -490,6 +544,14 @@ function Dashboard({ setPage, openMember, currentMember, todayEntries }) {
           note={`${filledSocialAccounts} 个账户已提交数据`}
           icon={TrendingUp}
         />
+        <StatCard
+          label="长期事项"
+          value={activeLongTermItems.length}
+          suffix="个"
+          note={`${longTermItems.length} 个事项已登记`}
+          icon={Target}
+          onClick={() => setPage("longTerm")}
+        />
       </section>
 
       <section className="section-card progress-section">
@@ -509,31 +571,14 @@ function Dashboard({ setPage, openMember, currentMember, todayEntries }) {
         </div>
       </section>
 
-      <div className="bottom-grid">
-        <section className="section-card">
-          <div className="section-heading compact">
-            <div><h2>今日自媒体数据</h2><p>只展示今天发生的变化</p></div>
-          </div>
-          <div className="social-list">
-            {socialSummary.map((item) => <SocialCard key={item.key} item={item} />)}
-          </div>
-        </section>
-        <section className="section-card blockers-section">
-          <div className="section-heading compact">
-            <div><h2>需要处理的卡点</h2><p>卡点不会埋在日报里</p></div>
-            <span className="blocker-count">{blockerMembers.length}</span>
-          </div>
-          {blockerMembers.length ? (
-            <>
-              <div className="blocker-list">
-                {blockerMembers.map((member) => <BlockerItem key={member.id} member={member} />)}
-              </div>
-            </>
-          ) : (
-            <div className="blocker-empty"><CheckCircle2 size={20} /><strong>今天还没有提交卡点</strong></div>
-          )}
-        </section>
-      </div>
+      <section className="section-card">
+        <div className="section-heading compact">
+          <div><h2>今日自媒体数据</h2><p>只展示今天发生的变化</p></div>
+        </div>
+        <div className="social-list">
+          {socialSummary.map((item) => <SocialCard key={item.key} item={item} />)}
+        </div>
+      </section>
     </div>
   );
 }
@@ -1210,6 +1255,195 @@ function SocialAccountsPage() {
   );
 }
 
+function LongTermPage({ items, setItems, currentMember }) {
+  const todayKey = formatDateKey(new Date());
+  const [showForm, setShowForm] = useState(false);
+  const [formError, setFormError] = useState("");
+  const initialOwnerId = currentMember.isObserver ? String(members[0].id) : String(currentMember.id);
+  const emptyForm = {
+    title: "",
+    ownerId: initialOwnerId,
+    startDate: todayKey,
+    targetDate: "",
+    status: "进行中",
+    progress: 0,
+    currentFocus: "",
+  };
+  const [form, setForm] = useState(emptyForm);
+  const activeItems = items.filter((item) => item.status === "进行中" || item.status === "等待反馈");
+  const completedItems = items.filter((item) => item.status === "已完成");
+  const overdueItems = items.filter(
+    (item) => item.targetDate && item.targetDate < todayKey && item.status !== "已完成"
+  );
+
+  const addItem = (event) => {
+    event.preventDefault();
+    const title = form.title.trim();
+    if (!title) {
+      setFormError("请填写长期事项名称。");
+      return;
+    }
+    const timestamp = new Date().toISOString();
+    setItems((current) => [
+      {
+        ...form,
+        title,
+        progress: Number(form.progress),
+        id: `long-term-${Date.now()}`,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      },
+      ...current,
+    ]);
+    setForm(emptyForm);
+    setFormError("");
+    setShowForm(false);
+  };
+
+  const updateItem = (itemId, changes) => {
+    setItems((current) =>
+      current.map((item) =>
+        item.id === itemId
+          ? { ...item, ...changes, updatedAt: new Date().toISOString() }
+          : item
+      )
+    );
+  };
+
+  const removeItem = (item) => {
+    if (window.confirm(`确认删除长期事项“${item.title}”吗？`)) {
+      setItems((current) => current.filter((record) => record.id !== item.id));
+    }
+  };
+
+  return (
+    <div className="page long-term-page">
+      <div className="page-heading">
+        <div>
+          <div className="eyebrow"><span /> LONG-TERM WORK</div>
+          <h1>持续推进的长期事项</h1>
+          <p>把需要几天或几周完成的工作放在这里，只在真实变化时更新进度。</p>
+        </div>
+        <button className="primary-button" onClick={() => setShowForm((current) => !current)}>
+          {showForm ? <X size={16} /> : <Plus size={16} />}
+          {showForm ? "取消登记" : "登记长期事项"}
+        </button>
+      </div>
+
+      <section className="long-term-overview">
+        <div><span>进行中的事项</span><strong>{activeItems.length}</strong><small>个</small></div>
+        <div><span>已经完成</span><strong>{completedItems.length}</strong><small>个</small></div>
+        <div className={overdueItems.length ? "attention" : ""}><span>已超过目标日期</span><strong>{overdueItems.length}</strong><small>个</small></div>
+        <p><Target size={18} /> 每日进度记录当天变化，长期事项保存整体状态和完成度。</p>
+      </section>
+
+      {showForm && (
+        <form className="long-term-form section-card" onSubmit={addItem}>
+          <div className="long-term-form-head">
+            <div><strong>登记一件持续推进的事</strong><span>先说明这件事是什么、由谁负责以及预计何时完成。</span></div>
+          </div>
+          <div className="long-term-form-grid">
+            <label className="wide">
+              <span>事项名称</span>
+              <input
+                value={form.title}
+                onChange={(event) => setForm({ ...form, title: event.target.value })}
+                placeholder="例如：完成团队进度系统第一版"
+              />
+            </label>
+            <label>
+              <span>负责人</span>
+              <select value={form.ownerId} onChange={(event) => setForm({ ...form, ownerId: event.target.value })}>
+                {members.map((member) => <option key={member.id} value={String(member.id)}>{member.name}</option>)}
+              </select>
+            </label>
+            <label>
+              <span>当前状态</span>
+              <select value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })}>
+                {longTermStatuses.map((status) => <option key={status}>{status}</option>)}
+              </select>
+            </label>
+            <label>
+              <span>开始日期</span>
+              <input type="date" value={form.startDate} onChange={(event) => setForm({ ...form, startDate: event.target.value })} />
+            </label>
+            <label>
+              <span>目标日期</span>
+              <input type="date" value={form.targetDate} onChange={(event) => setForm({ ...form, targetDate: event.target.value })} />
+            </label>
+            <label className="wide">
+              <span>当前重点</span>
+              <input
+                value={form.currentFocus}
+                onChange={(event) => setForm({ ...form, currentFocus: event.target.value })}
+                placeholder="现在最需要推动的下一步"
+              />
+            </label>
+          </div>
+          <div className="long-term-form-actions">
+            {formError && <span><AlertCircle size={14} /> {formError}</span>}
+            <button className="primary-button" type="submit">保存长期事项</button>
+          </div>
+        </form>
+      )}
+
+      <section className="long-term-list">
+        {items.length ? items.map((item) => {
+          const owner = members.find((member) => String(member.id) === String(item.ownerId)) || members[0];
+          const isOverdue = item.targetDate && item.targetDate < todayKey && item.status !== "已完成";
+          return (
+            <article className="long-term-item section-card" key={item.id}>
+              <div className="long-term-item-main">
+                <Avatar member={owner} />
+                <div>
+                  <span>{owner.name} 负责</span>
+                  <h2>{item.title}</h2>
+                  <p>{item.currentFocus || "还没有填写当前重点。"}</p>
+                </div>
+              </div>
+              <div className="long-term-dates">
+                <span><CalendarDays size={14} /> {formatShortDate(item.startDate)} 开始</span>
+                <span className={isOverdue ? "overdue" : ""}>
+                  <Target size={14} /> {item.targetDate ? `${formatShortDate(item.targetDate)} 目标` : "未设目标日期"}
+                </span>
+              </div>
+              <div className="long-term-controls">
+                <label>
+                  <span>状态</span>
+                  <select value={item.status} onChange={(event) => updateItem(item.id, { status: event.target.value })}>
+                    {longTermStatuses.map((status) => <option key={status}>{status}</option>)}
+                  </select>
+                </label>
+                <label className="progress-control">
+                  <span>进度 <strong>{item.progress}%</strong></span>
+                  <input
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="5"
+                    value={item.progress}
+                    onChange={(event) => updateItem(item.id, { progress: Number(event.target.value) })}
+                  />
+                </label>
+                <button className="account-delete" onClick={() => removeItem(item)} aria-label={`删除${item.title}`}>
+                  <Trash2 size={15} />
+                </button>
+              </div>
+            </article>
+          );
+        }) : (
+          <div className="long-term-empty section-card">
+            <Target size={25} />
+            <strong>还没有登记长期事项</strong>
+            <span>当一件事需要持续几天推进时，把它放进这里。</span>
+            <button className="secondary-button" onClick={() => setShowForm(true)}>登记第一件事项</button>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
 function HistoryPage({ openMember, entries }) {
   const [query, setQuery] = useState("");
   const [dateRange, setDateRange] = useState("7");
@@ -1486,6 +1720,7 @@ function App() {
   const [drawerMember, setDrawerMember] = useState(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [entryRevision, setEntryRevision] = useState(0);
+  const [longTermItems, setLongTermItems] = useState(readLongTermItems);
   const todayKey = formatDateKey(new Date());
   const allEntries = useMemo(
     () => readAllDailyEntries(),
@@ -1501,6 +1736,32 @@ function App() {
   const currentEntry = currentMember
     ? todayEntries.find((entry) => String(entry.memberId) === String(currentMember.id))
     : null;
+  const assistNotifications = useMemo(() => {
+    if (!currentMember || currentMember.isObserver) return [];
+    return allEntries
+      .filter(
+        (entry) =>
+          entry.submissionStatus === "submitted" &&
+          entry.blockerType === "team" &&
+          String(entry.blockerAssigneeId) === String(currentMember.id)
+      )
+      .map((entry) => {
+        const requester = members.find(
+          (member) => String(member.id) === String(entry.memberId)
+        );
+        const detailMember = buildDashboardMembers([entry]).find(
+          (member) => String(member.id) === String(entry.memberId)
+        );
+        return requester && detailMember
+          ? { entry, requester, member: detailMember }
+          : null;
+      })
+      .filter(Boolean);
+  }, [allEntries, currentMember]);
+
+  useEffect(() => {
+    window.localStorage.setItem(LONG_TERM_STORAGE_KEY, JSON.stringify(longTermItems));
+  }, [longTermItems]);
 
   const loginAsMember = (member) => {
     window.localStorage.setItem(MEMBER_STORAGE_KEY, String(member.id));
@@ -1532,13 +1793,21 @@ function App() {
         submittedCount={submittedCount}
       />
       <div className="main-shell">
-        <Topbar page={page} setMobileOpen={setMobileOpen} currentMember={currentMember} currentEntry={currentEntry} />
+        <Topbar
+          page={page}
+          setMobileOpen={setMobileOpen}
+          currentMember={currentMember}
+          currentEntry={currentEntry}
+          notifications={assistNotifications}
+          onOpenNotification={setDrawerMember}
+        />
         {page === "dashboard" && (
           <Dashboard
             setPage={setPage}
             openMember={setDrawerMember}
             currentMember={currentMember}
             todayEntries={todayEntries}
+            longTermItems={longTermItems}
           />
         )}
         {page === "entry" && (
@@ -1549,6 +1818,13 @@ function App() {
           />
         )}
         {page === "history" && <HistoryPage openMember={setDrawerMember} entries={allEntries} />}
+        {page === "longTerm" && (
+          <LongTermPage
+            items={longTermItems}
+            setItems={setLongTermItems}
+            currentMember={currentMember}
+          />
+        )}
         {page === "socialAccounts" && <SocialAccountsPage />}
       </div>
       <MemberDrawer member={drawerMember} onClose={() => setDrawerMember(null)} />
