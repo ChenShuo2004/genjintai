@@ -213,10 +213,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 
 /* Entry */
 .entry-heading { align-items: center; }
-.entry-person { display: flex; align-items: center; gap: 9px; background: white; border: 1px solid var(--line); border-radius: 12px; padding: 8px 13px 8px 8px; }
-.entry-person > div { display: grid; gap: 2px; }
-.entry-person span { color: var(--muted); font-size: 8px; }
-.entry-person strong { font-size: 11px; }
 .yesterday-callout { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid #d9e1d9; background: #edf2ec; border-radius: 14px; margin-bottom: 16px; }
 .yesterday-icon { width: 33px; height: 33px; border-radius: 10px; display: grid; place-items: center; color: white; background: var(--moss); }
 .yesterday-callout > div:nth-child(2) { display: grid; gap: 3px; flex: 1; }
@@ -465,7 +461,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   .social-card { display: block; }
   .social-metrics { margin: 16px 0 13px; }
   .social-foot { border-top: 1px solid #edf0eb; padding-top: 9px; }
-  .entry-person { display: none; }
   .yesterday-callout button { display: none; }
   .form-card, .social-form-card { padding: 18px 15px; }
   .two-fields, .choice-grid { grid-template-columns: 1fr; }

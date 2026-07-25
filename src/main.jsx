@@ -545,7 +545,6 @@ function Entry({ setPage, currentMember }) {
           <h1>今天实际发生了什么？</h1>
           <p>不用证明自己很忙，只记录推进、结果和需要的协作。</p>
         </div>
-        <div className="entry-person"><Avatar member={currentMember} /><div><span>填写人</span><strong>{currentMember.name}</strong></div></div>
       </div>
 
       <section className="yesterday-callout">
