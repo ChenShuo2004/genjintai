@@ -36,52 +36,6 @@ export const fetchCloudSnapshot = async () => {
   };
 };
 
-const isLocalNewer = (localUpdatedAt, cloudUpdatedAt) =>
-  new Date(localUpdatedAt || 0).getTime() > new Date(cloudUpdatedAt || 0).getTime();
-
-export const mergeLocalSnapshot = async ({ dailyEntries, longTermItems, socialAccounts }) => {
-  if (!supabase) return null;
-
-  const [dailyRows, longTermRows, accountRows] = await Promise.all([
-    supabase.from("daily_entries").select("member_id,entry_date,updated_at"),
-    supabase.from("long_term_items").select("id,updated_at"),
-    supabase.from("social_accounts").select("id,updated_at"),
-  ]);
-
-  const cloudDaily = new Map(
-    unwrap(dailyRows).map((row) => [`${row.member_id}:${row.entry_date}`, row.updated_at])
-  );
-  const cloudLongTerm = new Map(
-    unwrap(longTermRows).map((row) => [String(row.id), row.updated_at])
-  );
-  const cloudAccounts = new Map(
-    unwrap(accountRows).map((row) => [String(row.id), row.updated_at])
-  );
-
-  await Promise.all([
-    ...dailyEntries
-      .filter((entry) => {
-        const cloudUpdatedAt = cloudDaily.get(`${entry.memberId}:${entry.date}`);
-        return !cloudUpdatedAt || isLocalNewer(entry.updatedAt, cloudUpdatedAt);
-      })
-      .map(upsertDailyEntry),
-    ...longTermItems
-      .filter((item) => {
-        const cloudUpdatedAt = cloudLongTerm.get(String(item.id));
-        return !cloudUpdatedAt || isLocalNewer(item.updatedAt || item.createdAt, cloudUpdatedAt);
-      })
-      .map(upsertLongTermItem),
-    ...socialAccounts
-      .filter((account) => {
-        const cloudUpdatedAt = cloudAccounts.get(String(account.id));
-        return !cloudUpdatedAt || isLocalNewer(account.updatedAt || account.createdAt, cloudUpdatedAt);
-      })
-      .map(upsertSocialAccount),
-  ]);
-
-  return fetchCloudSnapshot();
-};
-
 export const upsertDailyEntry = async (entry) => {
   if (!supabase) return;
   unwrap(await supabase.from("daily_entries").upsert(

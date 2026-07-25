@@ -34,7 +34,6 @@ import {
   deleteSocialAccount,
   fetchCloudSnapshot,
   isSupabaseConfigured,
-  mergeLocalSnapshot,
   subscribeToCloudChanges,
   upsertDailyEntry,
   upsertLongTermItem,
@@ -63,6 +62,14 @@ const observerMember = {
 
 const loginProfiles = [...members, observerMember];
 const MEMBER_STORAGE_KEY = "genjintai-current-member";
+const AUDIT_DATA_MARKER = "系统验收临时";
+const isAuditData = (value) => {
+  try {
+    return JSON.stringify(value).includes(AUDIT_DATA_MARKER);
+  } catch {
+    return false;
+  }
+};
 
 const formatDateKey = (date) => {
   const year = date.getFullYear();
@@ -96,7 +103,8 @@ const downloadTextFile = (content, type, filename) => {
 const readDailyEntry = (memberId, dateKey) => {
   try {
     const stored = window.localStorage.getItem(dailyEntryKey(memberId, dateKey));
-    return stored ? JSON.parse(stored) : null;
+    const entry = stored ? JSON.parse(stored) : null;
+    return entry && !isAuditData(entry) ? entry : null;
   } catch {
     return null;
   }
@@ -111,7 +119,7 @@ const readAllDailyEntries = () => {
       const value = window.localStorage.getItem(key);
       if (!value) continue;
       const entry = JSON.parse(value);
-      if (entry?.memberId && entry?.date) entries.push(entry);
+      if (entry?.memberId && entry?.date && !isAuditData(entry)) entries.push(entry);
     }
   } catch {
     return [];
@@ -157,7 +165,9 @@ const readSocialAccounts = () => {
   try {
     const stored = window.localStorage.getItem(SOCIAL_ACCOUNT_STORAGE_KEY);
     if (!stored) return [];
-    return JSON.parse(stored).filter((account) => !DEMO_SOCIAL_ACCOUNT_IDS.has(account.id));
+    return JSON.parse(stored).filter(
+      (account) => !DEMO_SOCIAL_ACCOUNT_IDS.has(account.id) && !isAuditData(account)
+    );
   } catch {
     return [];
   }
@@ -169,7 +179,7 @@ const readLongTermItems = () => {
     if (!stored) return [];
     const items = JSON.parse(stored);
     return Array.isArray(items)
-      ? items.map((item) => ({
+      ? items.filter((item) => !isAuditData(item)).map((item) => ({
           ...item,
           areaId: longTermAreas.some((area) => area.id === item.areaId)
             ? item.areaId
@@ -2655,7 +2665,16 @@ function App() {
 
     const applySnapshot = (snapshot) => {
       if (!active || !snapshot) return;
-      snapshot.dailyEntries.forEach((entry) => {
+      const dailyEntries = snapshot.dailyEntries.filter((entry) => !isAuditData(entry));
+      const sharedLongTermItems = snapshot.longTermItems.filter((item) => !isAuditData(item));
+      const sharedSocialAccounts = snapshot.socialAccounts.filter((account) => !isAuditData(account));
+      const dailyKeys = [];
+      for (let index = 0; index < window.localStorage.length; index += 1) {
+        const key = window.localStorage.key(index);
+        if (key?.startsWith("daily-entry:")) dailyKeys.push(key);
+      }
+      dailyKeys.forEach((key) => window.localStorage.removeItem(key));
+      dailyEntries.forEach((entry) => {
         window.localStorage.setItem(
           dailyEntryKey(entry.memberId, entry.date),
           JSON.stringify(entry)
@@ -2663,38 +2682,32 @@ function App() {
       });
       window.localStorage.setItem(
         LONG_TERM_STORAGE_KEY,
-        JSON.stringify(snapshot.longTermItems)
+        JSON.stringify(sharedLongTermItems)
       );
       window.localStorage.setItem(
         SOCIAL_ACCOUNT_STORAGE_KEY,
-        JSON.stringify(snapshot.socialAccounts)
+        JSON.stringify(sharedSocialAccounts)
       );
-      setLongTermItems(snapshot.longTermItems);
-      setSocialAccounts(snapshot.socialAccounts);
+      setLongTermItems(sharedLongTermItems);
+      setSocialAccounts(sharedSocialAccounts);
       setEntryRevision((current) => current + 1);
     };
 
-    const refreshFromCloud = async (mergeLocal = false) => {
+    const refreshFromCloud = async () => {
       try {
-        const snapshot = mergeLocal
-          ? await mergeLocalSnapshot({
-              dailyEntries: readAllDailyEntries(),
-              longTermItems: readLongTermItems(),
-              socialAccounts: readSocialAccounts(),
-            })
-          : await fetchCloudSnapshot();
+        const snapshot = await fetchCloudSnapshot();
         applySnapshot(snapshot);
       } catch (error) {
         console.error("团队数据同步失败", error);
       }
     };
 
-    refreshFromCloud(true);
+    refreshFromCloud();
     const unsubscribe = subscribeToCloudChanges(() => {
       window.clearTimeout(refreshTimer);
-      refreshTimer = window.setTimeout(() => refreshFromCloud(false), 180);
+      refreshTimer = window.setTimeout(refreshFromCloud, 180);
     });
-    const handleFocus = () => refreshFromCloud(false);
+    const handleFocus = refreshFromCloud;
     window.addEventListener("focus", handleFocus);
 
     return () => {
