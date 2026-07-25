@@ -510,6 +510,22 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .action-bar > div:only-child { margin-left: auto; }
 .action-bar > div:first-child { color: var(--moss); font-size: 9px; }
 .action-bar small { color: #9da39e; }
+.clear-entry-button {
+  display: inline-flex; align-items: center; gap: 6px; padding: 9px 10px; border: 0; border-radius: 9px;
+  color: #9b684f; background: transparent; font-size: 9px; font-weight: 650; cursor: pointer; transition: .18s ease;
+}
+.clear-entry-button:hover:not(:disabled) { color: #a94f31; background: var(--clay-soft); }
+.clear-entry-button:focus-visible { outline: 3px solid rgba(184,95,64,.16); outline-offset: 2px; }
+.clear-entry-button:disabled { color: #b7bcb8; cursor: not-allowed; }
+.clear-entry-actions { min-height: 34px; display: flex; align-items: center; gap: 7px; }
+.clear-entry-actions > span { color: #8e624e; font-size: 9px; font-weight: 650; white-space: nowrap; }
+.clear-entry-confirm, .clear-entry-cancel {
+  padding: 7px 9px; border-radius: 8px; font-size: 9px; font-weight: 650; cursor: pointer;
+}
+.clear-entry-confirm { border: 1px solid #d99b80; color: white; background: #b85f40; }
+.clear-entry-confirm:hover { background: #9f4f34; }
+.clear-entry-cancel { border: 1px solid var(--line-strong); color: var(--ink-soft); background: white; }
+.clear-entry-cancel:hover { background: #f4f5f1; }
 .toast { position: fixed; z-index: 100; top: 82px; right: 30px; display: flex; align-items: center; gap: 8px; background: var(--sidebar); color: white; padding: 12px 16px; border-radius: 11px; font-size: 10px; box-shadow: var(--shadow); animation: toastIn .25s ease; }
 
 /* Member entry */
@@ -897,8 +913,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   .helper-picker { grid-template-columns: repeat(2, 1fr); }
   .two-fields, .choice-grid { grid-template-columns: 1fr; }
   .metric-fields { grid-template-columns: 1fr 1fr; }
-  .action-bar > div:first-child { display: none; }
-  .action-bar { justify-content: flex-end; }
+  .action-bar { gap: 8px; }
+  .clear-entry-button { padding: 9px 7px; font-size: 0; }
+  .clear-entry-actions > span { display: none; }
   .history-summary { grid-template-columns: repeat(3, 1fr); padding: 15px; }
   .history-summary > div { padding-right: 10px; margin-right: 10px; }
   .history-summary p { grid-column: 1 / -1; margin: 15px 0 0; padding-top: 13px; border-top: 1px solid #3b433c; }

@@ -822,6 +822,8 @@ function EntryForm({
   });
   const [saved, setSaved] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [cleared, setCleared] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
   const [validationError, setValidationError] = useState("");
   const [workItems, setWorkItems] = useState(() => normalizeEntryWorkItems(storedTodayEntry));
   const [showAddMenu, setShowAddMenu] = useState(false);
@@ -960,6 +962,35 @@ function EntryForm({
     }
   };
 
+  const hasEditableContent =
+    workItems.length > 0 ||
+    discovery.trim() ||
+    blocker !== "none" ||
+    blockerDescription.trim() ||
+    blockerAssigneeId ||
+    tomorrowPlan.trim() ||
+    previousPlanAdvanced ||
+    Object.keys(socialMetrics).length > 0;
+
+  const clearEntryForm = () => {
+    setWorkItems([]);
+    setDiscovery("");
+    setBlocker("none");
+    setBlockerDescription("");
+    setBlockerAssigneeId("");
+    setTomorrowPlan("");
+    setPreviousPlanAdvanced(false);
+    setSocialMetrics({});
+    setShowAddMenu(false);
+    setShowLongTermPicker(false);
+    setValidationError("");
+    setSaved(false);
+    setSubmitted(false);
+    setConfirmClear(false);
+    setCleared(true);
+    setTimeout(() => setCleared(false), 2600);
+  };
+
   const doSubmit = async () => {
     const hasWorkItem =
       workItems.some((item) => item.content.trim()) &&
@@ -984,10 +1015,14 @@ function EntryForm({
   };
   return (
     <div className="page entry-page">
-      {(saved || submitted) && (
+      {(saved || submitted || cleared) && (
         <div className="toast">
           <CheckCircle2 size={18} />
-          {submitted ? `${isToday ? "今日" : "所选日期"}进度已更新，正在返回首页` : "草稿已保存"}
+          {cleared
+            ? "当前页面已清空，尚未保存"
+            : submitted
+              ? `${isToday ? "今日" : "所选日期"}进度已更新，正在返回首页`
+              : "草稿已保存"}
         </div>
       )}
       <div className="page-heading entry-heading">
@@ -1343,6 +1378,24 @@ function EntryForm({
       </div>
 
       <div className="action-bar">
+        <div className="clear-entry-actions">
+          {confirmClear ? (
+            <>
+              <span>清空当前页面？</span>
+              <button type="button" className="clear-entry-confirm" onClick={clearEntryForm}>确认清空</button>
+              <button type="button" className="clear-entry-cancel" onClick={() => setConfirmClear(false)}>取消</button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="clear-entry-button"
+              onClick={() => setConfirmClear(true)}
+              disabled={!hasEditableContent}
+            >
+              <Trash2 size={15} /> 清空内容
+            </button>
+          )}
+        </div>
         <div><button className="secondary-button" onClick={doSave}>保存草稿</button><button className="primary-button" onClick={doSubmit}><Send size={16} /> {isToday ? "更新今日进度" : "更新这天进度"}</button></div>
       </div>
     </div>
