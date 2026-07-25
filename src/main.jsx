@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   AlertCircle,
@@ -137,7 +137,7 @@ const socialData = [
 const SOCIAL_ACCOUNT_STORAGE_KEY = "genjintai-social-accounts";
 const LONG_TERM_STORAGE_KEY = "genjintai-long-term-items";
 const socialAccountPlatforms = ["X / Twitter", "小红书", "抖音", "视频号", "B站", "公众号"];
-const longTermStatuses = ["进行中", "等待反馈", "已完成", "暂停"];
+const longTermVersionStatuses = ["未标注", "待开发", "开发中", "已上线", "暂停维护"];
 const longTermAreas = [
   { id: "ai-tools", name: "AI 工具", mark: "AI", description: "产品、实验与可用工具" },
   { id: "reading-room", name: "阅览室", mark: "阅", description: "内容更新、框架与体验" },
@@ -360,6 +360,11 @@ const buildSocialSummary = (entries) => {
 
 const statusClass = {
   进行中: "blue",
+  开发中: "blue",
+  待开发: "amber",
+  已上线: "green",
+  暂停维护: "gray",
+  未标注: "muted",
   已完成: "green",
   已提交: "green",
   等待反馈: "amber",
@@ -920,7 +925,7 @@ function EntryForm({
       0
     );
   const selectableLongTermItems = longTermItems.filter(
-    (item) => item.status !== "已完成" && item.status !== "暂停"
+    (item) => item.versionStatus !== "暂停维护"
   );
   const addCustomWorkItem = () => {
     setWorkItems((current) => [...current, createBlankWorkItem()]);
@@ -1738,13 +1743,15 @@ function SocialAccountsPage({ accounts, setAccounts }) {
 
 function LongTermPage({ items, setItems, currentMember, entries }) {
   const todayKey = formatDateKey(new Date());
+  const itemSyncQueues = useRef(new Map());
   const makeEmptyForm = () => ({
     areaId: longTermAreas[0].id,
     title: "",
+    ownerId: currentMember.isObserver ? "" : String(currentMember.id),
     startDate: todayKey,
     targetDate: "",
-    status: "进行中",
-    progress: 0,
+    currentVersion: "",
+    versionStatus: "待开发",
     currentFocus: "",
   });
   const [showForm, setShowForm] = useState(false);
@@ -1779,7 +1786,6 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
     const item = {
       ...form,
       title,
-      progress: 0,
       id: `long-term-${Date.now()}`,
       createdBy: currentMember.id,
       createdAt: timestamp,
@@ -1808,9 +1814,20 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
         return updatedItem;
       });
       if (updatedItem && isSupabaseConfigured) {
-        upsertLongTermItem(updatedItem).catch(() => {
-          window.alert("长期事项的云端同步失败，请稍后再试。");
-        });
+        const previousSync = itemSyncQueues.current.get(itemId) || Promise.resolve();
+        const nextSync = previousSync
+          .catch(() => {})
+          .then(() => upsertLongTermItem(updatedItem));
+        itemSyncQueues.current.set(itemId, nextSync);
+        nextSync
+          .catch(() => {
+            window.alert("长期事项的云端同步失败，请稍后再试。");
+          })
+          .finally(() => {
+            if (itemSyncQueues.current.get(itemId) === nextSync) {
+              itemSyncQueues.current.delete(itemId);
+            }
+          });
       }
       return next;
     });
@@ -1862,7 +1879,7 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
       <section className={`work-domain-grid ${selectedAreaId !== "all" ? "has-domain-filter" : ""}`}>
         {longTermAreas.map((area) => {
           const areaItems = items.filter((item) => item.areaId === area.id);
-          const activeCount = areaItems.filter((item) => item.status === "进行中" || item.status === "等待反馈").length;
+          const developingCount = areaItems.filter((item) => item.versionStatus === "开发中").length;
           const isSelected = selectedAreaId === area.id;
           return (
             <button
@@ -1875,7 +1892,7 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
             >
               <i>{area.mark}</i>
               <div><span>{area.description}</span><h2>{area.name}</h2></div>
-              <strong>{activeCount}<small> / {areaItems.length} 项推进中</small></strong>
+              <strong>{developingCount}<small> / {areaItems.length} 项开发中</small></strong>
               <em>{isSelected ? <><Check size={12} /> 正在查看</> : "查看事项"}</em>
             </button>
           );
@@ -1903,10 +1920,25 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
               />
             </label>
             <label>
-              <span>当前状态</span>
-              <select value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })}>
-                {longTermStatuses.map((status) => <option key={status}>{status}</option>)}
+              <span>负责人</span>
+              <select value={form.ownerId} onChange={(event) => setForm({ ...form, ownerId: event.target.value })}>
+                <option value="">暂未指定</option>
+                {members.map((member) => <option key={member.id} value={String(member.id)}>{member.name}</option>)}
               </select>
+            </label>
+            <label>
+              <span>版本状态</span>
+              <select value={form.versionStatus} onChange={(event) => setForm({ ...form, versionStatus: event.target.value })}>
+                {longTermVersionStatuses.map((status) => <option key={status}>{status}</option>)}
+              </select>
+            </label>
+            <label>
+              <span>当前版本</span>
+              <input
+                value={form.currentVersion}
+                onChange={(event) => setForm({ ...form, currentVersion: event.target.value })}
+                placeholder="例如：尚未发布、v0.2"
+              />
             </label>
             <label>
               <span>开始日期</span>
@@ -1955,14 +1987,20 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
                   const activity = getItemActivity(item.id);
                   const contributors = [...new Map(activity.filter((record) => record.member).map((record) => [record.member.id, record.member])).values()];
                   const latest = activity[0];
-                  const isOverdue = item.targetDate && item.targetDate < todayKey && item.status !== "已完成";
+                  const versionStatus = item.versionStatus || "未标注";
+                  const owner = members.find((member) => String(member.id) === String(item.ownerId));
+                  const isOverdue = item.targetDate && item.targetDate < todayKey && versionStatus !== "已上线";
                   return (
                     <article className="domain-item" key={item.id}>
                       <div className="domain-item-copy">
-                        <div><span className={`status ${statusClass[item.status] || "gray"}`}>{item.status}</span><small>{item.progress}%</small></div>
+                        <div>
+                          <span className={`status ${statusClass[versionStatus] || "gray"}`}>{versionStatus}</span>
+                          <small>{item.currentVersion?.trim() || "版本未标注"}</small>
+                        </div>
                         <h3>{item.title}</h3>
                         <p>{latest ? `${latest.member?.name || "成员"}：${latest.content}` : item.currentFocus || "还没有成员提交推进记录。"}</p>
                         <div className="domain-item-meta">
+                          <span><Users size={13} /> {owner ? `${owner.name} 负责` : "暂未指定负责人"}</span>
                           <span className={isOverdue ? "overdue" : ""}><CalendarDays size={13} /> {item.targetDate ? `${formatShortDate(item.targetDate)} 目标` : "未设目标日期"}</span>
                           <span>{contributors.length} 位成员有推进记录</span>
                           <div>{contributors.slice(0, 4).map((member) => <Avatar key={member.id} member={member} small />)}</div>
@@ -1970,21 +2008,25 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
                       </div>
                       <div className="long-term-controls">
                         <label>
-                          <span>状态</span>
-                          <select value={item.status} onChange={(event) => updateItem(item.id, { status: event.target.value })}>
-                            {longTermStatuses.map((status) => <option key={status}>{status}</option>)}
+                          <span>负责人</span>
+                          <select value={item.ownerId || ""} onChange={(event) => updateItem(item.id, { ownerId: event.target.value })}>
+                            <option value="">暂未指定</option>
+                            {members.map((member) => <option key={member.id} value={String(member.id)}>{member.name}</option>)}
                           </select>
                         </label>
-                        <label className="progress-control">
-                          <span>整体进度 <strong>{item.progress}%</strong></span>
+                        <label>
+                          <span>当前版本</span>
                           <input
-                            type="range"
-                            min="0"
-                            max="100"
-                            step="5"
-                            value={item.progress}
-                            onChange={(event) => updateItem(item.id, { progress: Number(event.target.value) })}
+                            value={item.currentVersion || ""}
+                            onChange={(event) => updateItem(item.id, { currentVersion: event.target.value })}
+                            placeholder="尚未发布 / v0.2"
                           />
+                        </label>
+                        <label>
+                          <span>版本状态</span>
+                          <select value={versionStatus} onChange={(event) => updateItem(item.id, { versionStatus: event.target.value })}>
+                            {longTermVersionStatuses.map((status) => <option key={status}>{status}</option>)}
+                          </select>
                         </label>
                         <button className="account-delete" onClick={() => removeItem(item)} aria-label={`删除${item.title}`}>
                           <Trash2 size={15} />
@@ -2013,12 +2055,6 @@ function HistoryPage({ openMember, entries, currentMember }) {
   const [platformFilter, setPlatformFilter] = useState("all");
   const accounts = readSocialAccounts();
   const longTermItems = readLongTermItems();
-  const submittedEntries = entries.filter((entry) => entry.submissionStatus === "submitted");
-  const deliveryCount = submittedEntries.reduce(
-    (sum, entry) => sum + getEntryDeliveryContents(entry).length,
-    0
-  );
-  const blockerCount = submittedEntries.filter((entry) => entry.blockerType !== "none").length;
 
   const getEntryPlatforms = (entry) => {
     const platforms = new Set();
@@ -2069,6 +2105,16 @@ function HistoryPage({ openMember, entries, currentMember }) {
     const matchesDate = dateRange === "all" || entryDate >= cutoff;
     return matchesQuery && matchesMember && matchesPlatform && matchesDate;
   });
+  const filteredSubmittedEntries = filteredEntries.filter(
+    (entry) => entry.submissionStatus === "submitted"
+  );
+  const filteredDeliveryCount = filteredSubmittedEntries.reduce(
+    (sum, entry) => sum + getEntryDeliveryContents(entry).length,
+    0
+  );
+  const filteredBlockerCount = filteredSubmittedEntries.filter(
+    (entry) => entry.blockerType !== "none"
+  ).length;
 
   const exportHistory = () => {
     const escapeCsv = (value) => `"${String(value ?? "").replaceAll('"', '""')}"`;
@@ -2294,8 +2340,9 @@ function HistoryPage({ openMember, entries, currentMember }) {
             lines.push(
               `#### ${item?.title || "已删除的长期事项"}`,
               "",
-              `- 当前状态：${item?.status || "未知"}`,
-              `- 整体进度：${item?.progress ?? "未知"}${item ? "%" : ""}`,
+              `- 负责人：${members.find((member) => String(member.id) === String(item?.ownerId))?.name || "未指定"}`,
+              `- 当前版本：${cleanInline(item?.currentVersion, "未标注")}`,
+              `- 版本状态：${item?.versionStatus || "未标注"}`,
               `- 当前重点：${cleanInline(item?.currentFocus)}`,
               `- 目标日期：${cleanInline(item?.targetDate, "未设置")}`,
               `- 本周期推进次数：${group.updates.length}`,
@@ -2353,10 +2400,10 @@ function HistoryPage({ openMember, entries, currentMember }) {
         </div>
       </div>
       <section className="history-summary">
-        <div><span>全部记录</span><strong>{entries.length}</strong><small>条</small></div>
-        <div><span>正式提交</span><strong>{submittedEntries.length}</strong><small>条</small></div>
-        <div><span>交付事项</span><strong>{deliveryCount}</strong><small>项</small></div>
-        <p>已提交记录中共有 <strong>{blockerCount} 个卡点</strong>。草稿会保留在列表中，但不会进入首页统计。</p>
+        <div><span>当前结果</span><strong>{filteredEntries.length}</strong><small>条</small></div>
+        <div><span>正式提交</span><strong>{filteredSubmittedEntries.length}</strong><small>条</small></div>
+        <div><span>推进事项</span><strong>{filteredDeliveryCount}</strong><small>项</small></div>
+        <p>当前筛选的已提交记录中共有 <strong>{filteredBlockerCount} 个卡点</strong>。草稿会保留在列表中，但不会进入首页统计。</p>
       </section>
       <section className="section-card history-card">
         <div className="history-tools">
@@ -2433,7 +2480,8 @@ function MemberDrawer({ member, onClose }) {
   );
   const accounts = readSocialAccounts();
   const longTermItems = readLongTermItems();
-  const projectUpdates = getEntryProjectUpdates(entry);
+  const workItems = normalizeEntryWorkItems(entry)
+    .filter((item) => item.content.trim());
   const socialRecords = Object.entries(entry?.socialMetrics || {})
     .filter(([, metric]) => metric?.enabled)
     .map(([accountId, metric]) => ({
@@ -2465,27 +2513,26 @@ function MemberDrawer({ member, onClose }) {
               <span><Clock3 size={14} /> {formatEntryTime(entry.updatedAt)} 更新</span>
             </div>
             <div className="drawer-section">
-              <label>今天推进的长期事项</label>
-              {projectUpdates.length ? (
+              <label>今天推进了什么</label>
+              {workItems.length ? (
                 <div className="drawer-project-updates">
-                  {projectUpdates.map((update) => {
-                    const item = longTermItems.find((record) => record.id === update.longTermItemId);
+                  {workItems.map((workItem) => {
+                    const item = workItem.type === "longTerm"
+                      ? longTermItems.find((record) => record.id === workItem.longTermItemId)
+                      : null;
                     const area = longTermAreas.find((record) => record.id === item?.areaId);
                     return (
-                      <article key={update.id || update.longTermItemId}>
-                        <span>{area?.name || "长期事项"}</span>
-                        <strong>{item?.title || "已删除的事项"}</strong>
-                        <p>{update.content}</p>
+                      <article key={workItem.id}>
+                        <span>{item ? area?.name || "长期事项" : "自由推进"}</span>
+                        {item && <strong>{item.title}</strong>}
+                        {workItem.type === "longTerm" && !item && <strong>已删除的事项</strong>}
+                        <p>{workItem.content}</p>
                       </article>
                     );
                   })}
                 </div>
               ) : (
-                <ol className="drawer-deliveries">
-                  {getEntryDeliveryContents(entry).map((delivery, index) => (
-                    <li key={`${delivery}-${index}`}>{delivery}</li>
-                  ))}
-                </ol>
+                <p className="drawer-empty-text">这条记录没有填写当天推进。</p>
               )}
             </div>
             <div className="drawer-section result">
