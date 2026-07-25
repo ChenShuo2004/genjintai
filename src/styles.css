@@ -151,15 +151,24 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .stat-card { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 17px 18px 15px; }
 .stat-action { width: 100%; text-align: left; cursor: pointer; transition: .18s ease; }
 .stat-action:hover { border-color: #b7c4b9; box-shadow: 0 8px 20px rgba(31,39,32,.06); transform: translateY(-1px); }
+.stat-action:focus-visible { outline: 3px solid rgba(72, 103, 82, .22); outline-offset: 2px; }
 .stat-card.stat-accent { background: var(--clay-soft); border-color: #f2d7c9; }
 .stat-head { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 11px; }
 .stat-icon { width: 29px; height: 29px; border-radius: 9px; background: #f3f5f1; display: grid; place-items: center; color: var(--ink-soft); }
 .stat-accent .stat-icon { background: rgba(214,119,78,.11); color: var(--clay); }
 .stat-value { font: 700 28px/1.15 Arial, sans-serif; letter-spacing: -.03em; margin: 10px 0 7px; }
 .stat-value small { font: 500 13px "PingFang SC", sans-serif; color: var(--muted); margin-left: 4px; }
-.stat-note { display: flex; align-items: center; gap: 3px; color: #7d867e; font-size: 10px; }
+.stat-note { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #7d867e; font-size: 10px; }
+.stat-link { display: inline-flex; align-items: center; gap: 1px; color: var(--moss); font-weight: 700; white-space: nowrap; }
 .section-card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; box-shadow: 0 4px 18px rgba(31,39,32,.025); }
 .today-project-section { margin-bottom: 16px; scroll-margin-top: 78px; }
+#team-progress, #today-social-data { scroll-margin-top: 88px; }
+.member-filter-empty {
+  min-height: 126px; display: grid; place-items: center; align-content: center; gap: 5px;
+  color: var(--muted); text-align: center; border-top: 1px solid var(--line);
+}
+.member-filter-empty strong { color: var(--ink-soft); font-size: 12px; }
+.member-filter-empty span { font-size: 10px; }
 .today-project-total {
   padding: 7px 10px; border-radius: 9px; color: var(--moss); background: var(--moss-soft);
   font-size: 10px; font-weight: 700; white-space: nowrap;

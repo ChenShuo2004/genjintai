@@ -538,7 +538,7 @@ function Topbar({
   );
 }
 
-function StatCard({ label, value, suffix, note, icon: Icon, accent, onClick }) {
+function StatCard({ label, value, suffix, note, icon: Icon, accent, onClick, actionText }) {
   const Card = onClick ? "button" : "article";
   return (
     <Card
@@ -550,7 +550,10 @@ function StatCard({ label, value, suffix, note, icon: Icon, accent, onClick }) {
         <span className="stat-icon"><Icon size={17} /></span>
       </div>
       <div className="stat-value">{value}<small>{suffix}</small></div>
-      <div className="stat-note">{note}</div>
+      <div className="stat-note">
+        <span>{note}</span>
+        {actionText && <span className="stat-link">{actionText} <ChevronRight size={12} /></span>}
+      </div>
     </Card>
   );
 }
@@ -702,6 +705,15 @@ function Dashboard({ setPage, openMember, currentMember, todayEntries, longTermI
     if (filter === "未提交") return dashboardMembers.filter((member) => member.status !== "已提交");
     return dashboardMembers;
   }, [dashboardMembers, filter]);
+  const jumpToTeamProgress = (nextFilter) => {
+    setFilter(nextFilter);
+    window.requestAnimationFrame(() => {
+      document.getElementById("team-progress")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
+  const jumpToSocialData = () => {
+    document.getElementById("today-social-data")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
   return (
     <div className="page dashboard-page">
       <div className="page-heading">
@@ -732,6 +744,8 @@ function Dashboard({ setPage, openMember, currentMember, todayEntries, longTermI
           note={teamBlockerCount ? `其中 ${teamBlockerCount} 个已指定协助人` : "暂无需要成员协助的卡点"}
           icon={AlertCircle}
           accent
+          onClick={() => jumpToTeamProgress("有卡点")}
+          actionText="查看卡点"
         />
         <StatCard
           label="今日总曝光"
@@ -739,6 +753,8 @@ function Dashboard({ setPage, openMember, currentMember, todayEntries, longTermI
           suffix="次"
           note={`${filledSocialAccounts} 个账户已提交数据`}
           icon={TrendingUp}
+          onClick={jumpToSocialData}
+          actionText="查看数据"
         />
         <StatCard
           label="今日事项推进"
@@ -748,15 +764,14 @@ function Dashboard({ setPage, openMember, currentMember, todayEntries, longTermI
             ? `涉及 ${todayProjectGroups.length} 个长期事项`
             : "今天还没有提交事项推进"}
           icon={Target}
-          onClick={todayProjectGroups.length
-            ? () => document.getElementById("today-projects")?.scrollIntoView({ behavior: "smooth" })
-            : undefined}
+          onClick={() => setPage("longTerm")}
+          actionText="打开长期事项"
         />
       </section>
 
       <TodayProjectProgress groups={todayProjectGroups} onOpenMember={openMember} />
 
-      <section className="section-card progress-section">
+      <section className="section-card progress-section" id="team-progress">
         <div className="section-heading">
           <div><h2>团队今日进度</h2><p>结果在前，过程在后。点击成员查看完整记录。</p></div>
           <div className="segmented">
@@ -769,11 +784,19 @@ function Dashboard({ setPage, openMember, currentMember, todayEntries, longTermI
           <span>成员 / 项目</span><span>今天推进与结果</span><span>明日动作</span><span>状态</span>
         </div>
         <div className="member-list">
-          {filtered.map((member) => <MemberRow key={member.id} member={member} onOpen={openMember} />)}
+          {filtered.length ? (
+            filtered.map((member) => <MemberRow key={member.id} member={member} onOpen={openMember} />)
+          ) : (
+            <div className="member-filter-empty">
+              <CheckCircle2 size={20} />
+              <strong>{filter === "有卡点" ? "今天没有需要处理的卡点" : "当前筛选下没有成员"}</strong>
+              <span>{filter === "有卡点" ? "有人提交需要协助的卡点后，会出现在这里。" : "可以切换其他筛选条件查看。"}</span>
+            </div>
+          )}
         </div>
       </section>
 
-      <section className="section-card">
+      <section className="section-card" id="today-social-data">
         <div className="section-heading compact">
           <div><h2>今日自媒体数据</h2><p>只展示今天发生的变化</p></div>
         </div>
