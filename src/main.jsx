@@ -28,6 +28,17 @@ import {
   Users,
   X,
 } from "lucide-react";
+import {
+  deleteLongTermItem,
+  deleteSocialAccount,
+  fetchCloudSnapshot,
+  isSupabaseConfigured,
+  mergeLocalSnapshot,
+  subscribeToCloudChanges,
+  upsertDailyEntry,
+  upsertLongTermItem,
+  upsertSocialAccount,
+} from "./supabase";
 import "./styles.css";
 
 const members = [
@@ -162,9 +173,46 @@ const getEntryProjectUpdates = (entry) =>
     ? entry.projectUpdates.filter((update) => update?.content?.trim())
     : [];
 
+const createBlankWorkItem = () => ({
+  id: `work-item-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+  type: "custom",
+  content: "",
+});
+
+const normalizeEntryWorkItems = (entry) => {
+  if (Array.isArray(entry?.workItems) && entry.workItems.length) {
+    return entry.workItems.map((item) => ({
+      id: item.id || `work-item-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      type: item.type === "longTerm" ? "longTerm" : "custom",
+      longTermItemId: item.longTermItemId || "",
+      content: item.content || "",
+    }));
+  }
+
+  const projectItems = (entry?.projectUpdates || []).map((update) => ({
+    id: update.id || `work-item-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    type: "longTerm",
+    longTermItemId: update.longTermItemId,
+    content: update.content || "",
+  }));
+  const customItems = (entry?.deliveries || [])
+    .filter((delivery) => delivery?.trim())
+    .filter((delivery) => !projectItems.some((item) => item.content.trim() === delivery.trim()))
+    .map((delivery) => ({
+      id: `work-item-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      type: "custom",
+      content: delivery,
+    }));
+
+  return [...projectItems, ...customItems].length
+    ? [...projectItems, ...customItems]
+    : [createBlankWorkItem()];
+};
+
 const getEntryDeliveryContents = (entry) => {
-  const updates = getEntryProjectUpdates(entry);
-  if (updates.length) return updates.map((update) => update.content.trim());
+  if (Array.isArray(entry?.workItems)) {
+    return entry.workItems.map((item) => item?.content?.trim()).filter(Boolean);
+  }
   return (entry?.deliveries || []).filter((delivery) => delivery?.trim());
 };
 
@@ -556,60 +604,54 @@ function SocialCard({ item }) {
 }
 
 function TodayProjectProgress({ groups, onOpenMember }) {
+  if (!groups.length) return null;
+
   return (
     <section className="section-card today-project-section" id="today-projects">
       <div className="section-heading">
         <div>
-          <h2>今日事项推进</h2>
-          <p>按长期事项归组，看见今天是谁让哪件事向前走了一步。</p>
+          <h2>今日关联的长期事项</h2>
+          <p>这里只出现今天真实被成员推进的事项。</p>
         </div>
         <span className="today-project-total">
           {groups.reduce((sum, group) => sum + group.updates.length, 0)} 次推进
         </span>
       </div>
 
-      {groups.length ? (
-        <div className="today-project-grid">
-          {groups.map((group) => {
-            const area = longTermAreas.find((record) => record.id === group.areaId);
-            const contributorCount = new Set(
-              group.updates.map((update) => update.member?.id).filter(Boolean)
-            ).size;
+      <div className="today-project-list">
+        {groups.map((group) => {
+          const area = longTermAreas.find((record) => record.id === group.areaId);
+          const contributorCount = new Set(
+            group.updates.map((update) => update.member?.id).filter(Boolean)
+          ).size;
 
-            return (
-              <article className="today-project-card" key={group.id}>
-                <header>
-                  <span className="today-project-area">{area?.name || "长期事项"}</span>
-                  <strong>{group.title}</strong>
-                  <small>{contributorCount} 人 · {group.updates.length} 次推进</small>
-                </header>
-                <div className="today-project-updates">
-                  {group.updates.map((update) => (
-                    <button
-                      key={update.id}
-                      type="button"
-                      onClick={() => update.member && onOpenMember(update.member)}
-                    >
-                      {update.member ? <Avatar member={update.member} /> : <span className="avatar avatar-small">—</span>}
-                      <span>
-                        <strong>{update.member?.name || "未知成员"}</strong>
-                        <p>{update.content}</p>
-                      </span>
-                      <ChevronRight size={15} />
-                    </button>
-                  ))}
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      ) : (
-        <div className="today-project-empty">
-          <Target size={22} />
-          <strong>今天还没有提交长期事项推进</strong>
-          <span>成员在“填写进度”中选择长期事项并提交后，会按事项汇总到这里。</span>
-        </div>
-      )}
+          return (
+            <article className="today-project-row" key={group.id}>
+              <header>
+                <span className="today-project-area">{area?.name || "长期事项"}</span>
+                <strong>{group.title}</strong>
+                <small>{contributorCount} 人 · {group.updates.length} 次</small>
+              </header>
+              <div className="today-project-updates">
+                {group.updates.map((update) => (
+                  <button
+                    key={update.id}
+                    type="button"
+                    onClick={() => update.member && onOpenMember(update.member)}
+                  >
+                    {update.member ? <Avatar member={update.member} /> : <span className="avatar avatar-small">—</span>}
+                    <span>
+                      <strong>{update.member?.name || "未知成员"}</strong>
+                      <p>{update.content}</p>
+                    </span>
+                    <ChevronRight size={15} />
+                  </button>
+                ))}
+              </div>
+            </article>
+          );
+        })}
+      </div>
     </section>
   );
 }
@@ -695,7 +737,9 @@ function Dashboard({ setPage, openMember, currentMember, todayEntries, longTermI
             ? `涉及 ${todayProjectGroups.length} 个长期事项`
             : "今天还没有提交事项推进"}
           icon={Target}
-          onClick={() => document.getElementById("today-projects")?.scrollIntoView({ behavior: "smooth" })}
+          onClick={todayProjectGroups.length
+            ? () => document.getElementById("today-projects")?.scrollIntoView({ behavior: "smooth" })
+            : undefined}
         />
       </section>
 
@@ -730,7 +774,7 @@ function Dashboard({ setPage, openMember, currentMember, todayEntries, longTermI
   );
 }
 
-function Entry({ setPage, currentMember, onEntryChange, longTermItems }) {
+function Entry({ setPage, currentMember, onEntryChange, longTermItems, socialAccounts }) {
   const now = new Date();
   const todayKey = formatDateKey(now);
   const yesterday = new Date(now);
@@ -743,7 +787,7 @@ function Entry({ setPage, currentMember, onEntryChange, longTermItems }) {
     storedYesterdayEntry?.tomorrowPlan?.trim() ||
     "昨天没有留下需要继续推进的事项。";
 
-  const [availableSocialAccounts] = useState(readSocialAccounts);
+  const availableSocialAccounts = socialAccounts;
   const [platform, setPlatform] = useState(() => {
     const firstOwnedPlatform = socialData.find((item) =>
       availableSocialAccounts.some(
@@ -755,12 +799,9 @@ function Entry({ setPage, currentMember, onEntryChange, longTermItems }) {
   const [saved, setSaved] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [validationError, setValidationError] = useState("");
-  const legacyDeliveries = storedTodayEntry?.projectUpdates?.length
-    ? []
-    : (storedTodayEntry?.deliveries || []).filter((delivery) => delivery?.trim());
-  const [projectUpdates, setProjectUpdates] = useState(
-    storedTodayEntry?.projectUpdates || []
-  );
+  const [workItems, setWorkItems] = useState(() => normalizeEntryWorkItems(storedTodayEntry));
+  const [showAddMenu, setShowAddMenu] = useState(false);
+  const [showLongTermPicker, setShowLongTermPicker] = useState(false);
   const [discovery, setDiscovery] = useState(storedTodayEntry?.discovery || "");
   const [blocker, setBlocker] = useState(storedTodayEntry?.blockerType || "none");
   const [blockerDescription, setBlockerDescription] = useState(
@@ -819,38 +860,52 @@ function Entry({ setPage, currentMember, onEntryChange, longTermItems }) {
   const selectableLongTermItems = longTermItems.filter(
     (item) => item.status !== "已完成" && item.status !== "暂停"
   );
-  const toggleLongTermItem = (itemId) => {
-    setProjectUpdates((current) => {
-      const selected = current.some((update) => update.longTermItemId === itemId);
-      if (selected) return current.filter((update) => update.longTermItemId !== itemId);
-      return [
-        ...current,
-        {
-          id: `project-update-${Date.now()}-${itemId}`,
-          longTermItemId: itemId,
-          content: "",
-        },
-      ];
-    });
+  const addCustomWorkItem = () => {
+    setWorkItems((current) => [...current, createBlankWorkItem()]);
+    setShowAddMenu(false);
+    setShowLongTermPicker(false);
   };
-  const updateProjectContent = (itemId, content) => {
-    setProjectUpdates((current) =>
-      current.map((update) =>
-        update.longTermItemId === itemId ? { ...update, content } : update
-      )
+  const addLongTermWorkItem = (itemId) => {
+    setWorkItems((current) => [
+      ...current,
+      {
+        id: `work-item-${Date.now()}-${itemId}`,
+        type: "longTerm",
+        longTermItemId: itemId,
+        content: "",
+      },
+    ]);
+    setShowAddMenu(false);
+    setShowLongTermPicker(false);
+  };
+  const updateWorkItem = (itemId, content) => {
+    setWorkItems((current) =>
+      current.map((item) => item.id === itemId ? { ...item, content } : item)
     );
   };
+  const removeWorkItem = (itemId) => {
+    setWorkItems((current) => {
+      const next = current.filter((item) => item.id !== itemId);
+      return next.length ? next : [createBlankWorkItem()];
+    });
+  };
+
+  const projectUpdates = workItems
+    .filter((item) => item.type === "longTerm" && item.longTermItemId)
+    .map((item) => ({
+      id: item.id,
+      longTermItemId: item.longTermItemId,
+      content: item.content,
+    }));
 
   const createEntryRecord = (submissionStatus = "draft") => ({
-    version: 4,
+    version: 5,
     memberId: currentMember.id,
     memberName: currentMember.name,
     date: todayKey,
+    workItems,
     projectUpdates,
-    deliveries: [
-      ...legacyDeliveries,
-      ...projectUpdates.map((update) => update.content).filter(Boolean),
-    ],
+    deliveries: workItems.map((item) => item.content).filter(Boolean),
     discovery,
     blockerType: blocker,
     blockerDescription: blocker === "none" ? "" : blockerDescription,
@@ -862,40 +917,49 @@ function Entry({ setPage, currentMember, onEntryChange, longTermItems }) {
     updatedAt: new Date().toISOString(),
   });
 
-  const persistEntry = (submissionStatus = "draft") => {
+  const persistEntry = async (submissionStatus = "draft") => {
     const record = createEntryRecord(submissionStatus);
     window.localStorage.setItem(
       dailyEntryKey(currentMember.id, todayKey),
       JSON.stringify(record)
     );
     onEntryChange(record);
+    if (isSupabaseConfigured) await upsertDailyEntry(record);
     return record;
   };
 
-  const doSave = () => {
-    persistEntry("draft");
-    setValidationError("");
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2200);
+  const doSave = async () => {
+    try {
+      await persistEntry("draft");
+      setValidationError("");
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2200);
+    } catch {
+      setValidationError("草稿已保存在当前设备，但云端同步失败，请稍后再试。");
+    }
   };
 
-  const doSubmit = () => {
-    const hasProjectUpdate =
-      projectUpdates.length > 0 &&
-      projectUpdates.every((update) => update.content.trim());
+  const doSubmit = async () => {
+    const hasWorkItem =
+      workItems.some((item) => item.content.trim()) &&
+      workItems.every((item) => item.content.trim());
     const blockerIsComplete = blocker === "none" || blockerDescription.trim();
     const helperIsComplete = blocker !== "team" || blockerAssigneeId;
-    if (!hasProjectUpdate || !discovery.trim() || !tomorrowPlan.trim() || !blockerIsComplete || !helperIsComplete) {
-      setValidationError("请先选择长期事项，并补全每项推进、最大发现、卡点内容、协助成员和明日计划。");
+    if (!hasWorkItem || !discovery.trim() || !tomorrowPlan.trim() || !blockerIsComplete || !helperIsComplete) {
+      setValidationError("请补全今日推进、最大发现、卡点内容、协助成员和明日计划。长期事项可以不选。");
       return;
     }
-    persistEntry("submitted");
-    setValidationError("");
-    setSubmitted(true);
-    setTimeout(() => {
-      setPage("dashboard");
-      setSubmitted(false);
-    }, 1200);
+    try {
+      await persistEntry("submitted");
+      setValidationError("");
+      setSubmitted(true);
+      setTimeout(() => {
+        setPage("dashboard");
+        setSubmitted(false);
+      }, 1200);
+    } catch {
+      setValidationError("进度已保存在当前设备，但没有同步到云端，请检查网络后重新提交。");
+    }
   };
   return (
     <div className="page entry-page">
@@ -933,79 +997,111 @@ function Entry({ setPage, currentMember, onEntryChange, longTermItems }) {
             <div><h2>工作进展</h2><p>写清楚结果，比罗列动作更重要。</p></div>
           </div>
 
-          <div className="field project-update-field">
-            <label>今天推进了哪些长期事项？ <em>必填</em></label>
-            <small>先选择事项，再分别写清楚今天实际推进了什么。</small>
-            {selectableLongTermItems.length ? (
-              <div className="project-area-picker">
-                {longTermAreas.map((area) => {
-                  const areaItems = selectableLongTermItems.filter((item) => item.areaId === area.id);
-                  return (
-                    <section key={area.id}>
-                      <div><i>{area.mark}</i><strong>{area.name}</strong><span>{areaItems.length} 项</span></div>
-                      {areaItems.length ? (
-                        <div>
-                          {areaItems.map((item) => {
-                            const selected = projectUpdates.some((update) => update.longTermItemId === item.id);
-                            return (
-                              <button
-                                key={item.id}
-                                className={selected ? "selected" : ""}
-                                aria-pressed={selected}
-                                onClick={() => toggleLongTermItem(item.id)}
-                              >
-                                <i>{selected && <Check size={11} />}</i>
-                                {item.title}
-                              </button>
-                            );
-                          })}
-                        </div>
+          <div className="field work-progress-field">
+            <label>今天推进了什么？ <em>必填</em></label>
+            <small>先直接写今天做的事；只有确实属于长期事项时，再主动关联。</small>
+
+            <div className="work-items">
+              {workItems.map((workItem, index) => {
+                const linkedItem = workItem.type === "longTerm"
+                  ? longTermItems.find((item) => String(item.id) === String(workItem.longTermItemId))
+                  : null;
+                const area = linkedItem
+                  ? longTermAreas.find((item) => item.id === linkedItem.areaId)
+                  : null;
+
+                return (
+                  <div className={`work-input-row ${linkedItem ? "linked" : ""}`} key={workItem.id}>
+                    <div className="work-input-meta">
+                      <span>{String(index + 1).padStart(2, "0")}</span>
+                      {linkedItem ? (
+                        <em><Target size={12} /> {area?.name} · {linkedItem.title}</em>
                       ) : (
-                        <p>还没有可选择的事项</p>
+                        <em>自由填写</em>
                       )}
-                    </section>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="project-picker-empty">
-                <Target size={20} />
-                <div><strong>还没有可以推进的长期事项</strong><span>先在长期事项页建立具体事项。</span></div>
-                <button className="secondary-button" onClick={() => setPage("longTerm")}>前往建立</button>
-              </div>
-            )}
+                      <button
+                        type="button"
+                        onClick={() => removeWorkItem(workItem.id)}
+                        aria-label={`删除第 ${index + 1} 条推进`}
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                    <textarea
+                      className="short"
+                      value={workItem.content}
+                      onChange={(event) => updateWorkItem(workItem.id, event.target.value)}
+                      placeholder={linkedItem
+                        ? `今天在“${linkedItem.title}”上具体推进了什么？`
+                        : "今天具体推进或交付了什么？"}
+                    />
+                  </div>
+                );
+              })}
+            </div>
 
-            {legacyDeliveries.length > 0 && (
-              <div className="legacy-deliveries">
-                <span>这份旧记录里还有未关联事项的交付：</span>
-                {legacyDeliveries.map((delivery, index) => <p key={`${delivery}-${index}`}>{delivery}</p>)}
-              </div>
-            )}
+            <div className="add-progress-wrap">
+              <button
+                type="button"
+                className="add-row"
+                onClick={() => {
+                  setShowAddMenu((current) => !current);
+                  setShowLongTermPicker(false);
+                }}
+              >
+                <Plus size={14} /> 添加一条今日推进
+              </button>
+              {showAddMenu && (
+                <div className="add-progress-menu">
+                  <button type="button" onClick={addCustomWorkItem}>
+                    <FileText size={16} />
+                    <span><strong>自由填写</strong><small>不关联长期事项</small></span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowLongTermPicker(true);
+                      setShowAddMenu(false);
+                    }}
+                  >
+                    <Target size={16} />
+                    <span><strong>关联长期事项</strong><small>计入项目的今日推进</small></span>
+                  </button>
+                </div>
+              )}
+            </div>
 
-            {projectUpdates.length > 0 && (
-              <div className="selected-project-updates">
-                {projectUpdates.map((update, index) => {
-                  const item = longTermItems.find((record) => record.id === update.longTermItemId);
-                  const area = longTermAreas.find((record) => record.id === item?.areaId);
-                  if (!item) return null;
-                  return (
-                    <article key={update.longTermItemId}>
-                      <div>
-                        <span>{area?.name}</span>
-                        <strong>{item.title}</strong>
-                        <button onClick={() => toggleLongTermItem(item.id)} aria-label={`取消选择${item.title}`}><X size={14} /></button>
-                      </div>
-                      <textarea
-                        className="short"
-                        value={update.content}
-                        onChange={(event) => updateProjectContent(item.id, event.target.value)}
-                        placeholder={`今天在“${item.title}”上具体推进了什么？`}
-                        aria-label={`${item.title}的今日推进`}
-                      />
-                      <small>推进记录 {index + 1}</small>
-                    </article>
-                  );
-                })}
+            {showLongTermPicker && (
+              <div className="compact-project-picker">
+                <div className="compact-picker-head">
+                  <div><strong>选择一个长期事项</strong><span>选择后再填写今天具体做了什么。</span></div>
+                  <button type="button" onClick={() => setShowLongTermPicker(false)}><X size={14} /></button>
+                </div>
+                {selectableLongTermItems.length ? (
+                  <div className="compact-project-groups">
+                    {longTermAreas.map((area) => {
+                      const areaItems = selectableLongTermItems.filter((item) => item.areaId === area.id);
+                      if (!areaItems.length) return null;
+                      return (
+                        <section key={area.id}>
+                          <span>{area.name}</span>
+                          <div>
+                            {areaItems.map((item) => (
+                              <button type="button" key={item.id} onClick={() => addLongTermWorkItem(item.id)}>
+                                {item.title}<Plus size={13} />
+                              </button>
+                            ))}
+                          </div>
+                        </section>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="compact-picker-empty">
+                    <span>还没有可选择的长期事项。</span>
+                    <button type="button" onClick={() => setPage("longTerm")}>前往建立</button>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -1308,8 +1404,7 @@ function MemberLogin({ onLogin }) {
   );
 }
 
-function SocialAccountsPage() {
-  const [accounts, setAccounts] = useState(readSocialAccounts);
+function SocialAccountsPage({ accounts, setAccounts }) {
   const [query, setQuery] = useState("");
   const [platformFilter, setPlatformFilter] = useState("全部平台");
   const [ownerFilter, setOwnerFilter] = useState("全部成员");
@@ -1321,10 +1416,6 @@ function SocialAccountsPage() {
     owner: members[0].name,
     url: "",
   });
-
-  useEffect(() => {
-    window.localStorage.setItem(SOCIAL_ACCOUNT_STORAGE_KEY, JSON.stringify(accounts));
-  }, [accounts]);
 
   const filteredAccounts = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
@@ -1343,7 +1434,7 @@ function SocialAccountsPage() {
   const platformCount = new Set(accounts.map((account) => account.platform)).size;
   const ownerCount = new Set(accounts.map((account) => account.owner)).size;
 
-  const addAccount = (event) => {
+  const addAccount = async (event) => {
     event.preventDefault();
     const name = form.name.trim();
     const rawUrl = form.url.trim();
@@ -1358,24 +1449,41 @@ function SocialAccountsPage() {
       setFormError("账户链接格式不正确，请填写完整的网址。");
       return;
     }
-    setAccounts((current) => [
-      ...current,
-      {
-        id: `account-${Date.now()}`,
-        platform: form.platform,
-        name,
-        owner: form.owner,
-        url: normalizedUrl,
-      },
-    ]);
+    const timestamp = new Date().toISOString();
+    const account = {
+      id: `account-${Date.now()}`,
+      platform: form.platform,
+      name,
+      owner: form.owner,
+      url: normalizedUrl,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
+    setAccounts((current) => [...current, account]);
+    if (isSupabaseConfigured) {
+      try {
+        await upsertSocialAccount(account);
+      } catch {
+        setFormError("账户已保存在当前设备，但云端同步失败，请稍后再试。");
+        return;
+      }
+    }
     setForm({ platform: socialAccountPlatforms[0], name: "", owner: members[0].name, url: "" });
     setFormError("");
     setShowForm(false);
   };
 
-  const removeAccount = (account) => {
+  const removeAccount = async (account) => {
     if (window.confirm(`确认删除“${account.name}”吗？`)) {
       setAccounts((current) => current.filter((item) => item.id !== account.id));
+      if (isSupabaseConfigured) {
+        try {
+          await deleteSocialAccount(account.id);
+        } catch {
+          setAccounts((current) => [...current, account]);
+          window.alert("云端删除失败，账户已经恢复。请稍后再试。");
+        }
+      }
     }
   };
 
@@ -1403,7 +1511,7 @@ function SocialAccountsPage() {
       {showForm && (
         <form className="account-form section-card" onSubmit={addAccount}>
           <div className="account-form-head">
-            <div><strong>添加一个自媒体账户</strong><span>四项信息会保存在当前浏览器中。</span></div>
+            <div><strong>添加一个自媒体账户</strong><span>保存后会同步到团队共享数据库。</span></div>
           </div>
           <div className="account-form-fields">
             <label>
@@ -1512,7 +1620,7 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
   const [formError, setFormError] = useState("");
   const [form, setForm] = useState(makeEmptyForm);
 
-  const addItem = (event) => {
+  const addItem = async (event) => {
     event.preventDefault();
     const title = form.title.trim();
     if (!title) {
@@ -1520,36 +1628,57 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
       return;
     }
     const timestamp = new Date().toISOString();
-    setItems((current) => [
-      {
-        ...form,
-        title,
-        progress: 0,
-        id: `long-term-${Date.now()}`,
-        createdBy: currentMember.id,
-        createdAt: timestamp,
-        updatedAt: timestamp,
-      },
-      ...current,
-    ]);
+    const item = {
+      ...form,
+      title,
+      progress: 0,
+      id: `long-term-${Date.now()}`,
+      createdBy: currentMember.id,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
+    setItems((current) => [item, ...current]);
+    if (isSupabaseConfigured) {
+      try {
+        await upsertLongTermItem(item);
+      } catch {
+        setFormError("事项已保存在当前设备，但云端同步失败，请稍后再试。");
+        return;
+      }
+    }
     setForm(makeEmptyForm());
     setFormError("");
     setShowForm(false);
   };
 
   const updateItem = (itemId, changes) => {
-    setItems((current) =>
-      current.map((item) =>
-        item.id === itemId
-          ? { ...item, ...changes, updatedAt: new Date().toISOString() }
-          : item
-      )
-    );
+    setItems((current) => {
+      let updatedItem = null;
+      const next = current.map((item) => {
+        if (item.id !== itemId) return item;
+        updatedItem = { ...item, ...changes, updatedAt: new Date().toISOString() };
+        return updatedItem;
+      });
+      if (updatedItem && isSupabaseConfigured) {
+        upsertLongTermItem(updatedItem).catch(() => {
+          window.alert("长期事项的云端同步失败，请稍后再试。");
+        });
+      }
+      return next;
+    });
   };
 
-  const removeItem = (item) => {
+  const removeItem = async (item) => {
     if (window.confirm(`确认删除长期事项“${item.title}”吗？已有的每日推进记录仍会保留。`)) {
       setItems((current) => current.filter((record) => record.id !== item.id));
+      if (isSupabaseConfigured) {
+        try {
+          await deleteLongTermItem(item.id);
+        } catch {
+          setItems((current) => [item, ...current]);
+          window.alert("云端删除失败，事项已经恢复。请稍后再试。");
+        }
+      }
     }
   };
 
@@ -2017,6 +2146,7 @@ function App() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [entryRevision, setEntryRevision] = useState(0);
   const [longTermItems, setLongTermItems] = useState(readLongTermItems);
+  const [socialAccounts, setSocialAccounts] = useState(readSocialAccounts);
   const todayKey = formatDateKey(new Date());
   const allEntries = useMemo(
     () => readAllDailyEntries(),
@@ -2058,6 +2188,67 @@ function App() {
   useEffect(() => {
     window.localStorage.setItem(LONG_TERM_STORAGE_KEY, JSON.stringify(longTermItems));
   }, [longTermItems]);
+
+  useEffect(() => {
+    window.localStorage.setItem(SOCIAL_ACCOUNT_STORAGE_KEY, JSON.stringify(socialAccounts));
+  }, [socialAccounts]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return undefined;
+    let active = true;
+    let refreshTimer = null;
+
+    const applySnapshot = (snapshot) => {
+      if (!active || !snapshot) return;
+      snapshot.dailyEntries.forEach((entry) => {
+        window.localStorage.setItem(
+          dailyEntryKey(entry.memberId, entry.date),
+          JSON.stringify(entry)
+        );
+      });
+      window.localStorage.setItem(
+        LONG_TERM_STORAGE_KEY,
+        JSON.stringify(snapshot.longTermItems)
+      );
+      window.localStorage.setItem(
+        SOCIAL_ACCOUNT_STORAGE_KEY,
+        JSON.stringify(snapshot.socialAccounts)
+      );
+      setLongTermItems(snapshot.longTermItems);
+      setSocialAccounts(snapshot.socialAccounts);
+      setEntryRevision((current) => current + 1);
+    };
+
+    const refreshFromCloud = async (mergeLocal = false) => {
+      try {
+        const snapshot = mergeLocal
+          ? await mergeLocalSnapshot({
+              dailyEntries: readAllDailyEntries(),
+              longTermItems: readLongTermItems(),
+              socialAccounts: readSocialAccounts(),
+            })
+          : await fetchCloudSnapshot();
+        applySnapshot(snapshot);
+      } catch (error) {
+        console.error("团队数据同步失败", error);
+      }
+    };
+
+    refreshFromCloud(true);
+    const unsubscribe = subscribeToCloudChanges(() => {
+      window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => refreshFromCloud(false), 180);
+    });
+    const handleFocus = () => refreshFromCloud(false);
+    window.addEventListener("focus", handleFocus);
+
+    return () => {
+      active = false;
+      window.clearTimeout(refreshTimer);
+      window.removeEventListener("focus", handleFocus);
+      unsubscribe();
+    };
+  }, []);
 
   const loginAsMember = (member) => {
     window.localStorage.setItem(MEMBER_STORAGE_KEY, String(member.id));
@@ -2111,6 +2302,7 @@ function App() {
             setPage={setPage}
             currentMember={currentMember}
             longTermItems={longTermItems}
+            socialAccounts={socialAccounts}
             onEntryChange={() => setEntryRevision((current) => current + 1)}
           />
         )}
@@ -2123,7 +2315,12 @@ function App() {
             entries={allEntries}
           />
         )}
-        {page === "socialAccounts" && <SocialAccountsPage />}
+        {page === "socialAccounts" && (
+          <SocialAccountsPage
+            accounts={socialAccounts}
+            setAccounts={setSocialAccounts}
+          />
+        )}
       </div>
       <MemberDrawer member={drawerMember} onClose={() => setDrawerMember(null)} />
     </div>
