@@ -14,12 +14,14 @@ import {
   ChevronRight,
   CircleDot,
   Clock3,
+  ExternalLink,
   FileText,
   HelpCircle,
   History,
   Home,
   Instagram,
   LayoutDashboard,
+  Link2,
   LockKeyhole,
   Menu,
   MessageCircle,
@@ -31,6 +33,7 @@ import {
   Settings,
   Sparkles,
   Target,
+  Trash2,
   TrendingUp,
   Users,
   X,
@@ -235,6 +238,14 @@ const historyRows = [
   { date: "07月23日", member: "火华", project: "自媒体", result: "确认本周内容主题", social: "发布 2 条 · 曝光 42,700", state: "已提交" },
 ];
 
+const SOCIAL_ACCOUNT_STORAGE_KEY = "genjintai-social-accounts";
+const socialAccountPlatforms = ["X / Twitter", "小红书", "抖音", "视频号", "B站", "公众号"];
+const initialSocialAccounts = [
+  { id: "account-x-1", platform: "X / Twitter", name: "团队主账号", owner: "火华", url: "https://x.com/", isExample: true },
+  { id: "account-red-1", platform: "小红书", name: "内容实验账号", owner: "佳昌", url: "https://www.xiaohongshu.com/", isExample: true },
+  { id: "account-douyin-1", platform: "抖音", name: "产品观察账号", owner: "大昌", url: "https://www.douyin.com/", isExample: true },
+];
+
 const statusClass = {
   进行中: "blue",
   已完成: "green",
@@ -260,6 +271,7 @@ function Sidebar({ page, setPage, mobileOpen, setMobileOpen, currentMember, onSw
     { id: "dashboard", label: "今日总览", icon: LayoutDashboard },
     { id: "entry", label: "填写进度", icon: PenLine },
     { id: "history", label: "历史记录", icon: History },
+    { id: "socialAccounts", label: "自媒体账户", icon: Link2 },
   ].filter((item) => !(currentMember.isObserver && item.id === "entry"));
   const future = [
     { label: "项目跟进", icon: Target },
@@ -349,6 +361,7 @@ function Topbar({ page, setMobileOpen, currentMember }) {
     dashboard: "今日总览",
     entry: "填写进度",
     history: "历史记录",
+    socialAccounts: "自媒体账户",
   };
   const entryState =
     currentMember.isObserver
@@ -895,6 +908,206 @@ function MemberLogin({ onLogin }) {
   );
 }
 
+function SocialAccountsPage() {
+  const [accounts, setAccounts] = useState(() => {
+    try {
+      const stored = window.localStorage.getItem(SOCIAL_ACCOUNT_STORAGE_KEY);
+      if (!stored) return initialSocialAccounts;
+      const exampleIds = new Set(initialSocialAccounts.map((account) => account.id));
+      return JSON.parse(stored).map((account) =>
+        exampleIds.has(account.id) ? { ...account, isExample: true } : account
+      );
+    } catch {
+      return initialSocialAccounts;
+    }
+  });
+  const [query, setQuery] = useState("");
+  const [platformFilter, setPlatformFilter] = useState("全部平台");
+  const [ownerFilter, setOwnerFilter] = useState("全部成员");
+  const [showForm, setShowForm] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [form, setForm] = useState({
+    platform: socialAccountPlatforms[0],
+    name: "",
+    owner: members[0].name,
+    url: "",
+  });
+
+  useEffect(() => {
+    window.localStorage.setItem(SOCIAL_ACCOUNT_STORAGE_KEY, JSON.stringify(accounts));
+  }, [accounts]);
+
+  const filteredAccounts = useMemo(() => {
+    const normalizedQuery = query.trim().toLowerCase();
+    return accounts.filter((account) => {
+      const matchesQuery =
+        !normalizedQuery ||
+        account.name.toLowerCase().includes(normalizedQuery) ||
+        account.platform.toLowerCase().includes(normalizedQuery) ||
+        account.owner.toLowerCase().includes(normalizedQuery);
+      const matchesPlatform = platformFilter === "全部平台" || account.platform === platformFilter;
+      const matchesOwner = ownerFilter === "全部成员" || account.owner === ownerFilter;
+      return matchesQuery && matchesPlatform && matchesOwner;
+    });
+  }, [accounts, ownerFilter, platformFilter, query]);
+
+  const platformCount = new Set(accounts.map((account) => account.platform)).size;
+  const ownerCount = new Set(accounts.map((account) => account.owner)).size;
+
+  const addAccount = (event) => {
+    event.preventDefault();
+    const name = form.name.trim();
+    const rawUrl = form.url.trim();
+    if (!name || !rawUrl) {
+      setFormError("请填写账户名称和账户链接。");
+      return;
+    }
+    const normalizedUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+    try {
+      new URL(normalizedUrl);
+    } catch {
+      setFormError("账户链接格式不正确，请填写完整的网址。");
+      return;
+    }
+    setAccounts((current) => [
+      ...current,
+      {
+        id: `account-${Date.now()}`,
+        platform: form.platform,
+        name,
+        owner: form.owner,
+        url: normalizedUrl,
+      },
+    ]);
+    setForm({ platform: socialAccountPlatforms[0], name: "", owner: members[0].name, url: "" });
+    setFormError("");
+    setShowForm(false);
+  };
+
+  const removeAccount = (account) => {
+    if (window.confirm(`确认删除“${account.name}”吗？`)) {
+      setAccounts((current) => current.filter((item) => item.id !== account.id));
+    }
+  };
+
+  return (
+    <div className="page social-accounts-page">
+      <div className="page-heading">
+        <div>
+          <div className="eyebrow"><span /> SOCIAL ACCOUNTS</div>
+          <h1>团队的自媒体账户</h1>
+          <p>把平台、账户、负责人和入口放在同一处，找账号不再依赖临时询问。</p>
+        </div>
+        <button className="primary-button" onClick={() => setShowForm((current) => !current)}>
+          {showForm ? <X size={16} /> : <Plus size={16} />}
+          {showForm ? "取消添加" : "添加账户"}
+        </button>
+      </div>
+
+      <section className="account-overview">
+        <div><span>账户总数</span><strong>{accounts.length}</strong><small>个账户</small></div>
+        <div><span>覆盖平台</span><strong>{platformCount}</strong><small>个平台</small></div>
+        <div><span>账户负责人</span><strong>{ownerCount}</strong><small>位成员</small></div>
+        <p><Link2 size={17} /> 账户入口统一维护后，成员可以从这里直接前往对应平台。</p>
+      </section>
+
+      {showForm && (
+        <form className="account-form section-card" onSubmit={addAccount}>
+          <div className="account-form-head">
+            <div><strong>添加一个自媒体账户</strong><span>四项信息会保存在当前浏览器中。</span></div>
+          </div>
+          <div className="account-form-fields">
+            <label>
+              <span>平台</span>
+              <select value={form.platform} onChange={(event) => setForm({ ...form, platform: event.target.value })}>
+                {socialAccountPlatforms.map((platform) => <option key={platform}>{platform}</option>)}
+              </select>
+            </label>
+            <label>
+              <span>账户名称</span>
+              <input
+                value={form.name}
+                onChange={(event) => setForm({ ...form, name: event.target.value })}
+                placeholder="填写平台上的账户名称"
+              />
+            </label>
+            <label>
+              <span>所属人</span>
+              <select value={form.owner} onChange={(event) => setForm({ ...form, owner: event.target.value })}>
+                {members.map((member) => <option key={member.id}>{member.name}</option>)}
+              </select>
+            </label>
+            <label>
+              <span>账户链接</span>
+              <input
+                value={form.url}
+                onChange={(event) => setForm({ ...form, url: event.target.value })}
+                placeholder="https://"
+              />
+            </label>
+          </div>
+          <div className="account-form-actions">
+            {formError && <span className="account-form-error"><AlertCircle size={14} /> {formError}</span>}
+            <button className="primary-button" type="submit">保存账户</button>
+          </div>
+        </form>
+      )}
+
+      <section className="section-card account-directory">
+        <div className="account-tools">
+          <div className="search-box">
+            <Search size={16} />
+            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索账户、平台或负责人" />
+          </div>
+          <label>
+            <select value={platformFilter} onChange={(event) => setPlatformFilter(event.target.value)}>
+              <option>全部平台</option>
+              {socialAccountPlatforms.map((platform) => <option key={platform}>{platform}</option>)}
+            </select>
+            <ChevronDown size={14} />
+          </label>
+          <label>
+            <select value={ownerFilter} onChange={(event) => setOwnerFilter(event.target.value)}>
+              <option>全部成员</option>
+              {members.map((member) => <option key={member.id}>{member.name}</option>)}
+            </select>
+            <ChevronDown size={14} />
+          </label>
+        </div>
+
+        <div className="account-table">
+          <div className="account-head">
+            <span>平台</span><span>账户名称</span><span>所属人</span><span>账户链接</span><span />
+          </div>
+          {filteredAccounts.length > 0 ? filteredAccounts.map((account) => {
+            const owner = members.find((member) => member.name === account.owner) || members[0];
+            return (
+              <div className="account-row" key={account.id}>
+                <span><i className={`account-platform platform-${account.platform.replace(/[^a-zA-Z]/g, "").toLowerCase() || "cn"}`}>{account.platform === "X / Twitter" ? "𝕏" : account.platform.slice(0, 1)}</i>{account.platform}</span>
+                <strong className="account-name">{account.name}{account.isExample && <small>示例数据</small>}</strong>
+                <span className="account-owner"><Avatar member={owner} small />{account.owner}</span>
+                <a href={account.url} target="_blank" rel="noreferrer">
+                  <span>{account.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}</span>
+                  <ExternalLink size={14} />
+                </a>
+                <button className="account-delete" onClick={() => removeAccount(account)} aria-label={`删除${account.name}`}>
+                  <Trash2 size={15} />
+                </button>
+              </div>
+            );
+          }) : (
+            <div className="account-empty">
+              <Search size={22} />
+              <strong>没有找到符合条件的账户</strong>
+              <span>调整搜索词或筛选条件后再试。</span>
+            </div>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function HistoryPage({ openMember }) {
   return (
     <div className="page history-page">
@@ -1037,6 +1250,7 @@ function App() {
         {page === "dashboard" && <Dashboard setPage={setPage} openMember={setDrawerMember} currentMember={currentMember} />}
         {page === "entry" && <Entry setPage={setPage} currentMember={currentMember} />}
         {page === "history" && <HistoryPage openMember={setDrawerMember} />}
+        {page === "socialAccounts" && <SocialAccountsPage />}
       </div>
       <MemberDrawer member={drawerMember} onClose={() => setDrawerMember(null)} currentMember={currentMember} />
     </div>
