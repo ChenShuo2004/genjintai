@@ -1277,7 +1277,7 @@ function EntryForm({
           </div>
 
           <div className="field work-progress-field">
-            <label>{dayLabel}推进了什么？ <em>必填</em></label>
+            <label>{dayLabel}做了什么 <em>必填</em></label>
             <small>先直接写{dayLabel}做的事；只有确实属于长期事项时，再主动关联。</small>
 
             <div className="work-items">
@@ -2881,7 +2881,7 @@ function EntryTemplateModal({ member, onClose }) {
           <section className="template-field template-field-primary">
             <i>01</i>
             <div>
-              <label>今天推进了什么</label>
+              <label>今天做了什么</label>
               {workItems.length ? (
                 <div className="template-work-list">
                   {workItems.map((workItem) => {
@@ -3034,7 +3034,7 @@ function MemberDrawer({ member, onClose, currentMember, onEdit, onBlockerAction 
               <span><Clock3 size={14} /> {formatEntryTime(entry.updatedAt)} 更新</span>
             </div>
             <div className="drawer-section">
-              <label>今天推进了什么</label>
+              <label>今天做了什么</label>
               {workItems.length ? (
                 <div className="drawer-project-updates">
                   {workItems.map((workItem) => {
