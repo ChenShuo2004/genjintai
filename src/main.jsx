@@ -36,6 +36,7 @@ import {
   fetchCloudSnapshot,
   getAuditHistory,
   isSupabaseConfigured,
+  markTeamNotificationRead,
   restoreEntity,
   subscribeToCloudChanges,
   updateBlockerState,
@@ -511,13 +512,17 @@ function Topbar({
         ? "今日已提交"
         : "今日未提交";
   const isSubmitted = currentEntry?.submissionStatus === "submitted";
-  const unreadNotificationCount = notifications.filter(
-    (notification) => !notification.entry.blockerReadAt && notification.entry.blockerStatus !== "resolved"
+  const versionNotifications = notifications.filter((notification) => notification.kind === "version");
+  const blockerNotifications = notifications.filter((notification) => notification.kind === "blocker");
+  const unreadNotificationCount = notifications.filter((notification) =>
+    notification.kind === "version"
+      ? !notification.read
+      : !notification.entry.blockerReadAt && notification.entry.blockerStatus !== "resolved"
   ).length;
-  const unresolvedNotifications = notifications.filter(
+  const unresolvedNotifications = blockerNotifications.filter(
     (notification) => notification.entry.blockerStatus !== "resolved"
   );
-  const resolvedNotifications = notifications.filter(
+  const resolvedNotifications = blockerNotifications.filter(
     (notification) => notification.entry.blockerStatus === "resolved"
   );
   return (
@@ -555,7 +560,7 @@ function Topbar({
           <button
             className={`notification-button ${notificationsOpen ? "active" : ""}`}
             onClick={() => setNotificationsOpen((current) => !current)}
-            aria-label={`协助通知，${unreadNotificationCount} 条未读`}
+            aria-label={`团队通知，${unreadNotificationCount} 条未读`}
             aria-expanded={notificationsOpen}
           >
             <Bell size={17} />
@@ -564,11 +569,31 @@ function Topbar({
           {notificationsOpen && (
             <div className="notification-panel">
               <div className="notification-head">
-                <div><strong>协助请求</strong><span>{unreadNotificationCount} 条未读 · {unresolvedNotifications.length} 条未解决</span></div>
+                <div><strong>团队通知</strong><span>{unreadNotificationCount} 条未读 · {unresolvedNotifications.length} 条卡点未解决</span></div>
                 <button onClick={() => setNotificationsOpen(false)} aria-label="关闭通知"><X size={15} /></button>
               </div>
               {notifications.length ? (
                 <div className="notification-list">
+                  {versionNotifications.length > 0 && <div className="notification-history-label">版本更新</div>}
+                  {versionNotifications.map((notification) => (
+                    <button
+                      className={notification.read ? "resolved" : ""}
+                      key={notification.id}
+                      onClick={() => {
+                        setNotificationsOpen(false);
+                        onOpenNotification(notification);
+                      }}
+                    >
+                      <Avatar member={notification.actor} small />
+                      <span>
+                        <strong>{notification.title}</strong>
+                        <p>{notification.actor.name}：{notification.message}</p>
+                        <small>{new Date(notification.createdAt).toLocaleString("zh-CN")}</small>
+                      </span>
+                      <ChevronRight size={15} />
+                    </button>
+                  ))}
+                  {unresolvedNotifications.length > 0 && <div className="notification-history-label">协助请求</div>}
                   {unresolvedNotifications.map((notification) => (
                     <button
                       key={`${notification.entry.memberId}-${notification.entry.date}`}
@@ -611,8 +636,8 @@ function Topbar({
               ) : (
                 <div className="notification-empty">
                   <CheckCircle2 size={21} />
-                  <strong>目前没有需要你协助的事项</strong>
-                  <span>有人在提交进度时指定你，通知会出现在这里。</span>
+                  <strong>目前没有团队通知</strong>
+                  <span>版本更新或有人指定你协助时，消息会出现在这里。</span>
                 </div>
               )}
             </div>
@@ -1893,7 +1918,6 @@ function LongTermDetail({ item, entries, currentMember, onClose }) {
       })))
     .sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const contributors = [...new Map(activity.filter((record) => record.member).map((record) => [record.member.id, record.member])).values()];
-  const owner = members.find((member) => String(member.id) === String(item.ownerId));
   const area = longTermAreas.find((record) => record.id === item.areaId);
   return (
     <div className="modal-layer">
@@ -1903,7 +1927,6 @@ function LongTermDetail({ item, entries, currentMember, onClose }) {
           <button onClick={onClose} aria-label="关闭事项详情"><X size={18} /></button>
         </header>
         <section className="long-term-detail-summary">
-          <div><span>负责人</span><strong>{owner?.name || "暂未指定"}</strong></div>
           <div><span>当前版本</span><strong>{item.currentVersion || "未标注"}</strong></div>
           <div><span>版本状态</span><strong>{item.versionStatus || "未标注"}</strong></div>
           <div><span>参与成员</span><strong>{contributors.length} 人</strong></div>
@@ -1919,7 +1942,7 @@ function LongTermDetail({ item, entries, currentMember, onClose }) {
           )) : <p className="drawer-empty-text">还没有成员关联推进。</p>}
         </section>
         <section className="project-change-history">
-          <div className="detail-section-head"><strong>版本与负责人变更</strong><span>{auditHistory.length} 条</span></div>
+          <div className="detail-section-head"><strong>版本变更</strong><span>{auditHistory.length} 条</span></div>
           {auditHistory.length ? auditHistory.map((event) => (
             <article key={event.id}>
               <strong>{loginProfiles.find((record) => String(record.id) === String(event.actor_member_id))?.name || "团队成员"}</strong>
@@ -1938,7 +1961,6 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
   const makeEmptyForm = () => ({
     areaId: longTermAreas[0].id,
     title: "",
-    ownerId: currentMember.isObserver ? "" : String(currentMember.id),
     startDate: todayKey,
     targetDate: "",
     currentVersion: "",
@@ -1950,6 +1972,7 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
   const [form, setForm] = useState(makeEmptyForm);
   const [selectedAreaId, setSelectedAreaId] = useState("all");
   const [selectedItem, setSelectedItem] = useState(null);
+  const [versionDrafts, setVersionDrafts] = useState({});
   const visibleAreas =
     selectedAreaId === "all"
       ? longTermAreas
@@ -1997,25 +2020,48 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
     setShowForm(false);
   };
 
-  const updateItem = (itemId, changes) => {
+  const saveVersion = (item) => {
+    const draft = versionDrafts[item.id] || {
+      currentVersion: item.currentVersion || "",
+      versionStatus: item.versionStatus || "未标注",
+      broadcast: false,
+    };
+    const hasChanges =
+      draft.currentVersion.trim() !== (item.currentVersion || "").trim() ||
+      draft.versionStatus !== (item.versionStatus || "未标注");
+    if (!hasChanges) return;
     setItems((current) => {
       let updatedItem = null;
       let previousRevision = 0;
-      const next = current.map((item) => {
-        if (item.id !== itemId) return item;
-        previousRevision = Number(item.revision || 0);
-        updatedItem = { ...item, ...changes, updatedAt: new Date().toISOString() };
+      const next = current.map((record) => {
+        if (record.id !== item.id) return record;
+        previousRevision = Number(record.revision || 0);
+        updatedItem = {
+          ...record,
+          currentVersion: draft.currentVersion.trim(),
+          versionStatus: draft.versionStatus,
+          updatedAt: new Date().toISOString(),
+        };
         return updatedItem;
       });
       if (updatedItem && isSupabaseConfigured) {
         enqueueOperation("save_long_term_item", updatedItem, {
           expectedRevision: previousRevision,
           actorMemberId: currentMember.id,
-          dedupeKey: `long-term:${itemId}`,
+          broadcast: draft.broadcast,
+          dedupeKey: `long-term:${updatedItem.id}`,
         });
       }
       return next;
     });
+    setVersionDrafts((current) => ({
+      ...current,
+      [item.id]: {
+        currentVersion: draft.currentVersion.trim(),
+        versionStatus: draft.versionStatus,
+        broadcast: false,
+      },
+    }));
   };
 
   const removeItem = async (item) => {
@@ -2105,13 +2151,6 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
               />
             </label>
             <label>
-              <span>负责人</span>
-              <select value={form.ownerId} onChange={(event) => setForm({ ...form, ownerId: event.target.value })}>
-                <option value="">暂未指定</option>
-                {members.map((member) => <option key={member.id} value={String(member.id)}>{member.name}</option>)}
-              </select>
-            </label>
-            <label>
               <span>版本状态</span>
               <select value={form.versionStatus} onChange={(event) => setForm({ ...form, versionStatus: event.target.value })}>
                 {longTermVersionStatuses.map((status) => <option key={status}>{status}</option>)}
@@ -2172,8 +2211,17 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
                   const activity = getItemActivity(item.id);
                   const contributors = [...new Map(activity.filter((record) => record.member).map((record) => [record.member.id, record.member])).values()];
                   const latest = activity[0];
+                  const todayActivity = activity.filter((record) => record.date === todayKey);
                   const versionStatus = item.versionStatus || "未标注";
-                  const owner = members.find((member) => String(member.id) === String(item.ownerId));
+                  const versionDraft = versionDrafts[item.id] || {
+                    itemId: item.id,
+                    currentVersion: item.currentVersion || "",
+                    versionStatus,
+                    broadcast: false,
+                  };
+                  const versionChanged =
+                    versionDraft.currentVersion.trim() !== (item.currentVersion || "").trim() ||
+                    versionDraft.versionStatus !== versionStatus;
                   const isOverdue = item.targetDate && item.targetDate < todayKey && versionStatus !== "已上线";
                   return (
                     <article className="domain-item" key={item.id}>
@@ -2187,34 +2235,63 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
                         </button>
                         <p>{latest ? `${latest.member?.name || "成员"}：${latest.content}` : item.currentFocus || "还没有成员提交推进记录。"}</p>
                         <div className="domain-item-meta">
-                          <span><Users size={13} /> {owner ? `${owner.name} 负责` : "暂未指定负责人"}</span>
                           <span className={isOverdue ? "overdue" : ""}><CalendarDays size={13} /> {item.targetDate ? `${formatShortDate(item.targetDate)} 目标` : "未设目标日期"}</span>
                           <span>{contributors.length} 位成员有推进记录</span>
                           <div>{contributors.slice(0, 4).map((member) => <Avatar key={member.id} member={member} small />)}</div>
                         </div>
+                        <div className="today-item-progress">
+                          <div><strong>今日推进</strong><span>{todayActivity.length} 条</span></div>
+                          {todayActivity.length ? todayActivity.map((record, index) => (
+                            <article key={`${record.member?.id || "member"}-${record.id}-${index}`}>
+                              <Avatar member={record.member || observerMember} small />
+                              <p><strong>{record.member?.name || "成员"}</strong>{record.content}</p>
+                            </article>
+                          )) : <p className="today-item-empty">今天还没有成员推进这个事项。</p>}
+                        </div>
                       </div>
                       <div className="long-term-controls">
                         <label>
-                          <span>负责人</span>
-                          <select value={item.ownerId || ""} onChange={(event) => updateItem(item.id, { ownerId: event.target.value })}>
-                            <option value="">暂未指定</option>
-                            {members.map((member) => <option key={member.id} value={String(member.id)}>{member.name}</option>)}
-                          </select>
-                        </label>
-                        <label>
                           <span>当前版本</span>
                           <input
-                            value={item.currentVersion || ""}
-                            onChange={(event) => updateItem(item.id, { currentVersion: event.target.value })}
+                            value={versionDraft.currentVersion}
+                            onChange={(event) => setVersionDrafts((current) => ({
+                              ...current,
+                              [item.id]: { ...versionDraft, itemId: item.id, currentVersion: event.target.value },
+                            }))}
                             placeholder="尚未发布 / v0.2"
                           />
                         </label>
                         <label>
                           <span>版本状态</span>
-                          <select value={versionStatus} onChange={(event) => updateItem(item.id, { versionStatus: event.target.value })}>
+                          <select
+                            value={versionDraft.versionStatus}
+                            onChange={(event) => setVersionDrafts((current) => ({
+                              ...current,
+                              [item.id]: { ...versionDraft, itemId: item.id, versionStatus: event.target.value },
+                            }))}
+                          >
                             {longTermVersionStatuses.map((status) => <option key={status}>{status}</option>)}
                           </select>
                         </label>
+                        <label className="version-broadcast">
+                          <input
+                            type="checkbox"
+                            checked={versionDraft.broadcast}
+                            onChange={(event) => setVersionDrafts((current) => ({
+                              ...current,
+                              [item.id]: { ...versionDraft, itemId: item.id, broadcast: event.target.checked },
+                            }))}
+                          />
+                          <span><Send size={12} /> 通知所有人</span>
+                        </label>
+                        <button
+                          type="button"
+                          className="save-version-button"
+                          disabled={!versionChanged}
+                          onClick={() => saveVersion(item)}
+                        >
+                          保存版本
+                        </button>
                         <button className="account-delete" onClick={() => removeItem(item)} aria-label={`删除${item.title}`}>
                           <Trash2 size={15} />
                         </button>
@@ -2540,7 +2617,6 @@ function HistoryPage({ openMember, entries, currentMember }) {
             lines.push(
               `#### ${item?.title || "已删除的长期事项"}`,
               "",
-              `- 负责人：${members.find((member) => String(member.id) === String(item?.ownerId))?.name || "未指定"}`,
               `- 当前版本：${cleanInline(item?.currentVersion, "未标注")}`,
               `- 版本状态：${item?.versionStatus || "未标注"}`,
               `- 当前重点：${cleanInline(item?.currentFocus)}`,
@@ -3250,6 +3326,7 @@ function App() {
   const [socialAccounts, setSocialAccounts] = useState(readSocialAccounts);
   const [dashboardDate, setDashboardDate] = useState(formatDateKey(new Date()));
   const [deletedEntities, setDeletedEntities] = useState([]);
+  const [teamNotifications, setTeamNotifications] = useState([]);
   const [syncState, setSyncState] = useState({
     status: isSupabaseConfigured ? "pending" : "synced",
     pendingCount: 0,
@@ -3292,11 +3369,32 @@ function App() {
           (member) => String(member.id) === String(entry.memberId)
         );
         return requester && detailMember
-          ? { entry, requester, member: detailMember }
+          ? { kind: "blocker", entry, requester, member: detailMember }
           : null;
       })
       .filter(Boolean);
   }, [allEntries, currentMember]);
+  const notifications = useMemo(() => {
+    if (!currentMember) return [];
+    const versionNotifications = teamNotifications
+      .filter((notification) => String(notification.actor_member_id) !== String(currentMember.id))
+      .map((notification) => ({
+        kind: "version",
+        id: notification.id,
+        title: notification.title,
+        message: notification.message,
+        entityKey: notification.entity_key,
+        createdAt: notification.created_at,
+        read: (notification.read_by_member_ids || []).some(
+          (memberId) => String(memberId) === String(currentMember.id)
+        ),
+        actor:
+          loginProfiles.find(
+            (member) => String(member.id) === String(notification.actor_member_id)
+          ) || observerMember,
+      }));
+    return [...versionNotifications, ...assistNotifications];
+  }, [teamNotifications, assistNotifications, currentMember]);
   const conflictJob = getPendingOperations().find((job) => job.state === "conflict");
 
   useEffect(() => {
@@ -3373,6 +3471,7 @@ function App() {
       );
       setLongTermItems(sharedLongTermItems);
       setSocialAccounts(sharedSocialAccounts);
+      setTeamNotifications(snapshot.teamNotifications || []);
       setDeletedEntities(deleted);
       setEntryRevision((current) => current + 1);
     };
@@ -3442,7 +3541,43 @@ function App() {
     setCurrentMember(null);
   };
 
-  const openAssistNotification = async (notification) => {
+  const openNotification = async (notification) => {
+    if (notification.kind === "version") {
+      setPage("longTerm");
+      if (!notification.read) {
+        setTeamNotifications((current) =>
+          current.map((record) =>
+            record.id === notification.id
+              ? {
+                  ...record,
+                  read_by_member_ids: [
+                    ...(record.read_by_member_ids || []),
+                    String(currentMember.id),
+                  ],
+                }
+              : record
+          )
+        );
+        await markTeamNotificationRead({
+          notificationId: notification.id,
+          memberId: currentMember.id,
+        }).catch(() => {
+          setTeamNotifications((current) =>
+            current.map((record) =>
+              record.id === notification.id
+                ? {
+                    ...record,
+                    read_by_member_ids: (record.read_by_member_ids || []).filter(
+                      (memberId) => String(memberId) !== String(currentMember.id)
+                    ),
+                  }
+                : record
+            )
+          );
+        });
+      }
+      return;
+    }
     setDrawerMember(notification.member);
     const entry = notification.entry;
     if (!entry.blockerReadAt && entry.blockerStatus !== "resolved") {
@@ -3517,8 +3652,8 @@ function App() {
           setMobileOpen={setMobileOpen}
           currentMember={currentMember}
           currentEntry={currentEntry}
-          notifications={assistNotifications}
-          onOpenNotification={openAssistNotification}
+          notifications={notifications}
+          onOpenNotification={openNotification}
           syncState={syncState}
         />
         {page === "dashboard" && (

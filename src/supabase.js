@@ -38,6 +38,13 @@ export const fetchCloudSnapshot = async ({ includeDeleted = true } = {}) => {
     supabase.from("social_accounts").select(fields).order("updated_at", { ascending: false }),
     supabase.from("members").select("*").eq("is_active", true).order("created_at"),
   ]);
+  const notificationRows = await supabase
+    .from("team_notifications")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(200);
+  const notificationsUnavailable = notificationRows.error?.code === "42P01";
+  if (notificationRows.error && !notificationsUnavailable) throw notificationRows.error;
 
   const keep = (row) => includeDeleted || !row.deleted_at;
   return {
@@ -45,6 +52,7 @@ export const fetchCloudSnapshot = async ({ includeDeleted = true } = {}) => {
     longTermItems: unwrap(longTermRows).filter(keep).map(withMetadata),
     socialAccounts: unwrap(accountRows).filter(keep).map(withMetadata),
     members: unwrap(memberRows),
+    teamNotifications: notificationsUnavailable ? [] : notificationRows.data || [],
   };
 };
 
@@ -70,6 +78,13 @@ export const saveLongTermItem = (item, options) =>
     p_expected_revision: Number(options?.expectedRevision || 0),
     p_actor_member_id: String(options?.actorMemberId),
     p_force: Boolean(options?.force),
+    p_broadcast: Boolean(options?.broadcast),
+  });
+
+export const markTeamNotificationRead = ({ notificationId, memberId }) =>
+  callRpc("mark_team_notification_read", {
+    p_notification_id: notificationId,
+    p_member_id: String(memberId),
   });
 
 export const saveSocialAccount = (account, options) =>
@@ -152,6 +167,7 @@ export const subscribeToCloudChanges = (onChange) => {
     .on("postgres_changes", { event: "*", schema: "public", table: "daily_entries" }, onChange)
     .on("postgres_changes", { event: "*", schema: "public", table: "long_term_items" }, onChange)
     .on("postgres_changes", { event: "*", schema: "public", table: "social_accounts" }, onChange)
+    .on("postgres_changes", { event: "*", schema: "public", table: "team_notifications" }, onChange)
     .subscribe();
   return () => supabase.removeChannel(channel);
 };
