@@ -254,6 +254,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .social-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .social-card { border: 1px solid var(--line); border-radius: 13px; padding: 13px; transition: .16s ease; }
 .social-card:hover { border-color: #cfd6cf; transform: translateY(-1px); }
+.social-card-clickable { cursor: pointer; }
+.social-card-clickable:hover { border-color: #9caf9f; box-shadow: 0 8px 24px rgba(45, 57, 48, .07); }
+.social-card-clickable:focus-visible { outline: 3px solid rgba(82, 112, 90, .18); border-color: var(--moss); }
 .social-title { display: flex; align-items: center; gap: 8px; }
 .platform-mark {
   width: 31px; height: 31px; border-radius: 9px; background: #f3f4f1; display: grid; place-items: center;
@@ -272,6 +275,105 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .mini-avatars i { width: 18px; height: 18px; margin-left: -4px; border-radius: 50%; display: grid; place-items: center; background: #74877a; color: white; border: 2px solid white; font-style: normal; font-size: 7px; }
 .mini-avatars i:first-child { margin-left: 0; }
 .social-foot svg { margin-left: auto; }
+.social-trend-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  color: var(--moss);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.social-trend-link svg { margin-left: 0; }
+
+.social-trend-modal {
+  width: min(920px, 100%);
+  max-height: 90vh;
+  overflow: auto;
+  border: 1px solid #d7ddd7;
+  border-radius: 18px;
+  background: #fbfcf9;
+  box-shadow: 0 28px 80px rgba(25, 33, 27, .24);
+}
+.social-trend-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 22px 24px 18px;
+  border-bottom: 1px solid var(--line);
+  background: rgba(251, 252, 249, .96);
+  backdrop-filter: blur(10px);
+}
+.social-trend-heading { display: flex; align-items: center; gap: 12px; }
+.social-trend-heading .platform-mark { width: 40px; height: 40px; border-radius: 11px; }
+.social-trend-heading > div { display: grid; gap: 3px; }
+.social-trend-heading span { color: var(--muted); font-size: 8px; letter-spacing: .08em; }
+.social-trend-heading h2 { margin: 0; font-size: 17px; }
+.social-trend-heading p { margin: 0; color: var(--muted); font-size: 9px; }
+.social-trend-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 18px 24px 10px;
+}
+.social-trend-toolbar > span { color: var(--muted); font-size: 9px; white-space: nowrap; }
+.social-trend-metrics { padding: 3px; background: #eef1ed; }
+.social-trend-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 8px 24px 0;
+}
+.social-trend-legend span { display: inline-flex; align-items: center; gap: 6px; color: #667068; font-size: 9px; }
+.social-trend-legend i { width: 9px; height: 9px; border-radius: 50%; }
+.social-trend-chart-wrap { margin: 8px 20px 0; overflow-x: auto; }
+.social-trend-chart { display: block; width: 100%; min-width: 620px; height: auto; }
+.social-trend-chart line { stroke: #e3e7e1; stroke-width: 1; }
+.social-trend-chart text { fill: #909791; font-size: 9px; font-family: Arial, sans-serif; }
+.social-trend-chart polyline { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.social-trend-chart circle { stroke: #fbfcf9; stroke-width: 2; }
+.social-trend-date { font-weight: 600; }
+.social-comparison-wrap {
+  margin: 8px 24px 24px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+}
+.social-comparison-table {
+  min-width: 650px;
+  display: grid;
+  grid-template-columns: 1.4fr .65fr .65fr 1fr .8fr .8fr;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-top: 1px solid #edf0ec;
+  color: #505a52;
+  font-size: 9px;
+}
+.social-comparison-table:first-child { border-top: 0; }
+.social-comparison-head { min-height: 36px; background: #f3f5f1; color: #8a928b; font-size: 8px; font-weight: 700; }
+.social-comparison-member { display: flex; align-items: center; gap: 8px; color: var(--text); }
+.social-comparison-table .positive { color: #477157; font-weight: 700; }
+.social-comparison-table .negative { color: #a95747; font-weight: 700; }
+.social-trend-empty {
+  min-height: 310px;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 9px;
+  padding: 30px;
+  color: #97a099;
+  text-align: center;
+}
+.social-trend-empty strong { color: var(--ink-soft); font-size: 12px; }
+.social-trend-empty span { max-width: 350px; font-size: 9px; line-height: 1.65; }
 
 /* Entry */
 .entry-heading { align-items: center; }
@@ -1421,6 +1523,15 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 @keyframes template-sheet-in { from { opacity: 0; transform: translateY(10px) scale(.99); } to { opacity: 1; transform: none; } }
 
 @media (max-width: 720px) {
+  .social-trend-layer { align-items: end; padding: 0; }
+  .social-trend-modal { max-height: 92vh; border-radius: 18px 18px 0 0; }
+  .social-trend-head { padding: 17px 16px 14px; }
+  .social-trend-heading h2 { font-size: 15px; }
+  .social-trend-toolbar { align-items: stretch; flex-direction: column; padding: 14px 16px 8px; }
+  .social-trend-metrics { display: grid; grid-template-columns: 1fr 1fr; }
+  .social-trend-legend { padding: 8px 16px 0; }
+  .social-trend-chart-wrap { margin: 8px 8px 0; }
+  .social-comparison-wrap { margin: 8px 16px 20px; }
   .entry-template-layer { align-items: end; padding: 0; }
   .entry-template-modal { max-height: 92vh; border-radius: 18px 18px 0 0; background: #fff; }
   .entry-template-head { padding: 17px 16px; }

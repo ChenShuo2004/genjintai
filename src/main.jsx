@@ -390,6 +390,78 @@ const buildSocialSummary = (entries) => {
   });
 };
 
+const socialTrendMetrics = [
+  { key: "exposure", label: "曝光 / 播放" },
+  { key: "engagement", label: "互动" },
+  { key: "followers", label: "新增粉丝" },
+  { key: "posts", label: "发布内容" },
+];
+
+const getRecentDateKeys = (endDateKey, count = 7) => {
+  const endDate = new Date(`${endDateKey}T12:00:00`);
+  return Array.from({ length: count }, (_, index) => {
+    const date = new Date(endDate);
+    date.setDate(endDate.getDate() - (count - index - 1));
+    return formatDateKey(date);
+  });
+};
+
+const buildSocialTrendData = ({ entries, accounts, platformName, endDate }) => {
+  const dateKeys = getRecentDateKeys(endDate);
+  const dateIndex = new Map(dateKeys.map((date, index) => [date, index]));
+  const platformAccounts = accounts.filter((account) => account.platform === platformName);
+  const platformAccountIds = new Set(platformAccounts.map((account) => String(account.id)));
+  const memberSeries = new Map();
+
+  entries
+    .filter(
+      (entry) =>
+        entry.submissionStatus === "submitted" &&
+        dateIndex.has(entry.date)
+    )
+    .forEach((entry) => {
+      Object.entries(entry.socialMetrics || {}).forEach(([accountId, metric]) => {
+        if (!metric?.enabled || !platformAccountIds.has(String(accountId))) return;
+        const member = members.find((item) => String(item.id) === String(entry.memberId));
+        if (!member) return;
+        if (!memberSeries.has(member.id)) {
+          memberSeries.set(member.id, {
+            member,
+            accountIds: new Set(),
+            exposure: Array(dateKeys.length).fill(0),
+            engagement: Array(dateKeys.length).fill(0),
+            followers: Array(dateKeys.length).fill(0),
+            posts: Array(dateKeys.length).fill(0),
+          });
+        }
+        const series = memberSeries.get(member.id);
+        const index = dateIndex.get(entry.date);
+        series.accountIds.add(String(accountId));
+        series.exposure[index] += numberValue(metric.exposure);
+        series.engagement[index] +=
+          numberValue(metric.likes) +
+          numberValue(metric.comments) +
+          numberValue(metric.saves);
+        series.followers[index] += numberValue(metric.newFollowers);
+        series.posts[index] += numberValue(metric.posts);
+      });
+    });
+
+  return {
+    dateKeys,
+    series: [...memberSeries.values()].map((record) => ({
+      ...record,
+      accountCount: record.accountIds.size,
+      totals: {
+        exposure: record.exposure.reduce((sum, value) => sum + value, 0),
+        engagement: record.engagement.reduce((sum, value) => sum + value, 0),
+        followers: record.followers.reduce((sum, value) => sum + value, 0),
+        posts: record.posts.reduce((sum, value) => sum + value, 0),
+      },
+    })),
+  };
+};
+
 const statusClass = {
   进行中: "blue",
   开发中: "blue",
@@ -704,10 +776,21 @@ function MemberRow({ member, onOpen }) {
   );
 }
 
-function SocialCard({ item, dayLabel = "今天" }) {
-  const [expanded, setExpanded] = useState(false);
+function SocialCard({ item, dayLabel = "今天", onOpen }) {
   return (
-    <article className="social-card">
+    <article
+      className="social-card social-card-clickable"
+      role="button"
+      tabIndex={0}
+      aria-label={`查看${item.name}最近 7 天成员数据趋势`}
+      onClick={() => onOpen(item)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onOpen(item);
+        }
+      }}
+    >
       <div className="social-title">
         <span className="platform-mark" style={{ color: item.color }}>{item.short}</span>
         <div><strong>{item.name}</strong><span>{item.posts} 条内容发布</span></div>
@@ -723,23 +806,179 @@ function SocialCard({ item, dayLabel = "今天" }) {
           {item.owners.map((owner, index) => <i key={owner} style={{ zIndex: 4 - index }}>{owner}</i>)}
         </div>
         <span>{item.owners.length ? `${item.owners.length} 位成员已提交` : `${dayLabel}还没有提交数据`}</span>
-        {item.contributions.length > 0 && (
-          <button onClick={() => setExpanded((current) => !current)}>
-            {expanded ? "收起明细" : "贡献明细"} <ChevronDown size={12} />
-          </button>
-        )}
+        <span className="social-trend-link">查看 7 天趋势 <ChevronRight size={12} /></span>
       </div>
-      {expanded && (
-        <div className="social-contribution-detail">
-          {item.contributions.map((record, index) => (
-            <div key={`${record.accountId}-${record.memberId}-${index}`}>
-              <span><strong>{record.accountName}</strong><small>{record.memberName}</small></span>
-              <p>发布 {record.posts} · 曝光 {record.exposure.toLocaleString("zh-CN")} · 互动 {record.interaction.toLocaleString("zh-CN")} · 涨粉 {record.followers}</p>
-            </div>
-          ))}
-        </div>
-      )}
     </article>
+  );
+}
+
+function SocialTrendChart({ trend, metric }) {
+  const width = 760;
+  const height = 250;
+  const padding = { top: 18, right: 18, bottom: 38, left: 52 };
+  const plotWidth = width - padding.left - padding.right;
+  const plotHeight = height - padding.top - padding.bottom;
+  const values = trend.series.flatMap((record) => record[metric]);
+  let minValue = Math.min(0, ...values);
+  let maxValue = Math.max(0, ...values);
+  if (minValue === maxValue) maxValue = minValue + 1;
+  if (values.every(Number.isInteger) && maxValue - minValue < 4) {
+    maxValue = minValue + 4;
+  }
+  const valueRange = maxValue - minValue;
+  const gridValues = [0, .25, .5, .75, 1].map(
+    (ratio) => Math.round((minValue + valueRange * ratio) * 100) / 100
+  );
+  const xAt = (index) =>
+    padding.left + (trend.dateKeys.length === 1 ? plotWidth / 2 : (plotWidth * index) / (trend.dateKeys.length - 1));
+  const yAt = (value) => padding.top + plotHeight - ((value - minValue) / valueRange) * plotHeight;
+
+  return (
+    <div className="social-trend-chart-wrap">
+      <svg
+        className="social-trend-chart"
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label="最近 7 天成员数据折线图"
+      >
+        {gridValues.map((value, index) => {
+          const y = yAt(value);
+          return (
+            <g key={`${value}-${index}`}>
+              <line x1={padding.left} y1={y} x2={width - padding.right} y2={y} />
+              <text x={padding.left - 10} y={y + 3} textAnchor="end">
+                {value.toLocaleString("zh-CN")}
+              </text>
+            </g>
+          );
+        })}
+        {trend.dateKeys.map((date, index) => (
+          <text
+            key={date}
+            x={xAt(index)}
+            y={height - 12}
+            textAnchor="middle"
+            className="social-trend-date"
+          >
+            {formatShortDate(date).replace("月", "/").replace("日", "")}
+          </text>
+        ))}
+        {trend.series.map((record) => {
+          const points = record[metric]
+            .map((value, index) => `${xAt(index)},${yAt(value)}`)
+            .join(" ");
+          return (
+            <g key={record.member.id}>
+              <polyline points={points} style={{ stroke: record.member.color }} />
+              {record[metric].map((value, index) => (
+                <circle
+                  key={`${record.member.id}-${trend.dateKeys[index]}`}
+                  cx={xAt(index)}
+                  cy={yAt(value)}
+                  r="4"
+                  style={{ fill: record.member.color }}
+                >
+                  <title>{`${record.member.name} · ${formatShortDate(trend.dateKeys[index])} · ${value.toLocaleString("zh-CN")}`}</title>
+                </circle>
+              ))}
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+function SocialTrendModal({ platform, entries, accounts, selectedDate, onClose }) {
+  const [metric, setMetric] = useState("exposure");
+  const trend = useMemo(
+    () => buildSocialTrendData({
+      entries,
+      accounts,
+      platformName: platform.name,
+      endDate: selectedDate,
+    }),
+    [entries, accounts, platform.name, selectedDate]
+  );
+  const dateRange = `${formatShortDate(trend.dateKeys[0])} — ${formatShortDate(trend.dateKeys.at(-1))}`;
+
+  return (
+    <div className="modal-layer social-trend-layer" onMouseDown={onClose}>
+      <section
+        className="social-trend-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${platform.name}成员数据趋势`}
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <header className="social-trend-head">
+          <div className="social-trend-heading">
+            <span className="platform-mark" style={{ color: platform.color }}>{platform.short}</span>
+            <div>
+              <span>平台数据对比</span>
+              <h2>{platform.name} · 成员趋势</h2>
+              <p>{dateRange}，仅统计正式提交的日报。</p>
+            </div>
+          </div>
+          <button className="icon-button" aria-label="关闭趋势窗口" onClick={onClose}><X size={17} /></button>
+        </header>
+
+        <div className="social-trend-toolbar">
+          <div className="segmented social-trend-metrics" aria-label="趋势指标">
+            {socialTrendMetrics.map((item) => (
+              <button
+                key={item.key}
+                className={metric === item.key ? "active" : ""}
+                onClick={() => setMetric(item.key)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <span>{trend.series.length} 位成员有数据</span>
+        </div>
+
+        {trend.series.length ? (
+          <>
+            <div className="social-trend-legend">
+              {trend.series.map((record) => (
+                <span key={record.member.id}>
+                  <i style={{ background: record.member.color }} />
+                  {record.member.name}
+                </span>
+              ))}
+            </div>
+            <SocialTrendChart trend={trend} metric={metric} />
+            <div className="social-comparison-wrap">
+              <div className="social-comparison-table social-comparison-head">
+                <span>成员</span><span>账户</span><span>发布</span><span>曝光 / 播放</span><span>互动</span><span>新增粉丝</span>
+              </div>
+              {trend.series
+                .slice()
+                .sort((first, second) => second.totals[metric] - first.totals[metric])
+                .map((record) => (
+                  <div className="social-comparison-table" key={record.member.id}>
+                    <span className="social-comparison-member"><Avatar member={record.member} small /> <strong>{record.member.name}</strong></span>
+                    <span>{record.accountCount}</span>
+                    <span>{record.totals.posts.toLocaleString("zh-CN")}</span>
+                    <span>{record.totals.exposure.toLocaleString("zh-CN")}</span>
+                    <span>{record.totals.engagement.toLocaleString("zh-CN")}</span>
+                    <span className={record.totals.followers >= 0 ? "positive" : "negative"}>
+                      {record.totals.followers >= 0 ? "+" : ""}{record.totals.followers.toLocaleString("zh-CN")}
+                    </span>
+                  </div>
+                ))}
+            </div>
+          </>
+        ) : (
+          <div className="social-trend-empty">
+            <TrendingUp size={24} />
+            <strong>最近 7 天还没有可比较的数据</strong>
+            <span>成员提交这个平台的账户数据后，会在这里形成折线和对比表。</span>
+          </div>
+        )}
+      </section>
+    </div>
   );
 }
 
@@ -796,8 +1035,19 @@ function TodayProjectProgress({ groups, onOpenMember, dayLabel = "今日" }) {
   );
 }
 
-function Dashboard({ setPage, openMember, currentMember, todayEntries, longTermItems, selectedDate, onDateChange }) {
+function Dashboard({
+  setPage,
+  openMember,
+  currentMember,
+  todayEntries,
+  allEntries,
+  longTermItems,
+  socialAccounts,
+  selectedDate,
+  onDateChange,
+}) {
   const [filter, setFilter] = useState("全部");
+  const [selectedSocialPlatform, setSelectedSocialPlatform] = useState(null);
   const submittedEntries = useMemo(
     () => todayEntries.filter((entry) => entry.submissionStatus === "submitted"),
     [todayEntries]
@@ -939,9 +1189,25 @@ function Dashboard({ setPage, openMember, currentMember, todayEntries, longTermI
           <div><h2>{isToday ? "今日" : "当天"}自媒体数据</h2><p>只展示所选日期发生的变化</p></div>
         </div>
         <div className="social-list">
-          {socialSummary.map((item) => <SocialCard key={item.key} item={item} dayLabel={isToday ? "今天" : "当天"} />)}
+          {socialSummary.map((item) => (
+            <SocialCard
+              key={item.key}
+              item={item}
+              dayLabel={isToday ? "今天" : "当天"}
+              onOpen={setSelectedSocialPlatform}
+            />
+          ))}
         </div>
       </section>
+      {selectedSocialPlatform && (
+        <SocialTrendModal
+          platform={selectedSocialPlatform}
+          entries={allEntries}
+          accounts={socialAccounts}
+          selectedDate={selectedDate}
+          onClose={() => setSelectedSocialPlatform(null)}
+        />
+      )}
     </div>
   );
 }
@@ -3719,7 +3985,9 @@ function App() {
             openMember={setTemplateMember}
             currentMember={currentMember}
             todayEntries={dashboardEntries}
+            allEntries={allEntries}
             longTermItems={longTermItems}
+            socialAccounts={socialAccounts}
             selectedDate={dashboardDate}
             onDateChange={setDashboardDate}
           />
