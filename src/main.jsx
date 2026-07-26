@@ -2956,6 +2956,41 @@ function ObserverEntryEditor({ entry, onClose, onSaved, currentMember }) {
   );
 }
 
+function BlockerResolutionDialog({ entry, onClose, onConfirm }) {
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+  return (
+    <div className="modal-layer">
+      <form
+        className="blocker-resolution-dialog"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!note.trim()) {
+            setError("标记已解决前，需要写下解决说明。");
+            return;
+          }
+          onConfirm(note.trim());
+        }}
+      >
+        <header>
+          <div><span>卡点闭环</span><strong>这件事是怎么解决的？</strong></div>
+          <button type="button" onClick={onClose} aria-label="关闭"><X size={17} /></button>
+        </header>
+        <blockquote>{entry.blockerDescription}</blockquote>
+        <label>
+          <span>解决说明</span>
+          <textarea value={note} onChange={(event) => setNote(event.target.value)} placeholder="写清处理结果、关键决定或后续注意事项" autoFocus />
+        </label>
+        <footer>
+          {error && <span className="account-form-error"><AlertCircle size={14} /> {error}</span>}
+          <button type="button" className="secondary-button" onClick={onClose}>取消</button>
+          <button type="submit" className="primary-button">标记已解决</button>
+        </footer>
+      </form>
+    </div>
+  );
+}
+
 function RecycleBinPage({ deletedEntities, currentMember, onRestored }) {
   const typeLabels = {
     daily_entry: "日报",
@@ -3057,6 +3092,7 @@ function App() {
   const [page, setPage] = useState("dashboard");
   const [drawerMember, setDrawerMember] = useState(null);
   const [observerEditingEntry, setObserverEditingEntry] = useState(null);
+  const [resolvingBlockerEntry, setResolvingBlockerEntry] = useState(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [entryRevision, setEntryRevision] = useState(0);
   const [longTermItems, setLongTermItems] = useState(readLongTermItems);
@@ -3277,20 +3313,35 @@ function App() {
       String(currentMember.id) === String(entry.memberId) ||
       String(currentMember.id) === String(entry.blockerAssigneeId);
     if (!canChange) return;
-    let resolutionNote = "";
     if (status === "resolved") {
-      resolutionNote = window.prompt("请填写解决说明。说明会显示在卡点时间线中。", "")?.trim() || "";
-      if (!resolutionNote) return;
+      setResolvingBlockerEntry(entry);
+      return;
     }
     await enqueueOperation("update_blocker_state", {
       memberId: entry.memberId,
       entryDate: entry.date,
       status,
       actorMemberId: currentMember.id,
+      resolutionNote: "",
+      markRead: true,
+      expectedRevision: Number(entry.revision || 0),
+    }, { dedupeKey: `blocker-state:${entry.memberId}:${entry.date}` });
+    setDrawerMember(null);
+  };
+
+  const resolveBlocker = async (resolutionNote) => {
+    const entry = resolvingBlockerEntry;
+    if (!entry) return;
+    await enqueueOperation("update_blocker_state", {
+      memberId: entry.memberId,
+      entryDate: entry.date,
+      status: "resolved",
+      actorMemberId: currentMember.id,
       resolutionNote,
       markRead: true,
       expectedRevision: Number(entry.revision || 0),
     }, { dedupeKey: `blocker-state:${entry.memberId}:${entry.date}` });
+    setResolvingBlockerEntry(null);
     setDrawerMember(null);
   };
 
@@ -3392,6 +3443,13 @@ function App() {
             setObserverEditingEntry(null);
             setEntryRevision((current) => current + 1);
           }}
+        />
+      )}
+      {resolvingBlockerEntry && (
+        <BlockerResolutionDialog
+          entry={resolvingBlockerEntry}
+          onClose={() => setResolvingBlockerEntry(null)}
+          onConfirm={resolveBlocker}
         />
       )}
       <SyncConflictDialog job={conflictJob} onResolve={resolveCurrentConflict} />

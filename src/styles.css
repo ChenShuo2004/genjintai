@@ -1242,3 +1242,22 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   .long-term-detail-summary > div { border-bottom: 1px solid var(--line); }
   .project-change-history article { grid-template-columns: 1fr; gap: 3px; }
 }
+
+.blocker-resolution-dialog {
+  width: min(520px, 100%);
+  padding: 22px;
+  border: 1px solid #dfc4b8;
+  border-radius: 15px;
+  background: #fffdfb;
+  box-shadow: 0 24px 70px rgba(30,36,32,.22);
+}
+.blocker-resolution-dialog > header { display: flex; justify-content: space-between; align-items: flex-start; }
+.blocker-resolution-dialog > header div { display: grid; gap: 4px; }
+.blocker-resolution-dialog > header span { color: #a45a45; font-size: 8px; font-weight: 800; letter-spacing: .12em; }
+.blocker-resolution-dialog > header strong { font-size: 16px; }
+.blocker-resolution-dialog blockquote { margin: 18px 0; padding: 12px 14px; border-left: 3px solid #d39a84; background: #fff7f3; color: #674d44; font-size: 10px; line-height: 1.6; }
+.blocker-resolution-dialog label { display: grid; gap: 7px; }
+.blocker-resolution-dialog label span { color: var(--muted); font-size: 9px; font-weight: 700; }
+.blocker-resolution-dialog textarea { min-height: 120px; padding: 11px; border: 1px solid var(--line-strong); border-radius: 8px; resize: vertical; font-size: 10px; line-height: 1.6; }
+.blocker-resolution-dialog footer { margin-top: 14px; display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+.blocker-resolution-dialog footer .account-form-error { margin-right: auto; }
