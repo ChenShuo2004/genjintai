@@ -2707,6 +2707,7 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
 function HistoryPage({ openMember, entries, currentMember }) {
   const [query, setQuery] = useState("");
   const [dateRange, setDateRange] = useState("7");
+  const [markdownExportOpen, setMarkdownExportOpen] = useState(false);
   const [memberFilter, setMemberFilter] = useState(() =>
     currentMember.isObserver ? "all" : String(currentMember.id)
   );
@@ -2805,11 +2806,32 @@ function HistoryPage({ openMember, entries, currentMember }) {
     );
   };
 
-  const exportWeeklyMarkdown = () => {
+  const exportMarkdown = (rangeDays) => {
+    const rangeConfig = {
+      1: {
+        documentType: "genjintai_today_export",
+        heading: "今天",
+        fileLabel: "今天",
+      },
+      7: {
+        documentType: "genjintai_7_day_export",
+        heading: "近 7 天",
+        fileLabel: "近7天",
+      },
+      30: {
+        documentType: "genjintai_30_day_export",
+        heading: "近 30 天",
+        fileLabel: "近30天",
+      },
+    }[rangeDays] || {
+      documentType: "genjintai_7_day_export",
+      heading: "近 7 天",
+      fileLabel: "近7天",
+    };
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const rangeStart = new Date(today);
-    rangeStart.setDate(rangeStart.getDate() - 6);
+    rangeStart.setDate(rangeStart.getDate() - rangeDays + 1);
     const rangeStartKey = formatDateKey(rangeStart);
     const rangeEndKey = formatDateKey(today);
     const weeklyEntries = entries
@@ -2870,7 +2892,7 @@ function HistoryPage({ openMember, entries, currentMember }) {
     ];
     const lines = [
       "---",
-      "document_type: genjintai_7_day_export",
+      `document_type: ${rangeConfig.documentType}`,
       `range_start: ${rangeStartKey}`,
       `range_end: ${rangeEndKey}`,
       `generated_at: ${new Date().toISOString()}`,
@@ -2880,7 +2902,7 @@ function HistoryPage({ openMember, entries, currentMember }) {
       `draft_count: ${weeklyEntries.length - submittedCount}`,
       "---",
       "",
-      "# 跟进台｜近 7 天团队记录",
+      `# 跟进台｜${rangeConfig.heading}团队记录`,
       "",
       `> 时间范围：${rangeStartKey} 至 ${rangeEndKey}（含首尾日期）`,
       "> 说明：本文件同时保留“按成员”和“按长期事项”两种阅读路径；草稿不等同于正式提交。",
@@ -2905,7 +2927,7 @@ function HistoryPage({ openMember, entries, currentMember }) {
       );
       lines.push(`### ${member.name}`, "");
       if (!memberEntries.length) {
-        lines.push("- 本周期没有记录。", "");
+        lines.push("- 所选范围内没有记录。", "");
         return;
       }
       memberEntries.forEach((entry) => {
@@ -2986,7 +3008,7 @@ function HistoryPage({ openMember, entries, currentMember }) {
       projectGroups.get(groupKey).updates.push({ ...update, entry });
     });
     if (!projectGroups.size) {
-      lines.push("- 本周期没有关联长期事项的推进记录。", "");
+      lines.push("- 所选范围内没有关联长期事项的推进记录。", "");
     } else {
       longTermAreas.forEach((area) => {
         const areaGroups = [...projectGroups.values()].filter(
@@ -3007,7 +3029,7 @@ function HistoryPage({ openMember, entries, currentMember }) {
               `- 版本状态：${item?.versionStatus || "未标注"}`,
               `- 当前重点：${cleanInline(item?.currentFocus)}`,
               `- 目标日期：${cleanInline(item?.targetDate, "未设置")}`,
-              `- 本周期推进次数：${group.updates.length}`,
+              `- 所选范围推进次数：${group.updates.length}`,
               "- 推进记录："
             );
             group.updates
@@ -3039,8 +3061,9 @@ function HistoryPage({ openMember, entries, currentMember }) {
     downloadTextFile(
       markdown,
       "text/markdown;charset=utf-8",
-      `跟进台-近7天-AI资料-${rangeStartKey}至${rangeEndKey}.md`
+      `跟进台-${rangeConfig.fileLabel}-AI资料-${rangeStartKey}至${rangeEndKey}.md`
     );
+    setMarkdownExportOpen(false);
   };
 
   return (
@@ -3054,10 +3077,34 @@ function HistoryPage({ openMember, entries, currentMember }) {
           <button className="secondary-button" onClick={exportHistory} disabled={!filteredEntries.length}>
             <FileText size={16} /> 导出当前结果 CSV
           </button>
-          <button className="weekly-export-button" onClick={exportWeeklyMarkdown}>
-            <Download size={16} />
-            <span><strong>导出近 7 天 MD</strong><small>全部成员 · 按成员与事项</small></span>
-          </button>
+          <div className="markdown-export-wrap">
+            <button
+              className={`weekly-export-button ${markdownExportOpen ? "active" : ""}`}
+              onClick={() => setMarkdownExportOpen((open) => !open)}
+              aria-expanded={markdownExportOpen}
+              aria-haspopup="menu"
+            >
+              <Download size={16} />
+              <span><strong>导出 MD 格式</strong><small>选择时间范围</small></span>
+              <ChevronDown size={14} />
+            </button>
+            {markdownExportOpen && (
+              <div className="markdown-export-menu" role="menu" aria-label="选择 Markdown 导出时间范围">
+                <button type="button" role="menuitem" onClick={() => exportMarkdown(1)}>
+                  <strong>今天</strong>
+                  <small>全部成员 · 当天记录</small>
+                </button>
+                <button type="button" role="menuitem" onClick={() => exportMarkdown(7)}>
+                  <strong>过去 7 天</strong>
+                  <small>全部成员 · 按成员与事项</small>
+                </button>
+                <button type="button" role="menuitem" onClick={() => exportMarkdown(30)}>
+                  <strong>过去 30 天</strong>
+                  <small>全部成员 · 按成员与事项</small>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
       <section className="history-summary">
@@ -3074,6 +3121,7 @@ function HistoryPage({ openMember, entries, currentMember }) {
           </div>
           <label>
             <select value={dateRange} onChange={(event) => setDateRange(event.target.value)}>
+              <option value="1">今天</option>
               <option value="7">最近 7 天</option>
               <option value="30">最近 30 天</option>
               <option value="all">全部日期</option>
