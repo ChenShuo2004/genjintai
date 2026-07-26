@@ -120,9 +120,34 @@ export const enqueueOperation = async (type, payload, options = {}) => {
     retryCount: 0,
     lastError: "",
   };
-  const next = queue.filter(
-    (item) => item.dedupeKey !== dedupeKey || item.state === "conflict"
-  );
+  const next = queue.filter((item) => {
+    if (item.dedupeKey === dedupeKey && item.state !== "conflict") return false;
+    if (type !== "set_entity_deleted") return true;
+    if (payload.entityType === "daily_entry") {
+      const [memberId, entryDate] = String(payload.entityKey).split(":");
+      if (
+        item.type === "save_daily_entry" &&
+        String(item.payload?.memberId) === memberId &&
+        item.payload?.date === entryDate
+      ) return false;
+      if (
+        item.type === "update_blocker_state" &&
+        String(item.payload?.memberId) === memberId &&
+        item.payload?.entryDate === entryDate
+      ) return false;
+    }
+    if (
+      payload.entityType === "long_term_item" &&
+      item.type === "save_long_term_item" &&
+      item.payload?.id === payload.entityKey
+    ) return false;
+    if (
+      payload.entityType === "social_account" &&
+      item.type === "save_social_account" &&
+      item.payload?.id === payload.entityKey
+    ) return false;
+    return true;
+  });
   next.push(job);
   writeQueue(next);
   emit();
@@ -161,7 +186,6 @@ export const flushSyncQueue = async () => {
       );
     }
     writeQueue(queue);
-    emit({ lastResult });
   }
   running = false;
   return emit({ lastResult });
@@ -176,16 +200,24 @@ export const resolveConflict = async (jobId, resolution) => {
     writeQueue(queue);
     return emit({ loadedCloud: job.conflict?.cloudPayload });
   }
-  queue = queue.map((item) =>
-    item.id === jobId
-      ? {
-          ...item,
-          state: "pending",
-          options: { ...item.options, expectedRevision: job.conflict?.cloudRevision, force: true },
-          lastError: "",
-        }
-      : item
-  );
+  queue = queue.map((item) => {
+    if (item.id !== jobId) return item;
+    const cloudRevision = job.conflict?.cloudRevision;
+    if (item.type === "set_entity_deleted") {
+      return {
+        ...item,
+        state: "pending",
+        payload: { ...item.payload, expectedRevision: cloudRevision },
+        lastError: "",
+      };
+    }
+    return {
+      ...item,
+      state: "pending",
+      options: { ...item.options, expectedRevision: cloudRevision, force: true },
+      lastError: "",
+    };
+  });
   writeQueue(queue);
   return flushSyncQueue();
 };

@@ -1282,7 +1282,7 @@ function EntryForm({
   });
   const [saved, setSaved] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const [cleared, setCleared] = useState(false);
+  const [clearMessage, setClearMessage] = useState("");
   const [confirmClear, setConfirmClear] = useState(false);
   const [validationError, setValidationError] = useState("");
   const [workItems, setWorkItems] = useState(() => normalizeEntryWorkItems(storedTodayEntry));
@@ -1424,7 +1424,7 @@ function EntryForm({
     );
     onEntryChange(record);
     if (isSupabaseConfigured) {
-      await enqueueOperation(
+      const syncResult = await enqueueOperation(
         "save_daily_entry",
         record,
         {
@@ -1435,6 +1435,21 @@ function EntryForm({
           dedupeKey: `daily:${currentMember.id}:${selectedDate}`,
         }
       );
+      const syncedPayload = syncResult?.lastResult?.status === "ok"
+        ? syncResult.lastResult.payload
+        : null;
+      if (
+        syncedPayload &&
+        String(syncedPayload.memberId) === String(currentMember.id) &&
+        syncedPayload.date === selectedDate
+      ) {
+        window.localStorage.setItem(
+          dailyEntryKey(currentMember.id, selectedDate),
+          JSON.stringify(syncedPayload)
+        );
+        onEntryChange(syncedPayload);
+        return syncedPayload;
+      }
     }
     return record;
   };
@@ -1460,7 +1475,8 @@ function EntryForm({
     previousPlanAdvanced ||
     Object.keys(socialMetrics).length > 0;
 
-  const clearEntryForm = () => {
+  const clearEntryForm = async () => {
+    const savedEntry = storedTodayEntry;
     setWorkItems([]);
     setDiscovery("");
     setBlocker("none");
@@ -1475,8 +1491,29 @@ function EntryForm({
     setSaved(false);
     setSubmitted(false);
     setConfirmClear(false);
-    setCleared(true);
-    setTimeout(() => setCleared(false), 2600);
+    window.localStorage.removeItem(dailyEntryKey(currentMember.id, selectedDate));
+    onEntryChange(null);
+
+    if (savedEntry && isSupabaseConfigured) {
+      const syncResult = await enqueueOperation(
+        "set_entity_deleted",
+        {
+          entityType: "daily_entry",
+          entityKey: `${currentMember.id}:${selectedDate}`,
+          actorMemberId: currentMember.id,
+          expectedRevision: Number(savedEntry.revision || 0),
+        },
+        { dedupeKey: `delete:daily_entry:${currentMember.id}:${selectedDate}` }
+      );
+      setClearMessage(
+        syncResult?.status === "synced"
+          ? "这天的记录已移至回收站"
+          : "页面已清空，删除操作正在同步"
+      );
+    } else {
+      setClearMessage(savedEntry ? "这天的本地记录已清空" : "当前页面已清空");
+    }
+    setTimeout(() => setClearMessage(""), 3000);
   };
 
   const doSubmit = async () => {
@@ -1503,11 +1540,11 @@ function EntryForm({
   };
   return (
     <div className="page entry-page">
-      {(saved || submitted || cleared) && (
+      {(saved || submitted || clearMessage) && (
         <div className="toast">
           <CheckCircle2 size={18} />
-          {cleared
-            ? "当前页面已清空，尚未保存"
+          {clearMessage
+            ? clearMessage
             : submitted
               ? `${isToday ? "今日" : "所选日期"}进度已更新，正在返回首页`
               : "草稿已保存"}
@@ -1869,7 +1906,7 @@ function EntryForm({
         <div className="clear-entry-actions">
           {confirmClear ? (
             <>
-              <span>清空当前页面？</span>
+              <span>{storedTodayEntry ? "清空并删除这天的已保存记录？可在回收站恢复。" : "清空当前页面？"}</span>
               <button type="button" className="clear-entry-confirm" onClick={clearEntryForm}>确认清空</button>
               <button type="button" className="clear-entry-cancel" onClick={() => setConfirmClear(false)}>取消</button>
             </>
@@ -3619,10 +3656,12 @@ function RecycleBinPage({ deletedEntities, currentMember, onRestored }) {
 
 function SyncConflictDialog({ job, onResolve }) {
   if (!job) return null;
+  const isDeleteConflict = job.type === "set_entity_deleted";
   const labels = {
     save_daily_entry: "日报",
     save_long_term_item: "长期事项",
     save_social_account: "自媒体账户",
+    set_entity_deleted: "删除操作",
   };
   const localText = JSON.stringify(job.payload, null, 2);
   const cloudText = JSON.stringify(job.conflict?.cloudPayload || {}, null, 2);
@@ -3642,10 +3681,10 @@ function SyncConflictDialog({ job, onResolve }) {
         </div>
         <div className="conflict-actions">
           <button className="secondary-button" onClick={() => onResolve(job.id, "cloud")}>
-            加载云端版本
+            {isDeleteConflict ? "保留云端记录" : "加载云端版本"}
           </button>
           <button className="primary-button danger-confirm" onClick={() => onResolve(job.id, "overwrite")}>
-            确认覆盖并留痕
+            {isDeleteConflict ? "确认删除云端记录" : "确认覆盖并留痕"}
           </button>
         </div>
       </div>
