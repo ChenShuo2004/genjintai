@@ -554,6 +554,47 @@ function Sidebar({ page, setPage, mobileOpen, setMobileOpen, currentMember, onSw
   );
 }
 
+function MobileNavigation({ page, setPage, currentMember }) {
+  const navigation = currentMember.isObserver
+    ? [
+        { id: "dashboard", label: "总览", icon: LayoutDashboard },
+        { id: "longTerm", label: "事项", icon: Target },
+        { id: "socialAccounts", label: "账户", icon: Link2 },
+        { id: "history", label: "记录", icon: History },
+        { id: "recycle", label: "回收站", icon: Trash2 },
+      ]
+    : [
+        { id: "dashboard", label: "总览", icon: LayoutDashboard },
+        { id: "entry", label: "填写", icon: PenLine },
+        { id: "longTerm", label: "事项", icon: Target },
+        { id: "socialAccounts", label: "账户", icon: Link2 },
+        { id: "history", label: "记录", icon: History },
+      ];
+  return (
+    <nav className="mobile-bottom-nav" aria-label="手机端主导航">
+      {navigation.map((item) => {
+        const Icon = item.icon;
+        const active = page === item.id;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            className={active ? "active" : ""}
+            aria-current={active ? "page" : undefined}
+            onClick={() => {
+              setPage(item.id);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+          >
+            <Icon size={19} />
+            <span>{item.label}</span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
 function Topbar({
   page,
   setMobileOpen,
@@ -4001,6 +4042,7 @@ function App() {
     window.localStorage.setItem(MEMBER_STORAGE_KEY, String(member.id));
     setCurrentMember(member);
     setPage(member.isObserver ? "dashboard" : "entry");
+    window.scrollTo({ top: 0 });
   };
 
   const switchMember = () => {
@@ -4009,6 +4051,7 @@ function App() {
     setMobileOpen(false);
     setPage("dashboard");
     setCurrentMember(null);
+    window.scrollTo({ top: 0 });
   };
 
   const openNotification = async (notification) => {
@@ -4218,6 +4261,7 @@ function App() {
           />
         )}
       </div>
+      <MobileNavigation page={page} setPage={setPage} currentMember={currentMember} />
       <MemberDrawer
         member={drawerMember}
         onClose={() => setDrawerMember(null)}
