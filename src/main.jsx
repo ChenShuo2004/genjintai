@@ -585,9 +585,10 @@ function Topbar({
         : "今日未提交";
   const isSubmitted = currentEntry?.submissionStatus === "submitted";
   const versionNotifications = notifications.filter((notification) => notification.kind === "version");
+  const resolutionNotifications = notifications.filter((notification) => notification.kind === "blockerResolved");
   const blockerNotifications = notifications.filter((notification) => notification.kind === "blocker");
   const unreadNotificationCount = notifications.filter((notification) =>
-    notification.kind === "version"
+    notification.kind === "version" || notification.kind === "blockerResolved"
       ? !notification.read
       : !notification.entry.blockerReadAt && notification.entry.blockerStatus !== "resolved"
   ).length;
@@ -665,6 +666,25 @@ function Topbar({
                       <ChevronRight size={15} />
                     </button>
                   ))}
+                  {resolutionNotifications.length > 0 && <div className="notification-history-label">协助结果</div>}
+                  {resolutionNotifications.map((notification) => (
+                    <button
+                      className={notification.read ? "resolved" : ""}
+                      key={notification.id}
+                      onClick={() => {
+                        setNotificationsOpen(false);
+                        onOpenNotification(notification);
+                      }}
+                    >
+                      <Avatar member={notification.actor} small />
+                      <span>
+                        <strong>{notification.title}</strong>
+                        <p>{notification.message}</p>
+                        <small>{new Date(notification.createdAt).toLocaleString("zh-CN")}</small>
+                      </span>
+                      <ChevronRight size={15} />
+                    </button>
+                  ))}
                   {unresolvedNotifications.length > 0 && <div className="notification-history-label">协助请求</div>}
                   {unresolvedNotifications.map((notification) => (
                     <button
@@ -709,7 +729,7 @@ function Topbar({
                 <div className="notification-empty">
                   <CheckCircle2 size={21} />
                   <strong>目前没有团队通知</strong>
-                  <span>版本更新或有人指定你协助时，消息会出现在这里。</span>
+                  <span>版本更新、协助请求或解决回执会出现在这里。</span>
                 </div>
               )}
             </div>
@@ -3700,6 +3720,7 @@ function App() {
   const notifications = useMemo(() => {
     if (!currentMember) return [];
     const versionNotifications = teamNotifications
+      .filter((notification) => notification.kind === "version_update")
       .filter((notification) => String(notification.actor_member_id) !== String(currentMember.id))
       .map((notification) => ({
         kind: "version",
@@ -3716,8 +3737,41 @@ function App() {
             (member) => String(member.id) === String(notification.actor_member_id)
           ) || observerMember,
       }));
-    return [...versionNotifications, ...assistNotifications];
-  }, [teamNotifications, assistNotifications, currentMember]);
+    const resolutionNotifications = teamNotifications
+      .filter(
+        (notification) =>
+          notification.kind === "blocker_resolved" &&
+          String(notification.metadata?.targetMemberId) === String(currentMember.id)
+      )
+      .map((notification) => {
+        const entry = allEntries.find(
+          (record) =>
+            `${record.memberId}:${record.date}` === notification.entity_key
+        );
+        const detailMember = entry
+          ? buildDashboardMembers([entry]).find(
+              (member) => String(member.id) === String(entry.memberId)
+            )
+          : null;
+        return {
+          kind: "blockerResolved",
+          id: notification.id,
+          title: notification.title,
+          message: notification.message,
+          createdAt: notification.created_at,
+          read: (notification.read_by_member_ids || []).some(
+            (memberId) => String(memberId) === String(currentMember.id)
+          ),
+          actor:
+            loginProfiles.find(
+              (member) => String(member.id) === String(notification.actor_member_id)
+            ) || observerMember,
+          entry,
+          member: detailMember,
+        };
+      });
+    return [...resolutionNotifications, ...versionNotifications, ...assistNotifications];
+  }, [teamNotifications, assistNotifications, currentMember, allEntries]);
   const conflictJob = getPendingOperations().find((job) => job.state === "conflict");
 
   useEffect(() => {
@@ -3865,6 +3919,42 @@ function App() {
   };
 
   const openNotification = async (notification) => {
+    if (notification.kind === "blockerResolved") {
+      if (notification.member) setDrawerMember(notification.member);
+      if (!notification.read) {
+        setTeamNotifications((current) =>
+          current.map((record) =>
+            record.id === notification.id
+              ? {
+                  ...record,
+                  read_by_member_ids: [
+                    ...(record.read_by_member_ids || []),
+                    String(currentMember.id),
+                  ],
+                }
+              : record
+          )
+        );
+        await markTeamNotificationRead({
+          notificationId: notification.id,
+          memberId: currentMember.id,
+        }).catch(() => {
+          setTeamNotifications((current) =>
+            current.map((record) =>
+              record.id === notification.id
+                ? {
+                    ...record,
+                    read_by_member_ids: (record.read_by_member_ids || []).filter(
+                      (memberId) => String(memberId) !== String(currentMember.id)
+                    ),
+                  }
+                : record
+            )
+          );
+        });
+      }
+      return;
+    }
     if (notification.kind === "version") {
       setPage("longTerm");
       if (!notification.read) {
