@@ -1985,8 +1985,11 @@ function MemberLogin({ onLogin }) {
             进入我的填写页 <ArrowRight size={16} />
           </button>
           <div className="member-hint">
-            <span>需要填写进度的成员</span>
-            <div>
+            <div className="member-choice-head">
+              <strong>直接选择成员</strong>
+              <span>点击姓名后，再进入自己的填写页</span>
+            </div>
+            <div className="member-choice-grid">
               {members.map((member) => (
                 <button
                   type="button"
@@ -1999,7 +2002,10 @@ function MemberLogin({ onLogin }) {
                   }}
                 >
                   <Avatar member={member} small />
-                  {member.name}
+                  <span className="member-choice-copy">
+                    <strong>{member.name}</strong>
+                    <small>填写每日进度</small>
+                  </span>
                   {name === member.name && <Check size={13} />}
                 </button>
               ))}
@@ -2014,7 +2020,7 @@ function MemberLogin({ onLogin }) {
               }}
             >
               <Avatar member={observerMember} small />
-              <span><strong>思考中</strong><small>查看仪表盘与历史记录，不参与每日填写</small></span>
+              <span className="member-choice-copy"><strong>思考中</strong><small>查看仪表盘与历史记录，不参与每日填写</small></span>
               {name === observerMember.name ? <Check size={14} /> : <Settings size={14} />}
             </button>
           </div>
