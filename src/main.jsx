@@ -1699,17 +1699,19 @@ function MemberLogin({ onLogin }) {
 }
 
 function SocialAccountsPage({ accounts, setAccounts, currentMember }) {
-  const [query, setQuery] = useState("");
-  const [platformFilter, setPlatformFilter] = useState("全部平台");
-  const [ownerFilter, setOwnerFilter] = useState("全部成员");
-  const [showForm, setShowForm] = useState(false);
-  const [formError, setFormError] = useState("");
-  const [form, setForm] = useState({
+  const emptyAccountForm = {
     platform: socialAccountPlatforms[0],
     name: "",
     owner: members[0].name,
     url: "",
-  });
+  };
+  const [query, setQuery] = useState("");
+  const [platformFilter, setPlatformFilter] = useState("全部平台");
+  const [ownerFilter, setOwnerFilter] = useState("全部成员");
+  const [showForm, setShowForm] = useState(false);
+  const [editingAccountId, setEditingAccountId] = useState(null);
+  const [formError, setFormError] = useState("");
+  const [form, setForm] = useState(emptyAccountForm);
 
   const filteredAccounts = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
@@ -1728,7 +1730,34 @@ function SocialAccountsPage({ accounts, setAccounts, currentMember }) {
   const platformCount = new Set(accounts.map((account) => account.platform)).size;
   const ownerCount = new Set(accounts.map((account) => account.owner)).size;
 
-  const addAccount = async (event) => {
+  const closeForm = () => {
+    setShowForm(false);
+    setEditingAccountId(null);
+    setForm(emptyAccountForm);
+    setFormError("");
+  };
+
+  const startAddingAccount = () => {
+    setEditingAccountId(null);
+    setForm(emptyAccountForm);
+    setFormError("");
+    setShowForm(true);
+  };
+
+  const startEditingAccount = (account) => {
+    setEditingAccountId(account.id);
+    setForm({
+      platform: account.platform,
+      name: account.name,
+      owner: account.owner,
+      url: account.url,
+    });
+    setFormError("");
+    setShowForm(true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const saveAccount = async (event) => {
     event.preventDefault();
     const name = form.name.trim();
     const rawUrl = form.url.trim();
@@ -1744,27 +1773,33 @@ function SocialAccountsPage({ accounts, setAccounts, currentMember }) {
       return;
     }
     const timestamp = new Date().toISOString();
+    const existingAccount = editingAccountId
+      ? accounts.find((account) => account.id === editingAccountId)
+      : null;
     const account = {
-      id: `account-${Date.now()}`,
+      ...(existingAccount || {}),
+      id: existingAccount?.id || `account-${Date.now()}`,
       platform: form.platform,
       name,
       owner: form.owner,
       url: normalizedUrl,
-      createdAt: timestamp,
+      createdAt: existingAccount?.createdAt || timestamp,
       updatedAt: timestamp,
-      revision: 0,
+      revision: Number(existingAccount?.revision || 0),
     };
-    setAccounts((current) => [...current, account]);
+    setAccounts((current) =>
+      existingAccount
+        ? current.map((item) => item.id === account.id ? account : item)
+        : [...current, account]
+    );
     if (isSupabaseConfigured) {
       await enqueueOperation("save_social_account", account, {
-        expectedRevision: 0,
+        expectedRevision: Number(existingAccount?.revision || 0),
         actorMemberId: currentMember.id,
         dedupeKey: `social:${account.id}`,
       });
     }
-    setForm({ platform: socialAccountPlatforms[0], name: "", owner: members[0].name, url: "" });
-    setFormError("");
-    setShowForm(false);
+    closeForm();
   };
 
   const removeAccount = async (account) => {
@@ -1789,9 +1824,9 @@ function SocialAccountsPage({ accounts, setAccounts, currentMember }) {
           <h1>团队的自媒体账户</h1>
           <p>把平台、账户、负责人和入口放在同一处，找账号不再依赖临时询问。</p>
         </div>
-        <button className="primary-button" onClick={() => setShowForm((current) => !current)}>
+        <button className="primary-button" onClick={showForm ? closeForm : startAddingAccount}>
           {showForm ? <X size={16} /> : <Plus size={16} />}
-          {showForm ? "取消添加" : "添加账户"}
+          {showForm ? (editingAccountId ? "取消编辑" : "取消添加") : "添加账户"}
         </button>
       </div>
 
@@ -1803,9 +1838,12 @@ function SocialAccountsPage({ accounts, setAccounts, currentMember }) {
       </section>
 
       {showForm && (
-        <form className="account-form section-card" onSubmit={addAccount}>
+        <form className="account-form section-card" onSubmit={saveAccount}>
           <div className="account-form-head">
-            <div><strong>添加一个自媒体账户</strong><span>保存后会同步到团队共享数据库。</span></div>
+            <div>
+              <strong>{editingAccountId ? "编辑自媒体账户" : "添加一个自媒体账户"}</strong>
+              <span>{editingAccountId ? "保存后会更新原账户，并保留已有数据关联。" : "保存后会同步到团队共享数据库。"}</span>
+            </div>
           </div>
           <div className="account-form-fields">
             <label>
@@ -1839,7 +1877,7 @@ function SocialAccountsPage({ accounts, setAccounts, currentMember }) {
           </div>
           <div className="account-form-actions">
             {formError && <span className="account-form-error"><AlertCircle size={14} /> {formError}</span>}
-            <button className="primary-button" type="submit">保存账户</button>
+            <button className="primary-button" type="submit">{editingAccountId ? "保存修改" : "保存账户"}</button>
           </div>
         </form>
       )}
@@ -1868,7 +1906,7 @@ function SocialAccountsPage({ accounts, setAccounts, currentMember }) {
 
         <div className="account-table">
           <div className="account-head">
-            <span>平台</span><span>账户名称</span><span>所属人</span><span>账户链接</span><span />
+            <span>平台</span><span>账户名称</span><span>所属人</span><span>账户链接</span><span>操作</span>
           </div>
           {filteredAccounts.length > 0 ? filteredAccounts.map((account) => {
             const owner = members.find((member) => member.name === account.owner) || members[0];
@@ -1881,9 +1919,14 @@ function SocialAccountsPage({ accounts, setAccounts, currentMember }) {
                   <span>{account.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}</span>
                   <ExternalLink size={14} />
                 </a>
-                <button className="account-delete" onClick={() => removeAccount(account)} aria-label={`删除${account.name}`}>
-                  <Trash2 size={15} />
-                </button>
+                <div className="account-actions">
+                  <button className="account-edit" onClick={() => startEditingAccount(account)} aria-label={`编辑${account.name}`}>
+                    <PenLine size={14} />
+                  </button>
+                  <button className="account-delete" onClick={() => removeAccount(account)} aria-label={`删除${account.name}`}>
+                    <Trash2 size={15} />
+                  </button>
+                </div>
               </div>
             );
           }) : (

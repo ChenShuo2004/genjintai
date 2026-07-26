@@ -655,7 +655,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .account-tools > label svg { position: absolute; right: 9px; pointer-events: none; color: #929a93; }
 .account-table { overflow-x: auto; }
 .account-head, .account-row {
-  min-width: 760px; display: grid; grid-template-columns: 150px minmax(190px, 1.15fr) 140px minmax(220px, 1.4fr) 30px;
+  min-width: 800px; display: grid; grid-template-columns: 150px minmax(190px, 1.15fr) 140px minmax(220px, 1.4fr) 70px;
   gap: 14px; align-items: center;
 }
 .account-head { padding: 10px 18px; color: #969d97; background: #f7f8f5; font-size: 8px; }
@@ -687,6 +687,13 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   color: #a4aaa5; background: transparent; cursor: pointer;
 }
 .account-delete:hover { color: #b85f40; background: var(--clay-soft); }
+.account-actions { display: flex; align-items: center; justify-content: flex-end; gap: 3px; }
+.account-edit {
+  width: 29px; height: 29px; display: grid; place-items: center; border: 0; border-radius: 8px;
+  color: #78857a; background: transparent; cursor: pointer;
+}
+.account-edit:hover { color: var(--moss-dark); background: var(--moss-soft); }
+.account-edit:focus-visible, .account-delete:focus-visible { outline: 3px solid rgba(83,110,91,.16); outline-offset: 1px; }
 .account-empty { min-height: 230px; display: grid; place-items: center; align-content: center; gap: 7px; color: #9aa19b; }
 .account-empty strong { color: var(--ink-soft); font-size: 11px; }
 .account-empty span { font-size: 9px; }
