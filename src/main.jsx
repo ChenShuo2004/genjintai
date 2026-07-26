@@ -680,7 +680,7 @@ function MemberRow({ member, onOpen }) {
   );
 }
 
-function SocialCard({ item }) {
+function SocialCard({ item, dayLabel = "今天" }) {
   const [expanded, setExpanded] = useState(false);
   return (
     <article className="social-card">
@@ -698,7 +698,7 @@ function SocialCard({ item }) {
         <div className="mini-avatars">
           {item.owners.map((owner, index) => <i key={owner} style={{ zIndex: 4 - index }}>{owner}</i>)}
         </div>
-        <span>{item.owners.length ? `${item.owners.length} 位成员已提交` : "今天还没有提交数据"}</span>
+        <span>{item.owners.length ? `${item.owners.length} 位成员已提交` : `${dayLabel}还没有提交数据`}</span>
         {item.contributions.length > 0 && (
           <button onClick={() => setExpanded((current) => !current)}>
             {expanded ? "收起明细" : "贡献明细"} <ChevronDown size={12} />
@@ -719,15 +719,15 @@ function SocialCard({ item }) {
   );
 }
 
-function TodayProjectProgress({ groups, onOpenMember }) {
+function TodayProjectProgress({ groups, onOpenMember, dayLabel = "今日" }) {
   if (!groups.length) return null;
 
   return (
     <section className="section-card today-project-section" id="today-projects">
       <div className="section-heading">
         <div>
-          <h2>今日关联的长期事项</h2>
-          <p>这里只出现今天真实被成员推进的事项。</p>
+          <h2>{dayLabel}关联的长期事项</h2>
+          <p>这里只出现所选日期真实被成员推进的事项。</p>
         </div>
         <span className="today-project-total">
           {groups.reduce((sum, group) => sum + group.updates.length, 0)} 次推进
@@ -877,11 +877,11 @@ function Dashboard({ setPage, openMember, currentMember, todayEntries, longTermI
         />
       </section>
 
-      <TodayProjectProgress groups={todayProjectGroups} onOpenMember={openMember} />
+      <TodayProjectProgress groups={todayProjectGroups} onOpenMember={openMember} dayLabel={isToday ? "今日" : "当天"} />
 
       <section className="section-card progress-section" id="team-progress">
         <div className="section-heading">
-          <div><h2>团队今日进度</h2><p>结果在前，过程在后。点击成员查看完整记录。</p></div>
+          <div><h2>团队{isToday ? "今日" : "当天"}进度</h2><p>结果在前，过程在后。点击成员查看完整记录。</p></div>
           <div className="segmented">
             {["全部", "有卡点", "未提交"].map((name) => (
               <button key={name} className={filter === name ? "active" : ""} onClick={() => setFilter(name)}>{name}</button>
@@ -909,7 +909,7 @@ function Dashboard({ setPage, openMember, currentMember, todayEntries, longTermI
           <div><h2>{isToday ? "今日" : "当天"}自媒体数据</h2><p>只展示所选日期发生的变化</p></div>
         </div>
         <div className="social-list">
-          {socialSummary.map((item) => <SocialCard key={item.key} item={item} />)}
+          {socialSummary.map((item) => <SocialCard key={item.key} item={item} dayLabel={isToday ? "今天" : "当天"} />)}
         </div>
       </section>
     </div>
