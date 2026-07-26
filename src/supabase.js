@@ -155,34 +155,3 @@ export const subscribeToCloudChanges = (onChange) => {
     .subscribe();
   return () => supabase.removeChannel(channel);
 };
-
-// These aliases keep an old tab functional during the migration window.
-export const upsertDailyEntry = async (entry, options = {}) =>
-  saveDailyEntry(entry, {
-    expectedRevision: entry.revision || 0,
-    actorMemberId: options.actorMemberId || entry.memberId,
-  });
-export const upsertLongTermItem = async (item, options = {}) =>
-  saveLongTermItem(item, {
-    expectedRevision: item.revision || 0,
-    actorMemberId: options.actorMemberId || item.ownerId || "observer-thinking",
-  });
-export const upsertSocialAccount = async (account, options = {}) =>
-  saveSocialAccount(account, {
-    expectedRevision: account.revision || 0,
-    actorMemberId: options.actorMemberId || account.ownerId || "observer-thinking",
-  });
-export const deleteLongTermItem = async (itemId, options = {}) =>
-  setEntityDeleted({
-    entityType: "long_term_item",
-    entityKey: String(itemId),
-    actorMemberId: options.actorMemberId || "observer-thinking",
-    expectedRevision: options.expectedRevision || 0,
-  });
-export const deleteSocialAccount = async (accountId, options = {}) =>
-  setEntityDeleted({
-    entityType: "social_account",
-    entityKey: String(accountId),
-    actorMemberId: options.actorMemberId || "observer-thinking",
-    expectedRevision: options.expectedRevision || 0,
-  });
