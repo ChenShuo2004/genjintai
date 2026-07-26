@@ -242,16 +242,13 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .member-main > span { display: flex; align-items: center; gap: 4px; margin-top: 5px; color: var(--moss); font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .member-tomorrow > span { color: #9ba19c; font-size: 8px; }
 .member-tomorrow p { color: var(--ink-soft); margin-top: 4px; font-size: 10px; }
-.member-state { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px; }
-.member-state .status { grid-column: 1 / -1; justify-self: start; }
+.member-state { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
 .status { display: inline-flex; width: max-content; align-items: center; border-radius: 20px; font-size: 9px; padding: 4px 7px; font-style: normal; }
 .status.blue { color: #4e6f8f; background: var(--blue-soft); }
 .status.green { color: #4f755a; background: var(--moss-soft); }
 .status.amber { color: #936b2f; background: var(--amber-soft); }
 .status.gray { color: #6f7770; background: #f0f2ef; }
 .status.muted { color: #929893; background: #f4f5f3; }
-.progress-line { width: 52px; height: 3px; border-radius: 5px; background: #e8ebe6; overflow: hidden; }
-.progress-line i { height: 100%; background: #78907e; display: block; }
 .member-state small { font-size: 8px; color: #9ba19c; }
 .row-chevron { color: #b6bcb7; }
 .social-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }

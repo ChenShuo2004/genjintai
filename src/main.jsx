@@ -306,7 +306,6 @@ const buildDashboardMembers = (entries) => {
         result: "—",
         tomorrow: "—",
         status: "未填写",
-        progress: 0,
         time: "—",
         blocker: undefined,
         projectNames: [],
@@ -326,7 +325,6 @@ const buildDashboardMembers = (entries) => {
       result: isSubmitted ? entry.discovery || "—" : "—",
       tomorrow: isSubmitted ? entry.tomorrowPlan || "—" : "—",
       status: isSubmitted ? "已提交" : "草稿",
-      progress: isSubmitted ? 100 : 35,
       time: formatEntryTime(entry.updatedAt),
       blocker:
         isSubmitted && entry.blockerType !== "none" && entry.blockerStatus !== "resolved"
@@ -698,7 +696,6 @@ function MemberRow({ member, onOpen }) {
       </div>
       <div className="member-state">
         <span className={`status ${statusClass[member.status]}`}>{member.status}</span>
-        <div className="progress-line"><i style={{ width: `${member.progress}%` }} /></div>
         <small>{member.time}</small>
       </div>
       <ChevronRight size={17} className="row-chevron" />
