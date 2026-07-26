@@ -1453,7 +1453,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   animation: template-layer-in .18s ease-out both;
 }
 .entry-template-modal {
-  width: min(790px, 100%);
+  width: min(860px, 100%);
   max-height: 90vh;
   overflow: auto;
   border: 1px solid #d6dbd5;
@@ -1468,7 +1468,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   position: sticky;
   top: 0;
   z-index: 2;
-  padding: 20px 22px 18px;
+  padding: 22px 25px 20px;
   border-bottom: 1px solid var(--line);
   display: flex;
   align-items: center;
@@ -1479,79 +1479,79 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 }
 .entry-template-identity { display: flex; align-items: center; gap: 12px; }
 .entry-template-identity > div { display: grid; gap: 4px; }
-.entry-template-identity span { color: var(--moss); font-size: 8px; font-weight: 800; letter-spacing: .12em; }
-.entry-template-identity h2 { margin: 0; font-size: 19px; font-family: "Songti SC", "STSong", Georgia, serif; font-weight: 700; }
+.entry-template-identity span { color: var(--moss); font-size: 10px; font-weight: 800; letter-spacing: .12em; }
+.entry-template-identity h2 { margin: 0; font-size: 24px; font-family: "Songti SC", "STSong", Georgia, serif; font-weight: 700; }
 .entry-template-head-actions { display: flex; align-items: center; gap: 11px; }
 .entry-template-head-actions > button { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); }
 .entry-template-head-actions > button:hover { background: #f1f3f0; color: var(--text); }
 .entry-template-date {
-  padding: 11px 22px 11px 69px;
+  padding: 13px 25px 13px 78px;
   border-bottom: 1px solid #edf0ec;
   display: flex;
   align-items: center;
   gap: 7px;
   color: #667067;
   background: #f8f9f7;
-  font-size: 9px;
+  font-size: 11px;
 }
 .entry-template-date span { margin-left: auto; color: var(--muted); }
-.entry-template-sheet { padding: 4px 28px 22px; }
+.entry-template-sheet { padding: 5px 32px 26px; }
 .template-field {
   position: relative;
-  min-height: 104px;
-  padding: 20px 6px 20px 45px;
+  min-height: 116px;
+  padding: 24px 8px 24px 54px;
   border-bottom: 1px solid #e6eae5;
   display: grid;
 }
 .template-field:last-child { border-bottom: 0; }
 .template-field > i {
   position: absolute;
-  left: -3px;
-  top: 21px;
-  width: 27px;
-  height: 21px;
+  left: -2px;
+  top: 24px;
+  width: 32px;
+  height: 25px;
   border-radius: 5px;
   display: grid;
   place-items: center;
   color: #607166;
   background: #edf2ed;
-  font: 800 8px/1 Arial, sans-serif;
+  font: 800 10px/1 Arial, sans-serif;
   font-style: normal;
   letter-spacing: .04em;
 }
 .template-field > div { min-width: 0; }
 .template-field label {
   display: block;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
   color: #536259;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: .04em;
 }
 .template-field > div > p {
   margin: 0;
   color: #303832;
-  font-size: 11px;
-  line-height: 1.75;
+  font-size: 14px;
+  line-height: 1.7;
   white-space: pre-wrap;
 }
-.template-field > div > small { display: block; margin-top: 7px; color: #a05b44; font-size: 8px; }
-.template-field blockquote { margin: 10px 0 0; padding: 9px 11px; border-left: 2px solid #d39780; background: #fff7f2; color: #6f5146; font-size: 9px; line-height: 1.6; }
+.template-field > div > small { display: block; margin-top: 9px; color: #a05b44; font-size: 10px; }
+.template-field blockquote { margin: 12px 0 0; padding: 11px 13px; border-left: 3px solid #d39780; background: #fff7f2; color: #6f5146; font-size: 12px; line-height: 1.65; }
 .template-field .template-empty { color: #a2aaa4; }
-.template-field-primary { min-height: 132px; }
+.template-field-primary { min-height: 146px; }
 .template-blocker { background: linear-gradient(90deg, transparent, #fff9f6 14%, #fff9f6 86%, transparent); }
 .template-blocker > i { color: #a5533e; background: #fbe4da; }
 .template-work-list { display: grid; gap: 9px; }
-.template-work-list article { padding: 11px 13px; border: 1px solid #dfe5de; border-radius: 9px; background: #fafbf9; }
-.template-work-list span { display: block; margin-bottom: 5px; color: var(--moss); font-size: 8px; font-weight: 800; }
-.template-work-list p { margin: 0; color: #303832; font-size: 10px; line-height: 1.65; white-space: pre-wrap; }
+.template-work-list article { padding: 13px 15px; border: 1px solid #dfe5de; border-radius: 10px; background: #fafbf9; }
+.template-work-list span { display: block; margin-bottom: 7px; color: var(--moss); font-size: 10px; font-weight: 800; }
+.template-work-list p { margin: 0; color: #303832; font-size: 14px; line-height: 1.65; white-space: pre-wrap; }
 .template-social-list { display: grid; gap: 8px; }
 .template-social-list article { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 9px 0; border-bottom: 1px dashed #dfe4df; }
 .template-social-list article:last-child { border-bottom: 0; }
 .template-social-list span { display: grid; gap: 3px; }
-.template-social-list strong { font-size: 9px; }
-.template-social-list small { color: var(--muted); font-size: 8px; }
-.template-social-list p { margin: 0; color: #58635a; font-size: 8px; text-align: right; }
+.template-social-list strong { font-size: 12px; }
+.template-social-list small { color: var(--muted); font-size: 10px; }
+.template-social-list p { margin: 0; color: #58635a; font-size: 11px; line-height: 1.5; text-align: right; }
 
 @keyframes template-layer-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes template-sheet-in { from { opacity: 0; transform: translateY(10px) scale(.99); } to { opacity: 1; transform: none; } }
@@ -1569,12 +1569,16 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   .entry-template-layer { align-items: end; padding: 0; }
   .entry-template-modal { max-height: 92vh; border-radius: 18px 18px 0 0; background: #fff; }
   .entry-template-head { padding: 17px 16px; }
-  .entry-template-identity h2 { font-size: 16px; }
-  .entry-template-date { padding: 10px 16px; }
+  .entry-template-identity span { font-size: 9px; }
+  .entry-template-identity h2 { font-size: 20px; }
+  .entry-template-date { padding: 11px 16px; font-size: 11px; }
   .entry-template-date span { display: none; }
   .entry-template-sheet { padding: 2px 16px 20px; }
-  .template-field { padding-left: 39px; }
+  .template-field { min-height: 112px; padding: 21px 0 21px 43px; }
   .template-field > i { left: 0; }
+  .template-field label { font-size: 11px; }
+  .template-field > div > p,
+  .template-work-list p { font-size: 14px; }
   .template-social-list article { align-items: flex-start; display: grid; gap: 5px; }
   .template-social-list p { text-align: left; }
 }
