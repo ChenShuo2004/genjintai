@@ -4,6 +4,7 @@ dist/
 *.log
 .vite/
 .vercel
+supabase/.temp/
 .env
 .env.*
 !.env.example

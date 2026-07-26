@@ -1,0 +1,3 @@
+-- Remote baseline created before this repository began tracking Supabase migrations.
+-- The schema and data already exist in the linked project; this file only aligns
+-- local migration history so later additive migrations can be applied safely.
