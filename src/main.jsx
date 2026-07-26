@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   AlertCircle,
@@ -10,6 +10,8 @@ import {
   ChevronDown,
   ChevronRight,
   CircleDot,
+  Cloud,
+  CloudOff,
   Clock3,
   Download,
   ExternalLink,
@@ -23,6 +25,7 @@ import {
   Search,
   Send,
   Settings,
+  RotateCcw,
   Target,
   Trash2,
   TrendingUp,
@@ -30,15 +33,21 @@ import {
   X,
 } from "lucide-react";
 import {
-  deleteLongTermItem,
-  deleteSocialAccount,
   fetchCloudSnapshot,
+  getAuditHistory,
   isSupabaseConfigured,
+  restoreEntity,
   subscribeToCloudChanges,
-  upsertDailyEntry,
-  upsertLongTermItem,
-  upsertSocialAccount,
+  updateBlockerState,
 } from "./supabase";
+import {
+  enqueueOperation,
+  flushSyncQueue,
+  getPendingOperations,
+  overlayPendingOperations,
+  resolveConflict,
+  subscribeToSyncState,
+} from "./syncQueue";
 import "./styles.css";
 
 const members = [
@@ -318,7 +327,7 @@ const buildDashboardMembers = (entries) => {
       progress: isSubmitted ? 100 : 35,
       time: formatEntryTime(entry.updatedAt),
       blocker:
-        isSubmitted && entry.blockerType !== "none"
+        isSubmitted && entry.blockerType !== "none" && entry.blockerStatus !== "resolved"
           ? entry.blockerDescription
           : undefined,
       help:
@@ -340,6 +349,7 @@ const buildSocialSummary = (entries) => {
     let followers = 0;
     const owners = new Set();
     const accountIds = new Set();
+    const contributions = [];
 
     entries.forEach((entry) => {
       Object.entries(entry.socialMetrics || {}).forEach(([accountId, metric]) => {
@@ -352,6 +362,16 @@ const buildSocialSummary = (entries) => {
         accountIds.add(accountId);
         const owner = members.find((member) => String(member.id) === String(entry.memberId));
         if (owner) owners.add(owner.initials);
+        contributions.push({
+          accountId,
+          accountName: account?.name || "已删除账户",
+          memberId: entry.memberId,
+          memberName: owner?.name || entry.memberName || "未知成员",
+          posts: numberValue(metric.posts),
+          exposure: numberValue(metric.exposure),
+          interaction: numberValue(metric.likes) + numberValue(metric.comments) + numberValue(metric.saves),
+          followers: numberValue(metric.newFollowers),
+        });
       });
     });
 
@@ -364,6 +384,7 @@ const buildSocialSummary = (entries) => {
       followers,
       owners: [...owners],
       accountCount: accountIds.size,
+      contributions,
     };
   });
 };
@@ -402,6 +423,7 @@ function Sidebar({ page, setPage, mobileOpen, setMobileOpen, currentMember, onSw
     { id: "history", label: "历史记录", icon: History },
     { id: "longTerm", label: "长期事项", icon: Target },
     { id: "socialAccounts", label: "自媒体账户", icon: Link2 },
+    { id: "recycle", label: "回收站", icon: Trash2 },
   ].filter((item) => !(currentMember.isObserver && item.id === "entry"));
   return (
     <>
@@ -466,6 +488,7 @@ function Topbar({
   currentEntry,
   notifications,
   onOpenNotification,
+  syncState,
 }) {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -479,6 +502,7 @@ function Topbar({
     history: "历史记录",
     longTerm: "长期事项",
     socialAccounts: "自媒体账户",
+    recycle: "回收站",
   };
   const entryState =
     currentMember.isObserver
@@ -487,6 +511,15 @@ function Topbar({
         ? "今日已提交"
         : "今日未提交";
   const isSubmitted = currentEntry?.submissionStatus === "submitted";
+  const unreadNotificationCount = notifications.filter(
+    (notification) => !notification.entry.blockerReadAt && notification.entry.blockerStatus !== "resolved"
+  ).length;
+  const unresolvedNotifications = notifications.filter(
+    (notification) => notification.entry.blockerStatus !== "resolved"
+  );
+  const resolvedNotifications = notifications.filter(
+    (notification) => notification.entry.blockerStatus === "resolved"
+  );
   return (
     <header className="topbar">
       <div className="topbar-left">
@@ -497,6 +530,23 @@ function Topbar({
         </div>
       </div>
       <div className="topbar-right">
+        <button
+          type="button"
+          className={`sync-pill sync-${syncState.status}`}
+          onClick={() => syncState.status !== "synced" && flushSyncQueue()}
+          title={syncState.status === "synced" ? "团队数据已同步" : "点击重新同步"}
+        >
+          {syncState.status === "synced" ? <Cloud size={14} /> : <CloudOff size={14} />}
+          {syncState.status === "syncing"
+            ? "正在同步"
+            : syncState.status === "failed"
+              ? `同步失败 · ${syncState.failedCount}`
+              : syncState.status === "conflict"
+                ? `版本冲突 · ${syncState.conflictCount}`
+                : syncState.status === "pending"
+                  ? `待同步 · ${syncState.pendingCount}`
+                  : "已同步"}
+        </button>
         <span className="date-pill"><CalendarDays size={15} /> {formatDisplayDate(currentDate)}</span>
         <span className={`save-state ${!isSubmitted ? "not-started" : ""} ${currentMember.isObserver ? "observer-state" : ""}`}>
           {currentMember.isObserver ? <Settings size={15} /> : isSubmitted ? <CheckCircle2 size={15} /> : <Clock3 size={15} />} {entryState}
@@ -505,33 +555,54 @@ function Topbar({
           <button
             className={`notification-button ${notificationsOpen ? "active" : ""}`}
             onClick={() => setNotificationsOpen((current) => !current)}
-            aria-label={`协助通知，${notifications.length} 条`}
+            aria-label={`协助通知，${unreadNotificationCount} 条未读`}
             aria-expanded={notificationsOpen}
           >
             <Bell size={17} />
-            {notifications.length > 0 && <i>{notifications.length}</i>}
+            {unreadNotificationCount > 0 && <i>{unreadNotificationCount}</i>}
           </button>
           {notificationsOpen && (
             <div className="notification-panel">
               <div className="notification-head">
-                <div><strong>需要你协助</strong><span>{notifications.length} 条待处理请求</span></div>
+                <div><strong>协助请求</strong><span>{unreadNotificationCount} 条未读 · {unresolvedNotifications.length} 条未解决</span></div>
                 <button onClick={() => setNotificationsOpen(false)} aria-label="关闭通知"><X size={15} /></button>
               </div>
               {notifications.length ? (
                 <div className="notification-list">
-                  {notifications.map((notification) => (
+                  {unresolvedNotifications.map((notification) => (
                     <button
                       key={`${notification.entry.memberId}-${notification.entry.date}`}
                       onClick={() => {
                         setNotificationsOpen(false);
-                        onOpenNotification(notification.member);
+                        onOpenNotification(notification);
                       }}
                     >
                       <Avatar member={notification.requester} small />
                       <span>
-                        <strong>{notification.requester.name} 需要你协助</strong>
+                        <strong>{notification.requester.name} 需要你协助 · {notification.entry.blockerStatus === "in_progress" ? "处理中" : "待处理"}</strong>
                         <p>{notification.entry.blockerDescription}</p>
                         <small>{formatShortDate(notification.entry.date)} · {formatEntryTime(notification.entry.updatedAt)} 提交</small>
+                      </span>
+                      <ChevronRight size={15} />
+                    </button>
+                  ))}
+                  {resolvedNotifications.length > 0 && (
+                    <div className="notification-history-label">已解决历史</div>
+                  )}
+                  {resolvedNotifications.map((notification) => (
+                    <button
+                      className="resolved"
+                      key={`resolved-${notification.entry.memberId}-${notification.entry.date}`}
+                      onClick={() => {
+                        setNotificationsOpen(false);
+                        onOpenNotification(notification);
+                      }}
+                    >
+                      <Avatar member={notification.requester} small />
+                      <span>
+                        <strong>{notification.requester.name} 的请求已解决</strong>
+                        <p>{notification.entry.blockerResolutionNote || notification.entry.blockerDescription}</p>
+                        <small>{formatShortDate(notification.entry.date)}</small>
                       </span>
                       <ChevronRight size={15} />
                     </button>
@@ -610,6 +681,7 @@ function MemberRow({ member, onOpen }) {
 }
 
 function SocialCard({ item }) {
+  const [expanded, setExpanded] = useState(false);
   return (
     <article className="social-card">
       <div className="social-title">
@@ -627,7 +699,22 @@ function SocialCard({ item }) {
           {item.owners.map((owner, index) => <i key={owner} style={{ zIndex: 4 - index }}>{owner}</i>)}
         </div>
         <span>{item.owners.length ? `${item.owners.length} 位成员已提交` : "今天还没有提交数据"}</span>
+        {item.contributions.length > 0 && (
+          <button onClick={() => setExpanded((current) => !current)}>
+            {expanded ? "收起明细" : "贡献明细"} <ChevronDown size={12} />
+          </button>
+        )}
       </div>
+      {expanded && (
+        <div className="social-contribution-detail">
+          {item.contributions.map((record, index) => (
+            <div key={`${record.accountId}-${record.memberId}-${index}`}>
+              <span><strong>{record.accountName}</strong><small>{record.memberName}</small></span>
+              <p>发布 {record.posts} · 曝光 {record.exposure.toLocaleString("zh-CN")} · 互动 {record.interaction.toLocaleString("zh-CN")} · 涨粉 {record.followers}</p>
+            </div>
+          ))}
+        </div>
+      )}
     </article>
   );
 }
@@ -685,7 +772,7 @@ function TodayProjectProgress({ groups, onOpenMember }) {
   );
 }
 
-function Dashboard({ setPage, openMember, currentMember, todayEntries, longTermItems }) {
+function Dashboard({ setPage, openMember, currentMember, todayEntries, longTermItems, selectedDate, onDateChange }) {
   const [filter, setFilter] = useState("全部");
   const submittedEntries = useMemo(
     () => todayEntries.filter((entry) => entry.submissionStatus === "submitted"),
@@ -712,8 +799,8 @@ function Dashboard({ setPage, openMember, currentMember, todayEntries, longTermI
     (sum, group) => sum + group.updates.length,
     0
   );
-  const currentDateKey = formatDateKey(new Date());
-  const [, currentMonth, currentDay] = currentDateKey.split("-");
+  const [, currentMonth, currentDay] = selectedDate.split("-");
+  const isToday = selectedDate === formatDateKey(new Date());
   const filtered = useMemo(() => {
     if (filter === "全部") return dashboardMembers;
     if (filter === "有卡点") return dashboardMembers.filter((member) => member.blocker);
@@ -733,15 +820,21 @@ function Dashboard({ setPage, openMember, currentMember, todayEntries, longTermI
     <div className="page dashboard-page">
       <div className="page-heading">
         <div>
-          <div className="eyebrow"><span /> TODAY · {currentMonth} / {currentDay}</div>
-          <h1>今天，团队推进到了这里</h1>
+          <div className="eyebrow"><span /> {isToday ? "TODAY" : "REVIEW"} · {currentMonth} / {currentDay}</div>
+          <h1>{isToday ? "今天，团队推进到了这里" : `${currentMonth}月${currentDay}日，团队推进到了这里`}</h1>
           <p>先看结果和卡点，再决定下一步需要谁介入。</p>
         </div>
-        {currentMember.isObserver ? (
-          <span className="observer-badge"><Settings size={16} /> 数据查看视角</span>
-        ) : (
-          <button className="primary-button" onClick={() => setPage("entry")}><PenLine size={17} /> 填写今日进度</button>
-        )}
+        <div className="dashboard-heading-actions">
+          <label className="dashboard-date-picker">
+            <CalendarDays size={14} />
+            <input type="date" value={selectedDate} max={formatDateKey(new Date())} onChange={(event) => onDateChange(event.target.value)} />
+          </label>
+          {currentMember.isObserver ? (
+            <span className="observer-badge"><Settings size={16} /> 数据查看视角</span>
+          ) : (
+            <button className="primary-button" onClick={() => setPage("entry")}><PenLine size={17} /> 填写进度</button>
+          )}
+        </div>
       </div>
 
       <section className="stats-grid">
@@ -763,7 +856,7 @@ function Dashboard({ setPage, openMember, currentMember, todayEntries, longTermI
           actionText="查看卡点"
         />
         <StatCard
-          label="今日总曝光"
+          label={`${isToday ? "今日" : "当天"}总曝光`}
           value={totalExposure.toLocaleString("zh-CN")}
           suffix="次"
           note={`${filledSocialAccounts} 个账户已提交数据`}
@@ -772,7 +865,7 @@ function Dashboard({ setPage, openMember, currentMember, todayEntries, longTermI
           actionText="查看数据"
         />
         <StatCard
-          label="今日事项推进"
+          label={`${isToday ? "今日" : "当天"}事项推进`}
           value={todayProjectUpdateCount}
           suffix="次"
           note={todayProjectGroups.length
@@ -813,7 +906,7 @@ function Dashboard({ setPage, openMember, currentMember, todayEntries, longTermI
 
       <section className="section-card" id="today-social-data">
         <div className="section-heading compact">
-          <div><h2>今日自媒体数据</h2><p>只展示今天发生的变化</p></div>
+          <div><h2>{isToday ? "今日" : "当天"}自媒体数据</h2><p>只展示所选日期发生的变化</p></div>
         </div>
         <div className="social-list">
           {socialSummary.map((item) => <SocialCard key={item.key} item={item} />)}
@@ -984,11 +1077,22 @@ function EntryForm({
     blockerType: blocker,
     blockerDescription: blocker === "none" ? "" : blockerDescription,
     blockerAssigneeId: blocker === "team" ? blockerAssigneeId : "",
+    blockerStatus: blocker === "none" ? "resolved" : storedTodayEntry?.blockerStatus || "open",
+    blockerReadAt:
+      storedTodayEntry?.blockerAssigneeId &&
+      String(storedTodayEntry.blockerAssigneeId) === String(blockerAssigneeId)
+        ? storedTodayEntry?.blockerReadAt || null
+        : null,
+    blockerStatusUpdatedAt: storedTodayEntry?.blockerStatusUpdatedAt || null,
+    blockerResolvedAt: blocker === "none" ? storedTodayEntry?.blockerResolvedAt || null : null,
+    blockerResolvedBy: blocker === "none" ? storedTodayEntry?.blockerResolvedBy || "" : "",
+    blockerResolutionNote: blocker === "none" ? storedTodayEntry?.blockerResolutionNote || "" : "",
     tomorrowPlan,
     previousPlanAdvanced,
     socialMetrics,
     submissionStatus,
     updatedAt: new Date().toISOString(),
+    revision: Number(storedTodayEntry?.revision || 0),
   });
 
   const persistEntry = async (submissionStatus = "draft") => {
@@ -998,7 +1102,19 @@ function EntryForm({
       JSON.stringify(record)
     );
     onEntryChange(record);
-    if (isSupabaseConfigured) await upsertDailyEntry(record);
+    if (isSupabaseConfigured) {
+      await enqueueOperation(
+        "save_daily_entry",
+        record,
+        {
+          expectedRevision: Number(storedTodayEntry?.revision || 0),
+          actorMemberId: currentMember.id,
+          originalMemberId: currentMember.id,
+          originalEntryDate: selectedDate,
+          dedupeKey: `daily:${currentMember.id}:${selectedDate}`,
+        }
+      );
+    }
     return record;
   };
 
@@ -1009,7 +1125,7 @@ function EntryForm({
       setSaved(true);
       setTimeout(() => setSaved(false), 2200);
     } catch {
-      setValidationError("草稿已保存在当前设备，但云端同步失败，请稍后再试。");
+      setValidationError("草稿已保存在当前设备，并进入待同步队列。");
     }
   };
 
@@ -1061,7 +1177,7 @@ function EntryForm({
         setSubmitted(false);
       }, 1200);
     } catch {
-      setValidationError("进度已保存在当前设备，但没有同步到云端，请检查网络后重新提交。");
+      setValidationError("进度已保存在当前设备，并进入待同步队列。");
     }
   };
   return (
@@ -1550,7 +1666,7 @@ function MemberLogin({ onLogin }) {
   );
 }
 
-function SocialAccountsPage({ accounts, setAccounts }) {
+function SocialAccountsPage({ accounts, setAccounts, currentMember }) {
   const [query, setQuery] = useState("");
   const [platformFilter, setPlatformFilter] = useState("全部平台");
   const [ownerFilter, setOwnerFilter] = useState("全部成员");
@@ -1604,15 +1720,15 @@ function SocialAccountsPage({ accounts, setAccounts }) {
       url: normalizedUrl,
       createdAt: timestamp,
       updatedAt: timestamp,
+      revision: 0,
     };
     setAccounts((current) => [...current, account]);
     if (isSupabaseConfigured) {
-      try {
-        await upsertSocialAccount(account);
-      } catch {
-        setFormError("账户已保存在当前设备，但云端同步失败，请稍后再试。");
-        return;
-      }
+      await enqueueOperation("save_social_account", account, {
+        expectedRevision: 0,
+        actorMemberId: currentMember.id,
+        dedupeKey: `social:${account.id}`,
+      });
     }
     setForm({ platform: socialAccountPlatforms[0], name: "", owner: members[0].name, url: "" });
     setFormError("");
@@ -1623,12 +1739,12 @@ function SocialAccountsPage({ accounts, setAccounts }) {
     if (window.confirm(`确认删除“${account.name}”吗？`)) {
       setAccounts((current) => current.filter((item) => item.id !== account.id));
       if (isSupabaseConfigured) {
-        try {
-          await deleteSocialAccount(account.id);
-        } catch {
-          setAccounts((current) => [...current, account]);
-          window.alert("云端删除失败，账户已经恢复。请稍后再试。");
-        }
+        await enqueueOperation("set_entity_deleted", {
+          entityType: "social_account",
+          entityKey: String(account.id),
+          actorMemberId: currentMember.id,
+          expectedRevision: Number(account.revision || 0),
+        }, { dedupeKey: `delete:social:${account.id}` });
       }
     }
   };
@@ -1751,9 +1867,68 @@ function SocialAccountsPage({ accounts, setAccounts }) {
   );
 }
 
+function LongTermDetail({ item, entries, currentMember, onClose }) {
+  const [auditHistory, setAuditHistory] = useState([]);
+  useEffect(() => {
+    getAuditHistory({
+      entityType: "long_term_item",
+      entityKey: item.id,
+      viewerMemberId: currentMember.id,
+    }).then(setAuditHistory).catch(() => setAuditHistory([]));
+  }, [item.id, currentMember.id]);
+  const activity = entries
+    .filter((entry) => entry.submissionStatus === "submitted")
+    .flatMap((entry) => getEntryProjectUpdates(entry)
+      .filter((update) => update.longTermItemId === item.id)
+      .map((update) => ({
+        ...update,
+        date: entry.date,
+        member: members.find((member) => String(member.id) === String(entry.memberId)),
+      })))
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const contributors = [...new Map(activity.filter((record) => record.member).map((record) => [record.member.id, record.member])).values()];
+  const owner = members.find((member) => String(member.id) === String(item.ownerId));
+  const area = longTermAreas.find((record) => record.id === item.areaId);
+  return (
+    <div className="modal-layer">
+      <aside className="long-term-detail">
+        <header>
+          <div><span>{area?.name || "长期事项"}</span><h2>{item.title}</h2></div>
+          <button onClick={onClose} aria-label="关闭事项详情"><X size={18} /></button>
+        </header>
+        <section className="long-term-detail-summary">
+          <div><span>负责人</span><strong>{owner?.name || "暂未指定"}</strong></div>
+          <div><span>当前版本</span><strong>{item.currentVersion || "未标注"}</strong></div>
+          <div><span>版本状态</span><strong>{item.versionStatus || "未标注"}</strong></div>
+          <div><span>参与成员</span><strong>{contributors.length} 人</strong></div>
+        </section>
+        <section className="detail-focus"><span>当前重点</span><p>{item.currentFocus || "尚未填写当前重点。"}</p></section>
+        <section className="project-timeline">
+          <div className="detail-section-head"><strong>成员推进时间线</strong><span>{activity.length} 次推进</span></div>
+          {activity.length ? activity.map((record, index) => (
+            <article key={`${record.date}-${record.id}-${index}`}>
+              <Avatar member={record.member || observerMember} small />
+              <div><strong>{record.member?.name || "未知成员"} · {formatShortDate(record.date)}</strong><p>{record.content}</p></div>
+            </article>
+          )) : <p className="drawer-empty-text">还没有成员关联推进。</p>}
+        </section>
+        <section className="project-change-history">
+          <div className="detail-section-head"><strong>版本与负责人变更</strong><span>{auditHistory.length} 条</span></div>
+          {auditHistory.length ? auditHistory.map((event) => (
+            <article key={event.id}>
+              <strong>{loginProfiles.find((record) => String(record.id) === String(event.actor_member_id))?.name || "团队成员"}</strong>
+              <span>{event.changed_fields?.join("、") || "保存事项"}</span>
+              <small>{new Date(event.created_at).toLocaleString("zh-CN")}</small>
+            </article>
+          )) : <p className="drawer-empty-text">暂无变更记录。</p>}
+        </section>
+      </aside>
+    </div>
+  );
+}
+
 function LongTermPage({ items, setItems, currentMember, entries }) {
   const todayKey = formatDateKey(new Date());
-  const itemSyncQueues = useRef(new Map());
   const makeEmptyForm = () => ({
     areaId: longTermAreas[0].id,
     title: "",
@@ -1768,6 +1943,7 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
   const [formError, setFormError] = useState("");
   const [form, setForm] = useState(makeEmptyForm);
   const [selectedAreaId, setSelectedAreaId] = useState("all");
+  const [selectedItem, setSelectedItem] = useState(null);
   const visibleAreas =
     selectedAreaId === "all"
       ? longTermAreas
@@ -1800,15 +1976,15 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
       createdBy: currentMember.id,
       createdAt: timestamp,
       updatedAt: timestamp,
+      revision: 0,
     };
     setItems((current) => [item, ...current]);
     if (isSupabaseConfigured) {
-      try {
-        await upsertLongTermItem(item);
-      } catch {
-        setFormError("事项已保存在当前设备，但云端同步失败，请稍后再试。");
-        return;
-      }
+      await enqueueOperation("save_long_term_item", item, {
+        expectedRevision: 0,
+        actorMemberId: currentMember.id,
+        dedupeKey: `long-term:${item.id}`,
+      });
     }
     setForm(makeEmptyForm());
     setFormError("");
@@ -1818,26 +1994,19 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
   const updateItem = (itemId, changes) => {
     setItems((current) => {
       let updatedItem = null;
+      let previousRevision = 0;
       const next = current.map((item) => {
         if (item.id !== itemId) return item;
+        previousRevision = Number(item.revision || 0);
         updatedItem = { ...item, ...changes, updatedAt: new Date().toISOString() };
         return updatedItem;
       });
       if (updatedItem && isSupabaseConfigured) {
-        const previousSync = itemSyncQueues.current.get(itemId) || Promise.resolve();
-        const nextSync = previousSync
-          .catch(() => {})
-          .then(() => upsertLongTermItem(updatedItem));
-        itemSyncQueues.current.set(itemId, nextSync);
-        nextSync
-          .catch(() => {
-            window.alert("长期事项的云端同步失败，请稍后再试。");
-          })
-          .finally(() => {
-            if (itemSyncQueues.current.get(itemId) === nextSync) {
-              itemSyncQueues.current.delete(itemId);
-            }
-          });
+        enqueueOperation("save_long_term_item", updatedItem, {
+          expectedRevision: previousRevision,
+          actorMemberId: currentMember.id,
+          dedupeKey: `long-term:${itemId}`,
+        });
       }
       return next;
     });
@@ -1847,12 +2016,12 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
     if (window.confirm(`确认删除长期事项“${item.title}”吗？已有的每日推进记录仍会保留。`)) {
       setItems((current) => current.filter((record) => record.id !== item.id));
       if (isSupabaseConfigured) {
-        try {
-          await deleteLongTermItem(item.id);
-        } catch {
-          setItems((current) => [item, ...current]);
-          window.alert("云端删除失败，事项已经恢复。请稍后再试。");
-        }
+        await enqueueOperation("set_entity_deleted", {
+          entityType: "long_term_item",
+          entityKey: String(item.id),
+          actorMemberId: currentMember.id,
+          expectedRevision: Number(item.revision || 0),
+        }, { dedupeKey: `delete:long-term:${item.id}` });
       }
     }
   };
@@ -2007,7 +2176,9 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
                           <span className={`status ${statusClass[versionStatus] || "gray"}`}>{versionStatus}</span>
                           <small>{item.currentVersion?.trim() || "版本未标注"}</small>
                         </div>
-                        <h3>{item.title}</h3>
+                        <button className="domain-item-title" onClick={() => setSelectedItem(item)}>
+                          <h3>{item.title}</h3><ChevronRight size={15} />
+                        </button>
                         <p>{latest ? `${latest.member?.name || "成员"}：${latest.content}` : item.currentFocus || "还没有成员提交推进记录。"}</p>
                         <div className="domain-item-meta">
                           <span><Users size={13} /> {owner ? `${owner.name} 负责` : "暂未指定负责人"}</span>
@@ -2052,6 +2223,14 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
           );
         })}
       </div>
+      {selectedItem && (
+        <LongTermDetail
+          item={items.find((item) => item.id === selectedItem.id) || selectedItem}
+          entries={entries}
+          currentMember={currentMember}
+          onClose={() => setSelectedItem(null)}
+        />
+      )}
     </div>
   );
 }
@@ -2063,6 +2242,7 @@ function HistoryPage({ openMember, entries, currentMember }) {
     currentMember.isObserver ? "all" : String(currentMember.id)
   );
   const [platformFilter, setPlatformFilter] = useState("all");
+  const [visibleCount, setVisibleCount] = useState(50);
   const accounts = readSocialAccounts();
   const longTermItems = readLongTermItems();
 
@@ -2115,6 +2295,10 @@ function HistoryPage({ openMember, entries, currentMember }) {
     const matchesDate = dateRange === "all" || entryDate >= cutoff;
     return matchesQuery && matchesMember && matchesPlatform && matchesDate;
   });
+  useEffect(() => {
+    setVisibleCount(50);
+  }, [query, dateRange, memberFilter, platformFilter]);
+  const visibleEntries = filteredEntries.slice(0, visibleCount);
   const filteredSubmittedEntries = filteredEntries.filter(
     (entry) => entry.submissionStatus === "submitted"
   );
@@ -2452,21 +2636,35 @@ function HistoryPage({ openMember, entries, currentMember }) {
         </div>
         <div className="history-table">
           <div className="history-head"><span>日期</span><span>成员</span><span>当天记录</span><span>自媒体数据</span><span>状态</span><span /></div>
-          {filteredEntries.map((entry) => {
+          {visibleEntries.map((entry, index) => {
             const member = members.find((item) => String(item.id) === String(entry.memberId)) || members[0];
             const detailMember = buildDashboardMembers([entry]).find((item) => item.id === member.id);
+            const previousDate = new Date(`${entry.date}T12:00:00`);
+            previousDate.setDate(previousDate.getDate() - 1);
+            const previousEntry = entries.find(
+              (record) =>
+                String(record.memberId) === String(entry.memberId) &&
+                record.date === formatDateKey(previousDate)
+            );
+            const showDateGroup = index === 0 || visibleEntries[index - 1]?.date !== entry.date;
             return (
-              <button className="history-row" key={`${entry.memberId}-${entry.date}`} onClick={() => openMember(detailMember)}>
-                <span>{formatShortDate(entry.date)}</span>
-                <span className="history-person">
-                  <Avatar member={member} small />
-                  <i><strong>{member.name}</strong><small>{formatEntryTime(entry.updatedAt)} 更新</small></i>
-                </span>
-                <span>{entry.discovery || getEntryDeliveryContents(entry)[0] || "未填写当天记录"}</span>
-                <span>{getEntrySocialSummary(entry)}</span>
-                <span><i className={`status ${entry.submissionStatus === "submitted" ? "green" : "gray"}`}>{entry.submissionStatus === "submitted" ? "已提交" : "草稿"}</i></span>
-                <ChevronRight size={16} />
-              </button>
+              <React.Fragment key={`${entry.memberId}-${entry.date}`}>
+                {showDateGroup && <div className="history-date-group"><CalendarDays size={13} /> {formatShortDate(entry.date)}</div>}
+                <button className="history-row" onClick={() => openMember(detailMember)}>
+                  <span>{formatShortDate(entry.date)}</span>
+                  <span className="history-person">
+                    <Avatar member={member} small />
+                    <i><strong>{member.name}</strong><small>{formatEntryTime(entry.updatedAt)} 更新</small></i>
+                  </span>
+                  <span className="history-continuity">
+                    <small>前一天计划：{previousEntry?.tomorrowPlan || "未记录"}</small>
+                    <strong>当天推进：{getEntryDeliveryContents(entry)[0] || entry.discovery || "未填写"}</strong>
+                  </span>
+                  <span>{getEntrySocialSummary(entry)}</span>
+                  <span><i className={`status ${entry.submissionStatus === "submitted" ? "green" : "gray"}`}>{entry.submissionStatus === "submitted" ? "已提交" : "草稿"}</i></span>
+                  <ChevronRight size={16} />
+                </button>
+              </React.Fragment>
             );
           })}
           {!filteredEntries.length && (
@@ -2476,13 +2674,38 @@ function HistoryPage({ openMember, entries, currentMember }) {
               <span>{entries.length ? "调整搜索或筛选条件后再试。" : "保存草稿或提交今日进度后，记录会出现在这里。"}</span>
             </div>
           )}
+          {visibleEntries.length < filteredEntries.length && (
+            <button className="history-load-more" onClick={() => setVisibleCount((count) => count + 50)}>
+              再加载 50 条 · 还有 {filteredEntries.length - visibleEntries.length} 条
+            </button>
+          )}
         </div>
       </section>
     </div>
   );
 }
 
-function MemberDrawer({ member, onClose }) {
+function MemberDrawer({ member, onClose, currentMember, onEdit, onBlockerAction }) {
+  const [auditHistory, setAuditHistory] = useState([]);
+  useEffect(() => {
+    const entry = member?.entry;
+    if (!entry || !currentMember) {
+      setAuditHistory([]);
+      return;
+    }
+    const canView =
+      currentMember.isObserver ||
+      String(currentMember.id) === String(entry.memberId);
+    if (!canView || !isSupabaseConfigured) {
+      setAuditHistory([]);
+      return;
+    }
+    getAuditHistory({
+      entityType: "daily_entry",
+      entityKey: `${entry.memberId}:${entry.date}`,
+      viewerMemberId: currentMember.id,
+    }).then(setAuditHistory).catch(() => setAuditHistory([]));
+  }, [member, currentMember]);
   if (!member) return null;
   const entry = member.entry;
   const helper = members.find(
@@ -2516,6 +2739,11 @@ function MemberDrawer({ member, onClose }) {
           <div><h2>{member.name}</h2><p>{entry ? "成员每日记录" : "当天暂无记录"}</p></div>
           <span className={`status ${statusClass[member.status]}`}>{member.status}</span>
         </div>
+        {entry && currentMember?.isObserver && (
+          <button className="drawer-edit-button" onClick={() => onEdit(entry)}>
+            <PenLine size={15} /> 编辑这条记录
+          </button>
+        )}
         {entry ? (
           <>
             <div className="drawer-meta">
@@ -2560,6 +2788,29 @@ function MemberDrawer({ member, onClose }) {
                       : "需要团队协助，尚未指定成员"
                     : "由本人继续处理"}
                 </span>
+                <div className="blocker-state-actions">
+                  <span className={`status ${entry.blockerStatus === "resolved" ? "green" : entry.blockerStatus === "in_progress" ? "blue" : "amber"}`}>
+                    {entry.blockerStatus === "resolved" ? "已解决" : entry.blockerStatus === "in_progress" ? "处理中" : "待处理"}
+                  </span>
+                  {entry.blockerStatus !== "resolved" && onBlockerAction && (
+                    <>
+                      <button onClick={() => onBlockerAction(entry, "in_progress")}>标记处理中</button>
+                      <button onClick={() => onBlockerAction(entry, "resolved")}>标记已解决</button>
+                    </>
+                  )}
+                </div>
+                {entry.blockerResolutionNote && (
+                  <div className="resolution-note">
+                    <strong>解决说明</strong>
+                    <p>{entry.blockerResolutionNote}</p>
+                    <small>
+                      {entry.blockerResolvedBy
+                        ? `${loginProfiles.find((record) => String(record.id) === String(entry.blockerResolvedBy))?.name || "团队成员"} 解决`
+                        : ""}
+                      {entry.blockerResolvedAt ? ` · ${new Date(entry.blockerResolvedAt).toLocaleString("zh-CN")}` : ""}
+                    </small>
+                  </div>
+                )}
               </div>
             )}
             <div className="drawer-section tomorrow">
@@ -2588,6 +2839,28 @@ function MemberDrawer({ member, onClose }) {
                 <p className="drawer-empty-text">这条记录没有填写自媒体数据。</p>
               )}
             </div>
+            {(currentMember?.isObserver || String(currentMember?.id) === String(entry.memberId)) && (
+              <div className="drawer-section audit-section">
+                <label><History size={14} /> 修改历史</label>
+                {auditHistory.length ? (
+                  <div className="audit-list">
+                    {auditHistory.map((event) => (
+                      <article key={event.id}>
+                        <strong>
+                          {loginProfiles.find((record) => String(record.id) === String(event.actor_member_id))?.name || "团队成员"}
+                          {" · "}
+                          {event.action === "force_overwrite" ? "确认覆盖" : event.action === "move" ? "移动记录" : event.action === "delete" ? "删除" : event.action === "restore" ? "恢复" : "修改"}
+                        </strong>
+                        <span>{event.changed_fields?.length ? `变更：${event.changed_fields.join("、")}` : "保存记录"}</span>
+                        <small>{new Date(event.created_at).toLocaleString("zh-CN")}</small>
+                      </article>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="drawer-empty-text">尚无可见的修改记录。</p>
+                )}
+              </div>
+            )}
           </>
         ) : (
           <div className="drawer-empty">
@@ -2601,6 +2874,181 @@ function MemberDrawer({ member, onClose }) {
   );
 }
 
+function ObserverEntryEditor({ entry, onClose, onSaved, currentMember }) {
+  const [form, setForm] = useState(() => ({ ...entry }));
+  const [workText, setWorkText] = useState(() =>
+    normalizeEntryWorkItems(entry).map((item) => item.content).join("\n")
+  );
+  const [socialJson, setSocialJson] = useState(() =>
+    JSON.stringify(entry.socialMetrics || {}, null, 2)
+  );
+  const [error, setError] = useState("");
+  const save = async (event) => {
+    event.preventDefault();
+    let socialMetrics;
+    try {
+      socialMetrics = JSON.parse(socialJson || "{}");
+    } catch {
+      setError("自媒体数据不是有效的 JSON，请检查后再保存。");
+      return;
+    }
+    const sourceItems = normalizeEntryWorkItems(entry);
+    const workItems = workText.split(/\n/).map((content, index) => ({
+      ...(sourceItems[index] || createBlankWorkItem()),
+      content: content.trim(),
+    })).filter((item) => item.content);
+    if (!form.memberId || !form.date) {
+      setError("成员和日期不能为空。");
+      return;
+    }
+    const member = members.find((item) => String(item.id) === String(form.memberId));
+    const updated = {
+      ...form,
+      memberId: member.id,
+      memberName: member.name,
+      workItems,
+      deliveries: workItems.map((item) => item.content),
+      projectUpdates: workItems.filter((item) => item.type === "longTerm").map((item) => ({
+        id: item.id,
+        longTermItemId: item.longTermItemId,
+        content: item.content,
+      })),
+      socialMetrics,
+      updatedAt: new Date().toISOString(),
+    };
+    window.localStorage.removeItem(dailyEntryKey(entry.memberId, entry.date));
+    window.localStorage.setItem(dailyEntryKey(updated.memberId, updated.date), JSON.stringify(updated));
+    await enqueueOperation("save_daily_entry", updated, {
+      expectedRevision: Number(entry.revision || 0),
+      actorMemberId: currentMember.id,
+      originalMemberId: entry.memberId,
+      originalEntryDate: entry.date,
+      dedupeKey: `daily:${entry.memberId}:${entry.date}`,
+    });
+    onSaved(updated, entry);
+  };
+  return (
+    <div className="modal-layer">
+      <form className="observer-editor" onSubmit={save}>
+        <header>
+          <div><span>查看与维护</span><strong>编辑成员日报</strong></div>
+          <button type="button" onClick={onClose} aria-label="关闭编辑"><X size={18} /></button>
+        </header>
+        <div className="observer-editor-grid">
+          <label><span>成员</span><select value={String(form.memberId)} onChange={(event) => setForm({ ...form, memberId: event.target.value })}>{members.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</select></label>
+          <label><span>日期</span><input type="date" value={form.date} max={formatDateKey(new Date())} onChange={(event) => setForm({ ...form, date: event.target.value })} /></label>
+          <label><span>提交状态</span><select value={form.submissionStatus || "draft"} onChange={(event) => setForm({ ...form, submissionStatus: event.target.value })}><option value="draft">草稿</option><option value="submitted">已提交</option></select></label>
+          <label><span>卡点方式</span><select value={form.blockerType || "none"} onChange={(event) => setForm({ ...form, blockerType: event.target.value })}><option value="none">没有卡点</option><option value="self">自己处理中</option><option value="team">需要团队协助</option></select></label>
+          <label className="wide"><span>今日推进（每行一条）</span><textarea value={workText} onChange={(event) => setWorkText(event.target.value)} /></label>
+          <label className="wide"><span>今天最大的发现</span><textarea value={form.discovery || ""} onChange={(event) => setForm({ ...form, discovery: event.target.value })} /></label>
+          {form.blockerType !== "none" && <label className="wide"><span>具体卡点</span><textarea value={form.blockerDescription || ""} onChange={(event) => setForm({ ...form, blockerDescription: event.target.value })} /></label>}
+          {form.blockerType === "team" && <label><span>协助成员</span><select value={String(form.blockerAssigneeId || "")} onChange={(event) => setForm({ ...form, blockerAssigneeId: event.target.value })}><option value="">请选择</option>{members.filter((member) => String(member.id) !== String(form.memberId)).map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</select></label>}
+          <label className="wide"><span>明天继续做什么</span><textarea value={form.tomorrowPlan || ""} onChange={(event) => setForm({ ...form, tomorrowPlan: event.target.value })} /></label>
+          <label className="wide"><span>自媒体数据（JSON）</span><textarea className="code-field" value={socialJson} onChange={(event) => setSocialJson(event.target.value)} /></label>
+        </div>
+        <footer>
+          {error && <span className="account-form-error"><AlertCircle size={14} /> {error}</span>}
+          <button type="button" className="secondary-button" onClick={onClose}>取消</button>
+          <button type="submit" className="primary-button">保存修改并留痕</button>
+        </footer>
+      </form>
+    </div>
+  );
+}
+
+function RecycleBinPage({ deletedEntities, currentMember, onRestored }) {
+  const typeLabels = {
+    daily_entry: "日报",
+    long_term_item: "长期事项",
+    social_account: "自媒体账户",
+  };
+  const restore = async (entity) => {
+    await enqueueOperation("restore_entity", {
+      entityType: entity.entityType,
+      entityKey: entity.entityKey,
+      actorMemberId: currentMember.id,
+    }, { dedupeKey: `restore:${entity.entityType}:${entity.entityKey}` });
+    onRestored(entity);
+  };
+  return (
+    <div className="page recycle-page">
+      <div className="page-heading">
+        <div>
+          <div className="eyebrow"><span /> RECYCLE BIN</div>
+          <h1>回收站</h1>
+          <p>删除内容保留 30 天。团队任意成员都可以恢复，恢复动作会留下记录。</p>
+        </div>
+      </div>
+      <section className="section-card recycle-card">
+        {deletedEntities.length ? (
+          <div className="recycle-list">
+            {deletedEntities.map((entity) => (
+              <article key={`${entity.entityType}:${entity.entityKey}`}>
+                <span className="recycle-type">{typeLabels[entity.entityType]}</span>
+                <div>
+                  <strong>{entity.title}</strong>
+                  <p>{entity.summary}</p>
+                  <small>
+                    {entity.deletedAt ? new Date(entity.deletedAt).toLocaleString("zh-CN") : "删除时间未知"}
+                    {entity.deletedByMemberId
+                      ? ` · 由 ${loginProfiles.find((member) => String(member.id) === String(entity.deletedByMemberId))?.name || "团队成员"} 删除`
+                      : ""}
+                  </small>
+                </div>
+                <button className="secondary-button" onClick={() => restore(entity)}>
+                  <RotateCcw size={15} /> 恢复
+                </button>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div className="recycle-empty">
+            <Trash2 size={24} />
+            <strong>回收站是空的</strong>
+            <span>被删除的日报、长期事项和自媒体账户会在这里保留 30 天。</span>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function SyncConflictDialog({ job, onResolve }) {
+  if (!job) return null;
+  const labels = {
+    save_daily_entry: "日报",
+    save_long_term_item: "长期事项",
+    save_social_account: "自媒体账户",
+  };
+  const localText = JSON.stringify(job.payload, null, 2);
+  const cloudText = JSON.stringify(job.conflict?.cloudPayload || {}, null, 2);
+  return (
+    <div className="modal-layer">
+      <div className="sync-conflict-dialog" role="dialog" aria-modal="true" aria-label="版本冲突">
+        <div className="conflict-head">
+          <AlertCircle size={20} />
+          <div>
+            <strong>{labels[job.type] || "记录"}已在其他设备更新</strong>
+            <span>系统已停止自动重试，需要你确认保留哪一版。</span>
+          </div>
+        </div>
+        <div className="conflict-columns">
+          <section><span>你当前的版本</span><pre>{localText}</pre></section>
+          <section><span>云端最新版本</span><pre>{cloudText}</pre></section>
+        </div>
+        <div className="conflict-actions">
+          <button className="secondary-button" onClick={() => onResolve(job.id, "cloud")}>
+            加载云端版本
+          </button>
+          <button className="primary-button danger-confirm" onClick={() => onResolve(job.id, "overwrite")}>
+            确认覆盖并留痕
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function App() {
   const [currentMember, setCurrentMember] = useState(() => {
     const savedMemberId = window.localStorage.getItem(MEMBER_STORAGE_KEY);
@@ -2608,10 +3056,19 @@ function App() {
   });
   const [page, setPage] = useState("dashboard");
   const [drawerMember, setDrawerMember] = useState(null);
+  const [observerEditingEntry, setObserverEditingEntry] = useState(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [entryRevision, setEntryRevision] = useState(0);
   const [longTermItems, setLongTermItems] = useState(readLongTermItems);
   const [socialAccounts, setSocialAccounts] = useState(readSocialAccounts);
+  const [dashboardDate, setDashboardDate] = useState(formatDateKey(new Date()));
+  const [deletedEntities, setDeletedEntities] = useState([]);
+  const [syncState, setSyncState] = useState({
+    status: isSupabaseConfigured ? "pending" : "synced",
+    pendingCount: 0,
+    failedCount: 0,
+    conflictCount: 0,
+  });
   const todayKey = formatDateKey(new Date());
   const allEntries = useMemo(
     () => readAllDailyEntries(),
@@ -2620,6 +3077,10 @@ function App() {
   const todayEntries = useMemo(
     () => allEntries.filter((entry) => entry.date === todayKey),
     [allEntries, todayKey]
+  );
+  const dashboardEntries = useMemo(
+    () => allEntries.filter((entry) => entry.date === dashboardDate),
+    [allEntries, dashboardDate]
   );
   const submittedCount = todayEntries.filter(
     (entry) => entry.submissionStatus === "submitted"
@@ -2649,6 +3110,7 @@ function App() {
       })
       .filter(Boolean);
   }, [allEntries, currentMember]);
+  const conflictJob = getPendingOperations().find((job) => job.state === "conflict");
 
   useEffect(() => {
     window.localStorage.setItem(LONG_TERM_STORAGE_KEY, JSON.stringify(longTermItems));
@@ -2659,15 +3121,49 @@ function App() {
   }, [socialAccounts]);
 
   useEffect(() => {
+    const unsubscribe = subscribeToSyncState(setSyncState);
+    const retry = () => flushSyncQueue();
+    window.addEventListener("online", retry);
+    return () => {
+      unsubscribe();
+      window.removeEventListener("online", retry);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!isSupabaseConfigured) return undefined;
     let active = true;
     let refreshTimer = null;
 
-    const applySnapshot = (snapshot) => {
+    const applySnapshot = (cloudSnapshot) => {
+      const snapshot = overlayPendingOperations(cloudSnapshot);
       if (!active || !snapshot) return;
-      const dailyEntries = snapshot.dailyEntries.filter((entry) => !isAuditData(entry));
-      const sharedLongTermItems = snapshot.longTermItems.filter((item) => !isAuditData(item));
-      const sharedSocialAccounts = snapshot.socialAccounts.filter((account) => !isAuditData(account));
+      const dailyEntries = snapshot.dailyEntries.filter((entry) => !entry.deletedAt && !isAuditData(entry));
+      const sharedLongTermItems = snapshot.longTermItems.filter((item) => !item.deletedAt && !isAuditData(item));
+      const sharedSocialAccounts = snapshot.socialAccounts.filter((account) => !account.deletedAt && !isAuditData(account));
+      const deleted = [
+        ...snapshot.dailyEntries.filter((entry) => entry.deletedAt).map((entry) => ({
+          ...entry,
+          entityType: "daily_entry",
+          entityKey: `${entry.memberId}:${entry.date}`,
+          title: `${entry.memberName || "成员"} · ${formatShortDate(entry.date)}`,
+          summary: getEntryDeliveryContents(entry).join("；") || "未填写推进内容",
+        })),
+        ...snapshot.longTermItems.filter((item) => item.deletedAt).map((item) => ({
+          ...item,
+          entityType: "long_term_item",
+          entityKey: item.id,
+          title: item.title,
+          summary: item.currentFocus || "未填写当前重点",
+        })),
+        ...snapshot.socialAccounts.filter((account) => account.deletedAt).map((account) => ({
+          ...account,
+          entityType: "social_account",
+          entityKey: account.id,
+          title: account.name,
+          summary: `${account.platform} · ${account.owner}`,
+        })),
+      ].sort((a, b) => String(b.deletedAt).localeCompare(String(a.deletedAt)));
       const dailyKeys = [];
       for (let index = 0; index < window.localStorage.length; index += 1) {
         const key = window.localStorage.key(index);
@@ -2690,6 +3186,7 @@ function App() {
       );
       setLongTermItems(sharedLongTermItems);
       setSocialAccounts(sharedSocialAccounts);
+      setDeletedEntities(deleted);
       setEntryRevision((current) => current + 1);
     };
 
@@ -2718,6 +3215,32 @@ function App() {
     };
   }, []);
 
+  const resolveCurrentConflict = async (jobId, resolution) => {
+    await resolveConflict(jobId, resolution);
+    try {
+      const snapshot = await fetchCloudSnapshot();
+      if (snapshot) {
+        const merged = overlayPendingOperations(snapshot);
+        const activeDaily = merged.dailyEntries.filter((entry) => !entry.deletedAt && !isAuditData(entry));
+        const keys = [];
+        for (let index = 0; index < window.localStorage.length; index += 1) {
+          const key = window.localStorage.key(index);
+          if (key?.startsWith("daily-entry:")) keys.push(key);
+        }
+        keys.forEach((key) => window.localStorage.removeItem(key));
+        activeDaily.forEach((entry) => window.localStorage.setItem(
+          dailyEntryKey(entry.memberId, entry.date),
+          JSON.stringify(entry)
+        ));
+        setLongTermItems(merged.longTermItems.filter((item) => !item.deletedAt));
+        setSocialAccounts(merged.socialAccounts.filter((item) => !item.deletedAt));
+        setEntryRevision((current) => current + 1);
+      }
+    } catch {
+      // The queue keeps the chosen resolution and retries when connectivity returns.
+    }
+  };
+
   const loginAsMember = (member) => {
     window.localStorage.setItem(MEMBER_STORAGE_KEY, String(member.id));
     setCurrentMember(member);
@@ -2730,6 +3253,45 @@ function App() {
     setMobileOpen(false);
     setPage("dashboard");
     setCurrentMember(null);
+  };
+
+  const openAssistNotification = async (notification) => {
+    setDrawerMember(notification.member);
+    const entry = notification.entry;
+    if (!entry.blockerReadAt && entry.blockerStatus !== "resolved") {
+      await enqueueOperation("update_blocker_state", {
+        memberId: entry.memberId,
+        entryDate: entry.date,
+        status: entry.blockerStatus || "open",
+        actorMemberId: currentMember.id,
+        resolutionNote: "",
+        markRead: true,
+        expectedRevision: Number(entry.revision || 0),
+      }, { dedupeKey: `blocker-read:${entry.memberId}:${entry.date}` });
+    }
+  };
+
+  const changeBlockerState = async (entry, status) => {
+    const canChange =
+      currentMember.isObserver ||
+      String(currentMember.id) === String(entry.memberId) ||
+      String(currentMember.id) === String(entry.blockerAssigneeId);
+    if (!canChange) return;
+    let resolutionNote = "";
+    if (status === "resolved") {
+      resolutionNote = window.prompt("请填写解决说明。说明会显示在卡点时间线中。", "")?.trim() || "";
+      if (!resolutionNote) return;
+    }
+    await enqueueOperation("update_blocker_state", {
+      memberId: entry.memberId,
+      entryDate: entry.date,
+      status,
+      actorMemberId: currentMember.id,
+      resolutionNote,
+      markRead: true,
+      expectedRevision: Number(entry.revision || 0),
+    }, { dedupeKey: `blocker-state:${entry.memberId}:${entry.date}` });
+    setDrawerMember(null);
   };
 
   if (!currentMember) {
@@ -2754,15 +3316,18 @@ function App() {
           currentMember={currentMember}
           currentEntry={currentEntry}
           notifications={assistNotifications}
-          onOpenNotification={setDrawerMember}
+          onOpenNotification={openAssistNotification}
+          syncState={syncState}
         />
         {page === "dashboard" && (
           <Dashboard
             setPage={setPage}
             openMember={setDrawerMember}
             currentMember={currentMember}
-            todayEntries={todayEntries}
+            todayEntries={dashboardEntries}
             longTermItems={longTermItems}
+            selectedDate={dashboardDate}
+            onDateChange={setDashboardDate}
           />
         )}
         {page === "entry" && (
@@ -2793,10 +3358,43 @@ function App() {
           <SocialAccountsPage
             accounts={socialAccounts}
             setAccounts={setSocialAccounts}
+            currentMember={currentMember}
+          />
+        )}
+        {page === "recycle" && (
+          <RecycleBinPage
+            deletedEntities={deletedEntities}
+            currentMember={currentMember}
+            onRestored={(entity) => {
+              setDeletedEntities((current) =>
+                current.filter((item) => !(item.entityType === entity.entityType && item.entityKey === entity.entityKey))
+              );
+            }}
           />
         )}
       </div>
-      <MemberDrawer member={drawerMember} onClose={() => setDrawerMember(null)} />
+      <MemberDrawer
+        member={drawerMember}
+        onClose={() => setDrawerMember(null)}
+        currentMember={currentMember}
+        onEdit={(entry) => {
+          setObserverEditingEntry(entry);
+          setDrawerMember(null);
+        }}
+        onBlockerAction={changeBlockerState}
+      />
+      {observerEditingEntry && (
+        <ObserverEntryEditor
+          entry={observerEditingEntry}
+          currentMember={currentMember}
+          onClose={() => setObserverEditingEntry(null)}
+          onSaved={() => {
+            setObserverEditingEntry(null);
+            setEntryRevision((current) => current + 1);
+          }}
+        />
+      )}
+      <SyncConflictDialog job={conflictJob} onResolve={resolveCurrentConflict} />
     </div>
   );
 }
