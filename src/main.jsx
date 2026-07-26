@@ -422,9 +422,9 @@ function Sidebar({ page, setPage, mobileOpen, setMobileOpen, currentMember, onSw
   const nav = [
     { id: "dashboard", label: "今日总览", icon: LayoutDashboard },
     { id: "entry", label: "填写进度", icon: PenLine },
-    { id: "history", label: "历史记录", icon: History },
     { id: "longTerm", label: "长期事项", icon: Target },
     { id: "socialAccounts", label: "自媒体账户", icon: Link2 },
+    { id: "history", label: "历史记录", icon: History },
     { id: "recycle", label: "回收站", icon: Trash2 },
   ].filter((item) => !(currentMember.isObserver && item.id === "entry"));
   return (
