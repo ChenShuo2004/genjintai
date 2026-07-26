@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import teamLogo from "./assets/team-logo.png";
+import { deriveBlockerLifecycle } from "./blocker-state.js";
 import {
   AlertCircle,
   ArrowRight,
@@ -1094,35 +1095,40 @@ function EntryForm({
       content: item.content,
     }));
 
-  const createEntryRecord = (submissionStatus = "draft") => ({
-    version: 5,
-    memberId: currentMember.id,
-    memberName: currentMember.name,
-    date: selectedDate,
-    workItems,
-    projectUpdates,
-    deliveries: workItems.map((item) => item.content).filter(Boolean),
-    discovery,
-    blockerType: blocker,
-    blockerDescription: blocker === "none" ? "" : blockerDescription,
-    blockerAssigneeId: blocker === "team" ? blockerAssigneeId : "",
-    blockerStatus: blocker === "none" ? "resolved" : storedTodayEntry?.blockerStatus || "open",
-    blockerReadAt:
-      storedTodayEntry?.blockerAssigneeId &&
-      String(storedTodayEntry.blockerAssigneeId) === String(blockerAssigneeId)
-        ? storedTodayEntry?.blockerReadAt || null
-        : null,
-    blockerStatusUpdatedAt: storedTodayEntry?.blockerStatusUpdatedAt || null,
-    blockerResolvedAt: blocker === "none" ? storedTodayEntry?.blockerResolvedAt || null : null,
-    blockerResolvedBy: blocker === "none" ? storedTodayEntry?.blockerResolvedBy || "" : "",
-    blockerResolutionNote: blocker === "none" ? storedTodayEntry?.blockerResolutionNote || "" : "",
-    tomorrowPlan,
-    previousPlanAdvanced,
-    socialMetrics,
-    submissionStatus,
-    updatedAt: new Date().toISOString(),
-    revision: Number(storedTodayEntry?.revision || 0),
-  });
+  const createEntryRecord = (submissionStatus = "draft") => {
+    const blockerLifecycle = deriveBlockerLifecycle({
+      storedEntry: storedTodayEntry,
+      blockerType: blocker,
+      blockerDescription,
+      blockerAssigneeId,
+    });
+
+    return {
+      version: 5,
+      memberId: currentMember.id,
+      memberName: currentMember.name,
+      date: selectedDate,
+      workItems,
+      projectUpdates,
+      deliveries: workItems.map((item) => item.content).filter(Boolean),
+      discovery,
+      blockerType: blocker,
+      blockerDescription: blockerLifecycle.description,
+      blockerAssigneeId: blockerLifecycle.assigneeId,
+      blockerStatus: blockerLifecycle.status,
+      blockerReadAt: blockerLifecycle.readAt,
+      blockerStatusUpdatedAt: blockerLifecycle.statusUpdatedAt,
+      blockerResolvedAt: blockerLifecycle.resolvedAt,
+      blockerResolvedBy: blockerLifecycle.resolvedBy,
+      blockerResolutionNote: blockerLifecycle.resolutionNote,
+      tomorrowPlan,
+      previousPlanAdvanced,
+      socialMetrics,
+      submissionStatus,
+      updatedAt: new Date().toISOString(),
+      revision: Number(storedTodayEntry?.revision || 0),
+    };
+  };
 
   const persistEntry = async (submissionStatus = "draft") => {
     const record = createEntryRecord(submissionStatus);
