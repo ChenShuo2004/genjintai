@@ -2267,7 +2267,7 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
                   return (
                     <article className="domain-item" key={item.id}>
                       <div className="domain-item-copy">
-                        <div>
+                        <div className="domain-item-kicker">
                           <span className={`status ${statusClass[versionStatus] || "gray"}`}>{versionStatus}</span>
                           <small>{item.currentVersion?.trim() || "版本未标注"}</small>
                         </div>
@@ -2290,52 +2290,62 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
                           )) : <p className="today-item-empty">今天还没有成员推进这个事项。</p>}
                         </div>
                       </div>
-                      <div className="long-term-controls">
-                        <label>
-                          <span>当前版本</span>
-                          <input
-                            value={versionDraft.currentVersion}
-                            onChange={(event) => setVersionDrafts((current) => ({
-                              ...current,
-                              [item.id]: { ...versionDraft, itemId: item.id, currentVersion: event.target.value },
-                            }))}
-                            placeholder="尚未发布 / v0.2"
-                          />
-                        </label>
-                        <label>
-                          <span>版本状态</span>
-                          <select
-                            value={versionDraft.versionStatus}
-                            onChange={(event) => setVersionDrafts((current) => ({
-                              ...current,
-                              [item.id]: { ...versionDraft, itemId: item.id, versionStatus: event.target.value },
-                            }))}
-                          >
-                            {longTermVersionStatuses.map((status) => <option key={status}>{status}</option>)}
-                          </select>
-                        </label>
-                        <label className="version-broadcast">
-                          <input
-                            type="checkbox"
-                            checked={versionDraft.broadcast}
-                            onChange={(event) => setVersionDrafts((current) => ({
-                              ...current,
-                              [item.id]: { ...versionDraft, itemId: item.id, broadcast: event.target.checked },
-                            }))}
-                          />
-                          <span><Send size={12} /> 通知所有人</span>
-                        </label>
-                        <button
-                          type="button"
-                          className="save-version-button"
-                          disabled={!versionChanged}
-                          onClick={() => saveVersion(item)}
-                        >
-                          保存版本
-                        </button>
-                        <button className="account-delete" onClick={() => removeItem(item)} aria-label={`删除${item.title}`}>
-                          <Trash2 size={15} />
-                        </button>
+                      <div className="version-editor">
+                        <div className="version-editor-heading">
+                          <div><strong>版本更新</strong><span>仅在版本发生变化时保存</span></div>
+                          <span className={`status ${statusClass[versionStatus] || "gray"}`}>{versionStatus}</span>
+                        </div>
+                        <div className="long-term-controls">
+                          <label>
+                            <span>当前版本</span>
+                            <input
+                              value={versionDraft.currentVersion}
+                              onChange={(event) => setVersionDrafts((current) => ({
+                                ...current,
+                                [item.id]: { ...versionDraft, itemId: item.id, currentVersion: event.target.value },
+                              }))}
+                              placeholder="尚未发布 / v0.2"
+                            />
+                          </label>
+                          <label>
+                            <span>版本状态</span>
+                            <select
+                              value={versionDraft.versionStatus}
+                              onChange={(event) => setVersionDrafts((current) => ({
+                                ...current,
+                                [item.id]: { ...versionDraft, itemId: item.id, versionStatus: event.target.value },
+                              }))}
+                            >
+                              {longTermVersionStatuses.map((status) => <option key={status}>{status}</option>)}
+                            </select>
+                          </label>
+                          <div className="version-editor-actions">
+                            <label className="version-broadcast">
+                              <input
+                                type="checkbox"
+                                checked={versionDraft.broadcast}
+                                onChange={(event) => setVersionDrafts((current) => ({
+                                  ...current,
+                                  [item.id]: { ...versionDraft, itemId: item.id, broadcast: event.target.checked },
+                                }))}
+                              />
+                              <span><Send size={12} /> 通知所有人</span>
+                            </label>
+                            <div>
+                              <button
+                                type="button"
+                                className="save-version-button"
+                                disabled={!versionChanged}
+                                onClick={() => saveVersion(item)}
+                              >
+                                保存版本
+                              </button>
+                              <button className="account-delete" onClick={() => removeItem(item)} aria-label={`删除${item.title}`}>
+                                <Trash2 size={15} />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
                       </div>
                     </article>
                   );
