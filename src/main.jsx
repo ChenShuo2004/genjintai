@@ -160,6 +160,7 @@ const longTermAreas = [
   { id: "ai-tools", name: "AI 工具", mark: "AI", description: "产品、实验与可用工具" },
   { id: "reading-room", name: "阅览室", mark: "阅", description: "内容更新、框架与体验" },
   { id: "knowledge-map", name: "知识地图", mark: "图", description: "主题知识与案例结构" },
+  { id: "daily-work", name: "日常工作事宜", mark: "日", description: "运营、协作与日常事务" },
 ];
 const DEMO_SOCIAL_ACCOUNT_IDS = new Set(["account-x-1", "account-red-1", "account-douyin-1"]);
 const socialMetricFields = [
@@ -2097,9 +2098,9 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
     <div className="page long-term-page">
       <div className="page-heading">
         <div>
-          <div className="eyebrow"><span /> THREE WORK DOMAINS</div>
+          <div className="eyebrow"><span /> FOUR WORK DOMAINS</div>
           <h1>所有日常推进，都回到一件长期的事</h1>
-          <p>三大板块固定，具体事项由团队补充；每个人的每日记录共同推动同一事项向前。</p>
+          <p>四大板块固定，具体事项由团队补充；每个人的每日记录共同推动同一事项向前。</p>
         </div>
         <button className="primary-button" onClick={toggleAddForm}>
           {showForm ? <X size={16} /> : <Plus size={16} />}
@@ -2133,7 +2134,7 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
       {showForm && (
         <form className="long-term-form section-card" onSubmit={addItem}>
           <div className="long-term-form-head">
-            <div><strong>在三大板块下添加具体事项</strong><span>例如掼蛋、冥想与心理、日常更新；事项建立后，所有成员都可以在日报中选择。</span></div>
+            <div><strong>在四大板块下添加具体事项</strong><span>例如掼蛋、冥想与心理、日常更新；事项建立后，所有成员都可以在日报中选择。</span></div>
           </div>
           <div className="long-term-form-grid">
             <label>

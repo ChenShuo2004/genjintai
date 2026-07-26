@@ -387,7 +387,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .field textarea:focus { border-color: #92a698; box-shadow: 0 0 0 3px rgba(83,110,91,.08); }
 .field textarea.short { min-height: 72px; }
 .project-update-field > small { margin-top: -4px; color: var(--muted); font-size: 8px; }
-.project-area-picker { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.project-area-picker { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .project-area-picker > section { min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 11px; background: #fafbf8; }
 .project-area-picker > section > div:first-child { display: flex; align-items: center; gap: 6px; margin-bottom: 9px; }
 .project-area-picker > section > div:first-child > i { width: 21px; height: 21px; display: grid; place-items: center; border-radius: 7px; color: white; background: var(--sidebar); font: 700 7px Arial; font-style: normal; }
@@ -692,7 +692,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .account-empty span { font-size: 9px; }
 
 /* Long-term work */
-.work-domain-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 11px; margin-bottom: 16px; }
+.work-domain-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 11px; margin-bottom: 16px; }
 .work-domain-card {
   position: relative; width: 100%; color: var(--ink); text-align: left; font-family: inherit; cursor: pointer;
   min-height: 126px; display: grid; grid-template-columns: 44px 1fr; gap: 12px; align-content: space-between;
@@ -722,6 +722,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .domain-reading-room > i { background: #54705d; }
 .domain-knowledge-map { background: #eef2f5; }
 .domain-knowledge-map > i { background: #5f7284; }
+.domain-daily-work { background: #f5f0ee; }
+.domain-daily-work > i { background: #8a6455; }
 .long-term-form { margin-bottom: 16px; box-shadow: var(--shadow); }
 .long-term-form-head { margin-bottom: 17px; }
 .long-term-form-head > div { display: grid; gap: 4px; }
