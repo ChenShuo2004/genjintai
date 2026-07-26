@@ -827,7 +827,13 @@ function Dashboard({ setPage, openMember, currentMember, todayEntries, longTermI
         <div className="dashboard-heading-actions">
           <label className="dashboard-date-picker">
             <CalendarDays size={14} />
-            <input type="date" value={selectedDate} max={formatDateKey(new Date())} onChange={(event) => onDateChange(event.target.value)} />
+            <input
+              type="date"
+              value={selectedDate}
+              max={formatDateKey(new Date())}
+              onInput={(event) => onDateChange(event.currentTarget.value)}
+              onChange={(event) => onDateChange(event.target.value)}
+            />
           </label>
           {currentMember.isObserver ? (
             <span className="observer-badge"><Settings size={16} /> 数据查看视角</span>
@@ -2581,7 +2587,6 @@ function HistoryPage({ openMember, entries, currentMember }) {
         <div>
           <div className="eyebrow"><span /> HISTORY</div>
           <h1>回看真实发生过的变化</h1>
-          <p>不是归档日报，而是找到项目如何一步步走到今天。</p>
         </div>
         <div className="history-export-actions">
           <button className="secondary-button" onClick={exportHistory} disabled={!filteredEntries.length}>
@@ -2681,6 +2686,151 @@ function HistoryPage({ openMember, entries, currentMember }) {
           )}
         </div>
       </section>
+    </div>
+  );
+}
+
+function EntryTemplateModal({ member, onClose }) {
+  if (!member) return null;
+  const entry = member.entry;
+  const longTermItems = readLongTermItems();
+  const accounts = readSocialAccounts();
+  const workItems = entry
+    ? normalizeEntryWorkItems(entry).filter((item) => item.content.trim())
+    : [];
+  const helper = members.find(
+    (item) => String(item.id) === String(entry?.blockerAssigneeId)
+  );
+  const socialRecords = Object.entries(entry?.socialMetrics || {})
+    .filter(([, metric]) => metric?.enabled)
+    .map(([accountId, metric]) => ({
+      account: accounts.find((item) => item.id === accountId),
+      metric,
+    }))
+    .filter((record) => record.account);
+  const recordDate = entry?.date
+    ? new Date(`${entry.date}T12:00:00`)
+    : new Date();
+  const blankText = "这部分还没有填写";
+
+  return (
+    <div className="entry-template-layer" role="presentation" onMouseDown={onClose}>
+      <article
+        className="entry-template-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${member.name}的进度记录`}
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <header className="entry-template-head">
+          <div className="entry-template-identity">
+            <Avatar member={member} />
+            <div>
+              <span>DAILY PROGRESS · {formatShortDate(entry?.date || formatDateKey(new Date()))}</span>
+              <h2>{member.name}的{entry ? "进度记录" : "今日进度"}</h2>
+            </div>
+          </div>
+          <div className="entry-template-head-actions">
+            <span className={`status ${entry?.submissionStatus === "submitted" ? "green" : entry ? "gray" : "muted"}`}>
+              {entry?.submissionStatus === "submitted" ? "已提交" : entry ? "草稿" : "未填写"}
+            </span>
+            <button onClick={onClose} aria-label="关闭进度模板"><X size={19} /></button>
+          </div>
+        </header>
+
+        <div className="entry-template-date">
+          <CalendarDays size={14} />
+          {formatDisplayDate(recordDate)}
+          {entry?.updatedAt && <span>最后更新 {formatEntryTime(entry.updatedAt)}</span>}
+        </div>
+
+        <div className="entry-template-sheet">
+          <section className="template-field template-field-primary">
+            <i>01</i>
+            <div>
+              <label>今天推进了什么</label>
+              {workItems.length ? (
+                <div className="template-work-list">
+                  {workItems.map((workItem) => {
+                    const longTermItem = workItem.type === "longTerm"
+                      ? longTermItems.find((item) => item.id === workItem.longTermItemId)
+                      : null;
+                    const area = longTermAreas.find((item) => item.id === longTermItem?.areaId);
+                    return (
+                      <article key={workItem.id}>
+                        <span>{longTermItem ? `${area?.name || "长期事项"} · ${longTermItem.title}` : "自由推进"}</span>
+                        <p>{workItem.content}</p>
+                      </article>
+                    );
+                  })}
+                </div>
+              ) : <p className="template-empty">{blankText}</p>}
+            </div>
+          </section>
+
+          <section className="template-field">
+            <i>02</i>
+            <div>
+              <label>今天最大的发现</label>
+              <p className={!entry?.discovery ? "template-empty" : ""}>{entry?.discovery || blankText}</p>
+            </div>
+          </section>
+
+          <section className={`template-field ${entry?.blockerType !== "none" && entry ? "template-blocker" : ""}`}>
+            <i>03</i>
+            <div>
+              <label>今天有没有遇到卡点</label>
+              {entry ? (
+                entry.blockerType === "none" ? (
+                  <p>没有卡点</p>
+                ) : (
+                  <>
+                    <p>{entry.blockerDescription || blankText}</p>
+                    <small>
+                      {entry.blockerType === "team"
+                        ? helper ? `需要 ${helper.name} 协助` : "需要团队协助"
+                        : "自己处理中"}
+                      {" · "}
+                      {entry.blockerStatus === "resolved" ? "已解决" : entry.blockerStatus === "in_progress" ? "处理中" : "待处理"}
+                    </small>
+                    {entry.blockerResolutionNote && <blockquote>{entry.blockerResolutionNote}</blockquote>}
+                  </>
+                )
+              ) : <p className="template-empty">{blankText}</p>}
+            </div>
+          </section>
+
+          <section className="template-field">
+            <i>04</i>
+            <div>
+              <label>明天继续做什么</label>
+              <p className={!entry?.tomorrowPlan ? "template-empty" : ""}>{entry?.tomorrowPlan || blankText}</p>
+            </div>
+          </section>
+
+          <section className="template-field template-social-field">
+            <i>05</i>
+            <div>
+              <label>自媒体数据</label>
+              {socialRecords.length ? (
+                <div className="template-social-list">
+                  {socialRecords.map(({ account, metric }) => (
+                    <article key={account.id}>
+                      <span><strong>{account.name}</strong><small>{account.platform}</small></span>
+                      <p>
+                        发布 {numberValue(metric.posts)} ·
+                        曝光 {numberValue(metric.exposure).toLocaleString("zh-CN")} ·
+                        互动 {(numberValue(metric.likes) + numberValue(metric.comments) + numberValue(metric.saves)).toLocaleString("zh-CN")} ·
+                        涨粉 {numberValue(metric.newFollowers)}
+                      </p>
+                    </article>
+                  ))}
+                </div>
+              ) : <p className="template-empty">{entry ? "当天没有填写自媒体数据" : blankText}</p>}
+            </div>
+          </section>
+        </div>
+      </article>
     </div>
   );
 }
@@ -3091,6 +3241,7 @@ function App() {
   });
   const [page, setPage] = useState("dashboard");
   const [drawerMember, setDrawerMember] = useState(null);
+  const [templateMember, setTemplateMember] = useState(null);
   const [observerEditingEntry, setObserverEditingEntry] = useState(null);
   const [resolvingBlockerEntry, setResolvingBlockerEntry] = useState(null);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -3373,7 +3524,7 @@ function App() {
         {page === "dashboard" && (
           <Dashboard
             setPage={setPage}
-            openMember={setDrawerMember}
+            openMember={setTemplateMember}
             currentMember={currentMember}
             todayEntries={dashboardEntries}
             longTermItems={longTermItems}
@@ -3434,6 +3585,7 @@ function App() {
         }}
         onBlockerAction={changeBlockerState}
       />
+      <EntryTemplateModal member={templateMember} onClose={() => setTemplateMember(null)} />
       {observerEditingEntry && (
         <ObserverEntryEditor
           entry={observerEditingEntry}
