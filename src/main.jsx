@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
+import teamLogo from "./assets/team-logo.png";
 import {
   AlertCircle,
   ArrowRight,
@@ -9,7 +10,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  CircleDot,
   Cloud,
   CloudOff,
   Clock3,
@@ -433,7 +433,7 @@ function Sidebar({ page, setPage, mobileOpen, setMobileOpen, currentMember, onSw
       <aside className={`sidebar ${mobileOpen ? "open" : ""}`}>
         <div className="brand">
           <div className="brand-mark">
-            <CircleDot size={18} strokeWidth={2.4} />
+            <img className="brand-logo-image" src={teamLogo} alt="" />
           </div>
           <div>
             <strong>跟进台</strong>
@@ -1621,7 +1621,7 @@ function MemberLogin({ onLogin }) {
     <main className="login-page">
       <section className="login-brand-panel">
         <div className="login-brand">
-          <div className="brand-mark"><CircleDot size={18} strokeWidth={2.4} /></div>
+          <div className="brand-mark"><img className="brand-logo-image" src={teamLogo} alt="" /></div>
           <div><strong>跟进台</strong><span>有温度团队内部使用</span></div>
         </div>
         <div className="login-thesis">
