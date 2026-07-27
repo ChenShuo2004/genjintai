@@ -1129,59 +1129,6 @@ function SocialTrendModal({ platform, entries, accounts, selectedDate, onClose }
   );
 }
 
-function TodayProjectProgress({ groups, onOpenMember, dayLabel = "今日" }) {
-  if (!groups.length) return null;
-
-  return (
-    <section className="section-card today-project-section" id="today-projects">
-      <div className="section-heading">
-        <div>
-          <h2>{dayLabel}关联的长期事项</h2>
-          <p>这里只出现所选日期真实被成员推进的事项。</p>
-        </div>
-        <span className="today-project-total">
-          {groups.reduce((sum, group) => sum + group.updates.length, 0)} 次推进
-        </span>
-      </div>
-
-      <div className="today-project-list">
-        {groups.map((group) => {
-          const area = longTermAreas.find((record) => record.id === group.areaId);
-          const contributorCount = new Set(
-            group.updates.map((update) => update.member?.id).filter(Boolean)
-          ).size;
-
-          return (
-            <article className="today-project-row" key={group.id}>
-              <header>
-                <span className="today-project-area">{area?.name || "长期事项"}</span>
-                <strong>{group.title}</strong>
-                <small>{contributorCount} 人 · {group.updates.length} 次</small>
-              </header>
-              <div className="today-project-updates">
-                {group.updates.map((update) => (
-                  <button
-                    key={update.id}
-                    type="button"
-                    onClick={() => update.member && onOpenMember(update.member)}
-                  >
-                    {update.member ? <Avatar member={update.member} /> : <span className="avatar avatar-small">—</span>}
-                    <span>
-                      <strong>{update.member?.name || "未知成员"}</strong>
-                      <p>{update.content}</p>
-                    </span>
-                    <ChevronRight size={15} />
-                  </button>
-                ))}
-              </div>
-            </article>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
-
 function Dashboard({
   setPage,
   openMember,
@@ -1322,8 +1269,6 @@ function Dashboard({
           actionText="打开长期事项"
         />
       </section>
-
-      <TodayProjectProgress groups={todayProjectGroups} onOpenMember={openMember} dayLabel={isToday ? "今日" : "当天"} />
 
       <section className="section-card progress-section" id="team-progress">
         <div className="section-heading">
