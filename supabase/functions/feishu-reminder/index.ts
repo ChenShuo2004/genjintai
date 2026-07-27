@@ -214,13 +214,18 @@ Deno.serve(async (request) => {
     return json({ error: "Unauthorized" }, 401);
   }
 
-  let body: { mode?: ReminderMode; dryRun?: boolean; force?: boolean } = {};
+  let body: {
+    mode?: ReminderMode;
+    dryRun?: boolean;
+    force?: boolean;
+    action?: "validate" | "activate";
+  } = {};
   try {
     body = await request.json();
   } catch {
     return json({ error: "请求体必须是 JSON" }, 400);
   }
-  const mode = body.mode;
+  const mode = body.mode || (body.action ? "fill" : undefined);
   if (mode !== "fill" && mode !== "review") {
     return json({ error: "mode 必须是 fill 或 review" }, 400);
   }
@@ -314,7 +319,7 @@ Deno.serve(async (request) => {
       targetChatId = await resolveTargetChatId(token);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      return json({ error: message, summary }, 503);
+      return json({ error: message }, 503);
     }
     try {
       links = await syncMemberLinks(token, supabase, allMembers, targetChatId);
@@ -348,6 +353,34 @@ Deno.serve(async (request) => {
     social,
   });
   if (body.dryRun) return json({ ok: true, dryRun: true, summary, card });
+  if (body.action === "validate") {
+    return json({
+      ok: true,
+      validated: true,
+      targetChatName: CHAT_NAME,
+      targetChatId,
+      linkedMembers: links.map((link) => ({
+        memberId: link.member_id,
+        feishuName: link.feishu_name,
+      })),
+      summary,
+      card,
+    });
+  }
+  if (body.action === "activate") {
+    const { error } = await supabase.rpc("configure_feishu_reminder_cron", {
+      p_cron_secret: CRON_SECRET,
+    });
+    if (error) return json({ error: `启用 21:00 Cron 失败：${error.message}` }, 500);
+    return json({
+      ok: true,
+      activated: true,
+      schedule: "每天 21:00 Asia/Shanghai",
+      targetChatName: CHAT_NAME,
+      targetChatId,
+      linkedMembers: links.length,
+    });
+  }
 
   const reviewRecipient = links.find((link) => link.member_id === REVIEW_MEMBER_ID);
   if (mode === "review" && !reviewRecipient) {
