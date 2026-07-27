@@ -263,6 +263,7 @@ Deno.serve(async (request) => {
     mode?: ReminderMode;
     dryRun?: boolean;
     force?: boolean;
+    test?: boolean;
     action?: "validate" | "activate";
   } = {};
   try {
@@ -403,6 +404,13 @@ Deno.serve(async (request) => {
     projectGroups,
     social,
   });
+  if (body.test && mode === "review") {
+    card.header.title.content = `【测试】跟进台｜${date} 今日回看`;
+    const note = card.elements.at(-1);
+    if (note?.tag === "note") {
+      note.elements[0].content = "测试消息 · 不影响今天 22:00 正式提醒";
+    }
+  }
   if (body.dryRun) return json({ ok: true, dryRun: true, summary, card });
   if (body.action === "validate") {
     return json({
@@ -463,7 +471,7 @@ Deno.serve(async (request) => {
 
   for (const recipient of recipients) {
     const recipientId = recipient.feishu_open_id;
-    if (!body.force) {
+    if (!body.force && !body.test) {
       const { data: existing } = await supabase
         .from("feishu_reminder_deliveries")
         .select("id,message_id")
@@ -518,33 +526,38 @@ Deno.serve(async (request) => {
       if (!response.ok || result.code !== 0) {
         throw new Error(result.msg || `HTTP ${response.status}`);
       }
-      await supabase.from("feishu_reminder_deliveries").upsert({
-        reminder_date: date,
-        reminder_type: mode,
-        chat_id: recipientId,
-        message_id: result.data?.message_id || null,
-        status: "sent",
-        summary,
-        error_message: null,
-        sent_at: new Date().toISOString(),
-      }, { onConflict: "reminder_date,reminder_type,chat_id" });
+      if (!body.test) {
+        await supabase.from("feishu_reminder_deliveries").upsert({
+          reminder_date: date,
+          reminder_type: mode,
+          chat_id: recipientId,
+          message_id: result.data?.message_id || null,
+          status: "sent",
+          summary,
+          error_message: null,
+          sent_at: new Date().toISOString(),
+        }, { onConflict: "reminder_date,reminder_type,chat_id" });
+      }
       results.push({
         memberId: recipient.member_id,
         feishuName: recipient.feishu_name,
         messageId: mode === "review" ? null : result.data?.message_id || null,
         status: "sent",
+        test: Boolean(body.test),
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      await supabase.from("feishu_reminder_deliveries").upsert({
-        reminder_date: date,
-        reminder_type: mode,
-        chat_id: recipientId,
-        status: "failed",
-        summary,
-        error_message: message,
-        sent_at: new Date().toISOString(),
-      }, { onConflict: "reminder_date,reminder_type,chat_id" });
+      if (!body.test) {
+        await supabase.from("feishu_reminder_deliveries").upsert({
+          reminder_date: date,
+          reminder_type: mode,
+          chat_id: recipientId,
+          status: "failed",
+          summary,
+          error_message: message,
+          sent_at: new Date().toISOString(),
+        }, { onConflict: "reminder_date,reminder_type,chat_id" });
+      }
       results.push({
         memberId: recipient.member_id,
         feishuName: recipient.feishu_name,
