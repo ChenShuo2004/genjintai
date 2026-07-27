@@ -330,19 +330,45 @@ const buildCard = ({
     };
   }
 
-  const body = `**提交情况：${submitted} / ${participants}**\n\n**尚未提交**\n${unsubmittedText}\n\n**跨日期未解决卡点**\n${blockerText}\n\n请在消息通知栏查看需要你协助的卡点；未解决的请求会每天继续提醒。\n\n请查看此前写下的“明日待办事项”：完成请选择“已推进”，没有完成请选择“未推进”，未推进事项会继续保留。`;
-
   return {
     config: { wide_screen_mode: true, enable_forward: true },
     header: {
-      template: isFill ? "orange" : "green",
+      template: "orange",
       title: {
         tag: "plain_text",
-        content: isFill ? `跟进台｜${date} 填写提醒` : `跟进台｜${date} 今日回看`,
+        content: `跟进台｜${date} 填写提醒`,
       },
     },
     elements: [
-      { tag: "div", text: { tag: "lark_md", content: body } },
+      {
+        tag: "div",
+        text: {
+          tag: "lark_md",
+          content: `**提交情况：${submitted} / ${participants}**`,
+        },
+      },
+      {
+        tag: "div",
+        text: {
+          tag: "lark_md",
+          content: `**尚未提交**\n${unsubmittedText}`,
+        },
+      },
+      { tag: "hr" },
+      {
+        tag: "div",
+        text: {
+          tag: "lark_md",
+          content: "**协作提醒**\n请在消息通知栏查看需要你协助的卡点；未解决的请求会每天继续提醒。",
+        },
+      },
+      {
+        tag: "div",
+        text: {
+          tag: "lark_md",
+          content: "**待办确认**\n请查看此前写下的“明日待办事项”：完成请选择“已推进”，没有完成请选择“未推进”，未推进事项会继续保留。",
+        },
+      },
       {
         tag: "action",
         actions: [
@@ -353,13 +379,6 @@ const buildCard = ({
             url: `${SITE_URL}/?page=entry`,
           },
         ],
-      },
-      {
-        tag: "note",
-        elements: [{
-          tag: "plain_text",
-          content: "每天 21:00 在工作群提醒尚未提交成员",
-        }],
       },
     ],
   };
