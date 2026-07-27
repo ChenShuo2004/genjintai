@@ -177,6 +177,7 @@ const buildCard = ({
   unsubmitted,
   links,
   blockers,
+  memberProgress,
   projectGroups,
   social,
 }: {
@@ -187,6 +188,7 @@ const buildCard = ({
   unsubmitted: Member[];
   links: Link[];
   blockers: Array<{ memberName: string; description: string; assigneeName: string }>;
+  memberProgress: Array<{ memberName: string; updates: string[] }>;
   projectGroups: Array<{ title: string; count: number; members: string[] }>;
   social: { posts: number; exposure: number; engagement: number; followers: number };
 }) => {
@@ -208,7 +210,82 @@ const buildCard = ({
     : "今日暂无长期事项推进";
   const body = isFill
     ? `**提交情况：${submitted} / ${participants}**\n\n**尚未提交**\n${unsubmittedText}\n\n**需要处理的卡点**\n${blockerText}`
-    : `**今日提交：${submitted} / ${participants}**\n\n**事项推进**\n${projectText}\n\n**未解决卡点**\n${blockerText}\n\n**自媒体数据**\n发布 ${social.posts} 条 · 曝光 ${social.exposure.toLocaleString("zh-CN")} · 互动 ${social.engagement.toLocaleString("zh-CN")} · 涨粉 ${social.followers}`;
+    : `**今日提交：${submitted} / ${participants}**`;
+  const reviewSummary = `**事项推进**\n${projectText}\n\n**未解决卡点**\n${blockerText}\n\n**自媒体数据**\n发布 ${social.posts} 条 · 曝光 ${social.exposure.toLocaleString("zh-CN")} · 互动 ${social.engagement.toLocaleString("zh-CN")} · 涨粉 ${social.followers}`;
+  const memberProgressElements = isFill
+    ? []
+    : [
+        {
+          tag: "div",
+          text: { tag: "lark_md", content: "**成员今日推进**" },
+        },
+        {
+          tag: "column_set",
+          flex_mode: "none",
+          horizontal_spacing: "8px",
+          columns: [
+            {
+              tag: "column",
+              width: "weighted",
+              weight: 1,
+              elements: [{
+                tag: "div",
+                text: { tag: "lark_md", content: "**成员**" },
+              }],
+            },
+            {
+              tag: "column",
+              width: "weighted",
+              weight: 4,
+              elements: [{
+                tag: "div",
+                text: { tag: "lark_md", content: "**今天推进的事项**" },
+              }],
+            },
+          ],
+        },
+        ...(memberProgress.length
+          ? memberProgress.map((member) => ({
+              tag: "column_set",
+              flex_mode: "none",
+              horizontal_spacing: "8px",
+              columns: [
+                {
+                  tag: "column",
+                  width: "weighted",
+                  weight: 1,
+                  elements: [{
+                    tag: "div",
+                    text: {
+                      tag: "lark_md",
+                      content: `**${escapeMarkdown(member.memberName)}**`,
+                    },
+                  }],
+                },
+                {
+                  tag: "column",
+                  width: "weighted",
+                  weight: 4,
+                  elements: [{
+                    tag: "div",
+                    text: {
+                      tag: "lark_md",
+                      content: member.updates.length
+                        ? member.updates.map((update, index) =>
+                            `${member.updates.length > 1 ? `${index + 1}. ` : ""}${escapeMarkdown(update)}`
+                          ).join("\n")
+                        : "未填写具体推进",
+                    },
+                  }],
+                },
+              ],
+            }))
+          : [{
+              tag: "div",
+              text: { tag: "lark_md", content: "今日暂无成员提交推进" },
+            }]),
+        { tag: "hr" },
+      ];
 
   return {
     config: { wide_screen_mode: true, enable_forward: true },
@@ -221,6 +298,10 @@ const buildCard = ({
     },
     elements: [
       { tag: "div", text: { tag: "lark_md", content: body } },
+      ...memberProgressElements,
+      ...(!isFill
+        ? [{ tag: "div", text: { tag: "lark_md", content: reviewSummary } }]
+        : []),
       {
         tag: "action",
         actions: [
@@ -332,10 +413,24 @@ Deno.serve(async (request) => {
   });
 
   const projects = new Map<string, { title: string; count: number; members: Set<string> }>();
+  const memberProgress: Array<{ memberId: string; memberName: string; updates: string[] }> = [];
   const social = { posts: 0, exposure: 0, engagement: 0, followers: 0 };
   for (const row of submittedEntries) {
     const payload = row.payload || {};
     const memberName = memberNameById.get(String(row.member_id)) || payload.memberName || "成员";
+    const progressSource = Array.isArray(payload.workItems) && payload.workItems.length
+      ? payload.workItems
+      : Array.isArray(payload.deliveries) && payload.deliveries.length
+      ? payload.deliveries.map((content: unknown) => ({ content }))
+      : payload.projectUpdates || [];
+    const updates = progressSource
+      .map((update: { content?: unknown }) => String(update?.content || "").trim())
+      .filter(Boolean);
+    memberProgress.push({
+      memberId: String(row.member_id),
+      memberName,
+      updates,
+    });
     for (const update of payload.projectUpdates || []) {
       if (!update?.longTermItemId || !String(update?.content || "").trim()) continue;
       const id = String(update.longTermItemId);
@@ -361,6 +456,11 @@ Deno.serve(async (request) => {
     count: item.count,
     members: [...item.members],
   }));
+  const memberOrder = new Map(members.map((member, index) => [member.id, index]));
+  memberProgress.sort((left, right) =>
+    (memberOrder.get(left.memberId) ?? Number.MAX_SAFE_INTEGER) -
+    (memberOrder.get(right.memberId) ?? Number.MAX_SAFE_INTEGER)
+  );
 
   let links: Link[] = [];
   let groupMemberNames: string[] = [];
@@ -405,6 +505,7 @@ Deno.serve(async (request) => {
     unsubmitted,
     links,
     blockers,
+    memberProgress,
     projectGroups,
     social,
   });
