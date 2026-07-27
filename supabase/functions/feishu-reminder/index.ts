@@ -21,15 +21,12 @@ const CHAT_NAME =
   decodeBase64Utf8(Deno.env.get("FEISHU_CHAT_NAME_B64") || "") ||
   Deno.env.get("FEISHU_CHAT_NAME") ||
   "";
+const REVIEW_CHAT_ID = Deno.env.get("FEISHU_REVIEW_CHAT_ID") || "";
+const REVIEW_CHAT_NAME =
+  decodeBase64Utf8(Deno.env.get("FEISHU_REVIEW_CHAT_NAME_B64") || "") ||
+  Deno.env.get("FEISHU_REVIEW_CHAT_NAME") ||
+  "";
 const CRON_SECRET = Deno.env.get("CRON_SECRET") || "";
-const REVIEW_MEMBER_IDS = (
-  Deno.env.get("FEISHU_REVIEW_MEMBER_IDS") ||
-  Deno.env.get("FEISHU_REVIEW_MEMBER_ID") ||
-  "observer-thinking,1"
-)
-  .split(",")
-  .map((value) => value.trim())
-  .filter(Boolean);
 
 type ReminderMode = "fill" | "review";
 type Member = { id: string; name: string; participates_in_daily?: boolean };
@@ -70,9 +67,14 @@ const getTenantToken = async () => {
   return result.tenant_access_token as string;
 };
 
-const resolveTargetChatId = async (token: string) => {
-  if (CHAT_ID) return CHAT_ID;
-  if (!CHAT_NAME) throw new Error("尚未配置飞书目标群");
+const resolveChatId = async (
+  token: string,
+  configuredId: string,
+  configuredName: string,
+  label: string,
+) => {
+  if (configuredId) return configuredId;
+  if (!configuredName) throw new Error(`尚未配置${label}`);
 
   let pageToken = "";
   do {
@@ -86,13 +88,13 @@ const resolveTargetChatId = async (token: string) => {
       throw new Error(`读取机器人所在群失败：${result.msg || response.status}`);
     }
     const matched = (result.data?.items || []).find((item: { name?: string }) =>
-      item.name?.trim() === CHAT_NAME.trim()
+      item.name?.trim() === configuredName.trim()
     );
     if (matched?.chat_id) return matched.chat_id as string;
     pageToken = result.data?.has_more ? result.data?.page_token || "" : "";
   } while (pageToken);
 
-  throw new Error(`机器人尚未加入群“${CHAT_NAME}”，或群名称不完全一致`);
+  throw new Error(`机器人尚未加入${label}“${configuredName}”，或群名称不完全一致`);
 };
 
 const syncMemberLinks = async (
@@ -226,7 +228,7 @@ const buildCard = ({
           tag: "plain_text",
           content: isFill
             ? "每天 21:00 在工作群提醒尚未提交成员"
-            : "每天 22:00 单独提醒查看角色",
+            : "每天 22:00 发送到独立回看群",
         }],
       },
     ],
@@ -346,11 +348,20 @@ Deno.serve(async (request) => {
   let groupMemberNames: string[] = [];
   let syncWarning = "";
   let targetChatId = CHAT_ID;
+  let reviewChatId = REVIEW_CHAT_ID;
   if (!body.dryRun) {
     let token = "";
     try {
       token = await getTenantToken();
-      targetChatId = await resolveTargetChatId(token);
+      targetChatId = await resolveChatId(token, CHAT_ID, CHAT_NAME, "填写提醒群");
+      if (mode === "review" || body.action === "activate") {
+        reviewChatId = await resolveChatId(
+          token,
+          REVIEW_CHAT_ID,
+          REVIEW_CHAT_NAME,
+          "22:00 回看群",
+        );
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       return json({ error: message }, 503);
@@ -389,13 +400,6 @@ Deno.serve(async (request) => {
     social,
   });
   if (body.dryRun) return json({ ok: true, dryRun: true, summary, card });
-  const reviewRecipients = REVIEW_MEMBER_IDS.flatMap((memberId) => {
-    const link = links.find((item) => item.member_id === memberId);
-    return link ? [link] : [];
-  });
-  const missingReviewMemberIds = REVIEW_MEMBER_IDS.filter((memberId) =>
-    !reviewRecipients.some((recipient) => recipient.member_id === memberId)
-  );
   if (body.action === "validate") {
     return json({
       ok: true,
@@ -407,24 +411,16 @@ Deno.serve(async (request) => {
         feishuName: link.feishu_name,
       })),
       groupMemberNames,
-      reviewRecipients: reviewRecipients.map((recipient) => ({
-        memberId: recipient.member_id,
-        feishuName: recipient.feishu_name,
-      })),
-      missingReviewMemberIds,
+      reviewChatName: REVIEW_CHAT_NAME || null,
+      reviewChatId: reviewChatId || null,
       summary,
       card,
     });
   }
   if (body.action === "activate") {
-    if (missingReviewMemberIds.length) {
+    if (!reviewChatId) {
       return json({
-        error: "22:00 回看接收人尚未全部匹配，未启用回看定时任务",
-        missingReviewMemberIds,
-        reviewRecipients: reviewRecipients.map((recipient) => ({
-          memberId: recipient.member_id,
-          feishuName: recipient.feishu_name,
-        })),
+        error: "22:00 回看群尚未匹配，未启用回看定时任务",
       }, 409);
     }
     const { error } = await supabase.rpc("configure_feishu_reminder_cron", {
@@ -440,28 +436,25 @@ Deno.serve(async (request) => {
       ],
       targetChatName: CHAT_NAME,
       targetChatId,
+      reviewChatName: REVIEW_CHAT_NAME,
+      reviewChatId,
       linkedMembers: links.length,
-      reviewRecipients: reviewRecipients.map((recipient) => ({
-        memberId: recipient.member_id,
-        feishuName: recipient.feishu_name,
-      })),
     });
   }
-  if (mode === "review" && missingReviewMemberIds.length) {
+  if (mode === "review" && !reviewChatId) {
     return json({
-      error: "尚未匹配到全部回看接收人的飞书 open_id",
-      missingReviewMemberIds,
-      reviewRecipients: reviewRecipients.map((recipient) => ({
-        memberId: recipient.member_id,
-        feishuName: recipient.feishu_name,
-      })),
+      error: "尚未匹配到 22:00 回看群",
       summary,
     }, 503);
   }
   const recipients = mode === "fill"
     ? [{ member_id: "group", feishu_open_id: targetChatId, feishu_name: CHAT_NAME }]
-    : reviewRecipients;
-  const recipientType = mode === "fill" ? "chat_id" : "open_id";
+    : [{
+        member_id: "review-group",
+        feishu_open_id: reviewChatId,
+        feishu_name: REVIEW_CHAT_NAME,
+      }];
+  const recipientType = "chat_id";
   const token = await getTenantToken();
   const results: Array<Record<string, unknown>> = [];
 
