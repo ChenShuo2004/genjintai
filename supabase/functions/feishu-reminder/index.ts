@@ -7,6 +7,7 @@ const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const APP_ID = Deno.env.get("FEISHU_APP_ID") || "";
 const APP_SECRET = Deno.env.get("FEISHU_APP_SECRET") || "";
 const CHAT_ID = Deno.env.get("FEISHU_CHAT_ID") || "";
+const CHAT_NAME = Deno.env.get("FEISHU_CHAT_NAME") || "";
 const CRON_SECRET = Deno.env.get("CRON_SECRET") || "";
 const REVIEW_MEMBER_ID = Deno.env.get("FEISHU_REVIEW_MEMBER_ID") || "observer-thinking";
 
@@ -49,10 +50,36 @@ const getTenantToken = async () => {
   return result.tenant_access_token as string;
 };
 
+const resolveTargetChatId = async (token: string) => {
+  if (CHAT_ID) return CHAT_ID;
+  if (!CHAT_NAME) throw new Error("尚未配置飞书目标群");
+
+  let pageToken = "";
+  do {
+    const query = new URLSearchParams({ page_size: "100" });
+    if (pageToken) query.set("page_token", pageToken);
+    const response = await fetch(`${FEISHU_API}/im/v1/chats?${query.toString()}`, {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    const result = await response.json();
+    if (!response.ok || result.code !== 0) {
+      throw new Error(`读取机器人所在群失败：${result.msg || response.status}`);
+    }
+    const matched = (result.data?.items || []).find((item: { name?: string }) =>
+      item.name?.trim() === CHAT_NAME.trim()
+    );
+    if (matched?.chat_id) return matched.chat_id as string;
+    pageToken = result.data?.has_more ? result.data?.page_token || "" : "";
+  } while (pageToken);
+
+  throw new Error(`机器人尚未加入群“${CHAT_NAME}”，或群名称不完全一致`);
+};
+
 const syncMemberLinks = async (
   token: string,
   supabase: ReturnType<typeof createClient>,
   members: Member[],
+  chatId: string,
 ) => {
   const groupMembers: Array<{ member_id: string; name: string }> = [];
   let pageToken = "";
@@ -60,7 +87,7 @@ const syncMemberLinks = async (
     const query = new URLSearchParams({ member_id_type: "open_id", page_size: "100" });
     if (pageToken) query.set("page_token", pageToken);
     const response = await fetch(
-      `${FEISHU_API}/im/v1/chats/${CHAT_ID}/members?${query.toString()}`,
+      `${FEISHU_API}/im/v1/chats/${chatId}/members?${query.toString()}`,
       { headers: { authorization: `Bearer ${token}` } },
     );
     const result = await response.json();
@@ -200,7 +227,7 @@ Deno.serve(async (request) => {
   if (!SUPABASE_URL || !SERVICE_ROLE_KEY) {
     return json({ error: "Supabase 服务端配置缺失" }, 500);
   }
-  if (!body.dryRun && (!APP_ID || !APP_SECRET || !CHAT_ID)) {
+  if (!body.dryRun && (!APP_ID || !APP_SECRET || (!CHAT_ID && !CHAT_NAME))) {
     return json({ error: "飞书应用或目标群配置缺失" }, 503);
   }
 
@@ -279,10 +306,18 @@ Deno.serve(async (request) => {
 
   let links: Link[] = [];
   let syncWarning = "";
+  let targetChatId = CHAT_ID;
   if (!body.dryRun) {
+    let token = "";
     try {
-      const token = await getTenantToken();
-      links = await syncMemberLinks(token, supabase, allMembers);
+      token = await getTenantToken();
+      targetChatId = await resolveTargetChatId(token);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return json({ error: message, summary }, 503);
+    }
+    try {
+      links = await syncMemberLinks(token, supabase, allMembers, targetChatId);
     } catch (error) {
       syncWarning = error instanceof Error ? error.message : String(error);
       const { data } = await supabase.from("feishu_member_links").select("*");
@@ -321,7 +356,7 @@ Deno.serve(async (request) => {
       summary,
     }, 503);
   }
-  const recipientId = mode === "fill" ? CHAT_ID : reviewRecipient!.feishu_open_id;
+  const recipientId = mode === "fill" ? targetChatId : reviewRecipient!.feishu_open_id;
   const recipientType = mode === "fill" ? "chat_id" : "open_id";
 
   if (!body.force) {
