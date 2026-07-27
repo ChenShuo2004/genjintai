@@ -22,7 +22,14 @@ const CHAT_NAME =
   Deno.env.get("FEISHU_CHAT_NAME") ||
   "";
 const CRON_SECRET = Deno.env.get("CRON_SECRET") || "";
-const REVIEW_MEMBER_ID = Deno.env.get("FEISHU_REVIEW_MEMBER_ID") || "observer-thinking";
+const REVIEW_MEMBER_IDS = (
+  Deno.env.get("FEISHU_REVIEW_MEMBER_IDS") ||
+  Deno.env.get("FEISHU_REVIEW_MEMBER_ID") ||
+  "observer-thinking,1"
+)
+  .split(",")
+  .map((value) => value.trim())
+  .filter(Boolean);
 
 type ReminderMode = "fill" | "review";
 type Member = { id: string; name: string; participates_in_daily?: boolean };
@@ -132,8 +139,12 @@ const syncMemberLinks = async (
     const { error } = await supabase.from("feishu_member_links").upsert(links);
     if (error) throw error;
   }
+  const { data: savedLinks, error: savedLinksError } = await supabase
+    .from("feishu_member_links")
+    .select("member_id,feishu_open_id,feishu_name");
+  if (savedLinksError) throw savedLinksError;
   return {
-    links: links as Link[],
+    links: (savedLinks || []) as Link[],
     groupMemberNames: groupMembers.map((member) => member.name).filter(Boolean),
   };
 };
@@ -378,6 +389,13 @@ Deno.serve(async (request) => {
     social,
   });
   if (body.dryRun) return json({ ok: true, dryRun: true, summary, card });
+  const reviewRecipients = REVIEW_MEMBER_IDS.flatMap((memberId) => {
+    const link = links.find((item) => item.member_id === memberId);
+    return link ? [link] : [];
+  });
+  const missingReviewMemberIds = REVIEW_MEMBER_IDS.filter((memberId) =>
+    !reviewRecipients.some((recipient) => recipient.member_id === memberId)
+  );
   if (body.action === "validate") {
     return json({
       ok: true,
@@ -389,86 +407,142 @@ Deno.serve(async (request) => {
         feishuName: link.feishu_name,
       })),
       groupMemberNames,
+      reviewRecipients: reviewRecipients.map((recipient) => ({
+        memberId: recipient.member_id,
+        feishuName: recipient.feishu_name,
+      })),
+      missingReviewMemberIds,
       summary,
       card,
     });
   }
   if (body.action === "activate") {
+    if (missingReviewMemberIds.length) {
+      return json({
+        error: "22:00 回看接收人尚未全部匹配，未启用回看定时任务",
+        missingReviewMemberIds,
+        reviewRecipients: reviewRecipients.map((recipient) => ({
+          memberId: recipient.member_id,
+          feishuName: recipient.feishu_name,
+        })),
+      }, 409);
+    }
     const { error } = await supabase.rpc("configure_feishu_reminder_cron", {
       p_cron_secret: CRON_SECRET,
     });
-    if (error) return json({ error: `启用 21:00 Cron 失败：${error.message}` }, 500);
+    if (error) return json({ error: `启用飞书 Cron 失败：${error.message}` }, 500);
     return json({
       ok: true,
       activated: true,
-      schedule: "每天 21:00 Asia/Shanghai",
+      schedule: [
+        "每天 21:00 Asia/Shanghai：群内填写提醒",
+        "每天 22:00 Asia/Shanghai：思考中、火华分别私聊回看",
+      ],
       targetChatName: CHAT_NAME,
       targetChatId,
       linkedMembers: links.length,
+      reviewRecipients: reviewRecipients.map((recipient) => ({
+        memberId: recipient.member_id,
+        feishuName: recipient.feishu_name,
+      })),
     });
   }
-  const reviewRecipient = links.find((link) => link.member_id === REVIEW_MEMBER_ID);
-  if (mode === "review" && !reviewRecipient) {
+  if (mode === "review" && missingReviewMemberIds.length) {
     return json({
-      error: "尚未匹配到查看角色的飞书 open_id，请确认“思考中”已在目标群中且姓名一致",
+      error: "尚未匹配到全部回看接收人的飞书 open_id",
+      missingReviewMemberIds,
+      reviewRecipients: reviewRecipients.map((recipient) => ({
+        memberId: recipient.member_id,
+        feishuName: recipient.feishu_name,
+      })),
       summary,
     }, 503);
   }
-  const recipientId = mode === "fill" ? targetChatId : reviewRecipient!.feishu_open_id;
+  const recipients = mode === "fill"
+    ? [{ member_id: "group", feishu_open_id: targetChatId, feishu_name: CHAT_NAME }]
+    : reviewRecipients;
   const recipientType = mode === "fill" ? "chat_id" : "open_id";
+  const token = await getTenantToken();
+  const results: Array<Record<string, unknown>> = [];
 
-  if (!body.force) {
-    const { data: existing } = await supabase
-      .from("feishu_reminder_deliveries")
-      .select("id,message_id")
-      .eq("reminder_date", date)
-      .eq("reminder_type", mode)
-      .eq("chat_id", recipientId)
-      .eq("status", "sent")
-      .maybeSingle();
-    if (existing) return json({ ok: true, skipped: "already_sent", summary, existing });
-  }
-
-  try {
-    const token = await getTenantToken();
-    const response = await fetch(`${FEISHU_API}/im/v1/messages?receive_id_type=${recipientType}`, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${token}`,
-        "content-type": "application/json; charset=utf-8",
-      },
-      body: JSON.stringify({
-        receive_id: recipientId,
-        msg_type: "interactive",
-        content: JSON.stringify(card),
-      }),
-    });
-    const result = await response.json();
-    if (!response.ok || result.code !== 0) {
-      throw new Error(result.msg || `HTTP ${response.status}`);
+  for (const recipient of recipients) {
+    const recipientId = recipient.feishu_open_id;
+    if (!body.force) {
+      const { data: existing } = await supabase
+        .from("feishu_reminder_deliveries")
+        .select("id,message_id")
+        .eq("reminder_date", date)
+        .eq("reminder_type", mode)
+        .eq("chat_id", recipientId)
+        .eq("status", "sent")
+        .maybeSingle();
+      if (existing) {
+        results.push({
+          memberId: recipient.member_id,
+          feishuName: recipient.feishu_name,
+          skipped: "already_sent",
+          messageId: existing.message_id,
+        });
+        continue;
+      }
     }
-    await supabase.from("feishu_reminder_deliveries").upsert({
-      reminder_date: date,
-      reminder_type: mode,
-      chat_id: recipientId,
-      message_id: result.data?.message_id || null,
-      status: "sent",
-      summary,
-      error_message: null,
-      sent_at: new Date().toISOString(),
-    }, { onConflict: "reminder_date,reminder_type,chat_id" });
-    return json({ ok: true, messageId: result.data?.message_id, summary });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    await supabase.from("feishu_reminder_deliveries").upsert({
-      reminder_date: date,
-      reminder_type: mode,
-      chat_id: recipientId,
-      status: "failed",
-      summary,
-      error_message: message,
-      sent_at: new Date().toISOString(),
-    }, { onConflict: "reminder_date,reminder_type,chat_id" });
-    return json({ error: `飞书消息发送失败：${message}`, summary }, 502);
+
+    try {
+      const response = await fetch(`${FEISHU_API}/im/v1/messages?receive_id_type=${recipientType}`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json; charset=utf-8",
+        },
+        body: JSON.stringify({
+          receive_id: recipientId,
+          msg_type: "interactive",
+          content: JSON.stringify(card),
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok || result.code !== 0) {
+        throw new Error(result.msg || `HTTP ${response.status}`);
+      }
+      await supabase.from("feishu_reminder_deliveries").upsert({
+        reminder_date: date,
+        reminder_type: mode,
+        chat_id: recipientId,
+        message_id: result.data?.message_id || null,
+        status: "sent",
+        summary,
+        error_message: null,
+        sent_at: new Date().toISOString(),
+      }, { onConflict: "reminder_date,reminder_type,chat_id" });
+      results.push({
+        memberId: recipient.member_id,
+        feishuName: recipient.feishu_name,
+        messageId: result.data?.message_id || null,
+        status: "sent",
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      await supabase.from("feishu_reminder_deliveries").upsert({
+        reminder_date: date,
+        reminder_type: mode,
+        chat_id: recipientId,
+        status: "failed",
+        summary,
+        error_message: message,
+        sent_at: new Date().toISOString(),
+      }, { onConflict: "reminder_date,reminder_type,chat_id" });
+      results.push({
+        memberId: recipient.member_id,
+        feishuName: recipient.feishu_name,
+        status: "failed",
+        error: message,
+      });
+    }
   }
+
+  const failed = results.filter((result) => result.status === "failed");
+  if (failed.length) {
+    return json({ error: "部分飞书消息发送失败", summary, results }, 502);
+  }
+  return json({ ok: true, summary, results });
 });
