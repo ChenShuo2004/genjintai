@@ -302,6 +302,63 @@ const formatEntryTime = (timestamp) => {
   return Number.isNaN(date.getTime()) ? "—" : formatTime(date);
 };
 
+const planKey = (plan) => `${plan.sourceDate}:${plan.content}`;
+
+const applyPreviousPlanChecks = (plans, entry) => {
+  const next = new Map(plans.map((plan) => [planKey(plan), plan]));
+  const checks = Array.isArray(entry?.previousPlanChecks)
+    ? entry.previousPlanChecks
+    : [];
+  checks.forEach((check) => {
+    if (!check?.sourceDate || !String(check?.content || "").trim()) return;
+    const normalized = {
+      sourceDate: check.sourceDate,
+      content: String(check.content).trim(),
+    };
+    const key = planKey(normalized);
+    if (check.status === "done") next.delete(key);
+    if (check.status === "pending" && !next.has(key)) next.set(key, normalized);
+  });
+  if (!checks.length && entry?.previousPlanAdvanced) {
+    const latestKey = [...next.keys()].at(-1);
+    if (latestKey) next.delete(latestKey);
+  }
+  return [...next.values()];
+};
+
+const buildPendingPlansBeforeDate = (entries, memberId, beforeDate) => {
+  let pending = [];
+  entries
+    .filter(
+      (entry) =>
+        String(entry.memberId) === String(memberId) &&
+        entry.date < beforeDate &&
+        !entry.deletedAt
+    )
+    .sort((left, right) => left.date.localeCompare(right.date))
+    .forEach((entry) => {
+      pending = applyPreviousPlanChecks(pending, entry);
+      const content = String(entry.tomorrowPlan || "").trim();
+      if (content) {
+        const plan = { sourceDate: entry.date, content };
+        const key = planKey(plan);
+        if (!pending.some((item) => planKey(item) === key)) pending.push(plan);
+      }
+    });
+  return pending;
+};
+
+const buildOutstandingPlansAtDate = (entries, memberId, date) => {
+  const pending = buildPendingPlansBeforeDate(entries, memberId, date);
+  const entry = entries.find(
+    (record) =>
+      String(record.memberId) === String(memberId) &&
+      record.date === date &&
+      !record.deletedAt
+  );
+  return applyPreviousPlanChecks(pending, entry);
+};
+
 const buildDashboardMembers = (entries) => {
   const longTermItems = readLongTermItems();
   return members.map((member) => {
@@ -808,7 +865,11 @@ function StatCard({ label, value, suffix, note, icon: Icon, accent, onClick, act
   );
 }
 
-function MemberRow({ member, onOpen }) {
+function MemberRow({ member, onOpen, mode = "全部" }) {
+  const pendingMode = mode === "待办未完成" && member.pendingPlans?.length;
+  const blockerMode = mode === "有卡点" && member.openBlockers?.length;
+  const firstPendingPlan = member.pendingPlans?.[0];
+  const firstOpenBlocker = member.openBlockers?.[0];
   return (
     <button className={`member-row ${member.status === "未填写" ? "unsubmitted" : ""}`} onClick={() => onOpen(member)}>
       <div className="member-person">
@@ -827,12 +888,31 @@ function MemberRow({ member, onOpen }) {
         </div>
       </div>
       <div className="member-main">
-        <p>{member.work}</p>
-        <span><Check size={14} /> {member.result}</span>
+        <p>
+          {pendingMode
+            ? `${member.pendingPlans.length} 项待办尚未推进`
+            : blockerMode
+              ? `${member.openBlockers.length} 个卡点尚未解决`
+              : member.work}
+        </p>
+        <span>
+          {pendingMode ? <Clock3 size={14} /> : blockerMode ? <AlertCircle size={14} /> : <Check size={14} />}
+          {pendingMode
+            ? firstPendingPlan.content
+            : blockerMode
+              ? firstOpenBlocker.blockerDescription || "未填写具体卡点"
+              : member.result}
+        </span>
       </div>
       <div className="member-tomorrow">
-        <span>明日动作</span>
-        <p>{member.tomorrow}</p>
+        <span>{pendingMode ? "最早写于" : blockerMode ? "提出日期" : "明日动作"}</span>
+        <p>
+          {pendingMode
+            ? formatShortDate(firstPendingPlan.sourceDate)
+            : blockerMode
+              ? formatShortDate(firstOpenBlocker.date)
+              : member.tomorrow}
+        </p>
       </div>
       <div className="member-state">
         <span className={`status ${statusClass[member.status]}`}>{member.status}</span>
@@ -1119,12 +1199,30 @@ function Dashboard({
     () => todayEntries.filter((entry) => entry.submissionStatus === "submitted"),
     [todayEntries]
   );
-  const dashboardMembers = useMemo(
-    () => buildDashboardMembers(todayEntries),
-    [todayEntries]
+  const unresolvedBlockers = useMemo(
+    () =>
+      allEntries.filter(
+        (entry) =>
+          entry.submissionStatus === "submitted" &&
+          entry.blockerType !== "none" &&
+          entry.blockerStatus !== "resolved"
+      ),
+    [allEntries]
   );
-  const blockerMembers = dashboardMembers.filter((member) => member.blocker);
-  const teamBlockerCount = blockerMembers.filter((member) => member.helper).length;
+  const dashboardMembers = useMemo(
+    () =>
+      buildDashboardMembers(todayEntries).map((member) => ({
+        ...member,
+        pendingPlans: buildOutstandingPlansAtDate(allEntries, member.id, selectedDate),
+        openBlockers: unresolvedBlockers.filter(
+          (entry) => String(entry.memberId) === String(member.id)
+        ),
+      })),
+    [todayEntries, allEntries, selectedDate, unresolvedBlockers]
+  );
+  const teamBlockerCount = unresolvedBlockers.filter(
+    (entry) => entry.blockerType === "team"
+  ).length;
   const socialSummary = useMemo(
     () => buildSocialSummary(submittedEntries),
     [submittedEntries]
@@ -1144,8 +1242,9 @@ function Dashboard({
   const isToday = selectedDate === formatDateKey(new Date());
   const filtered = useMemo(() => {
     if (filter === "全部") return dashboardMembers;
-    if (filter === "有卡点") return dashboardMembers.filter((member) => member.blocker);
+    if (filter === "有卡点") return dashboardMembers.filter((member) => member.openBlockers.length);
     if (filter === "未提交") return dashboardMembers.filter((member) => member.status !== "已提交");
+    if (filter === "待办未完成") return dashboardMembers.filter((member) => member.pendingPlans.length);
     return dashboardMembers;
   }, [dashboardMembers, filter]);
   const jumpToTeamProgress = (nextFilter) => {
@@ -1194,9 +1293,9 @@ function Dashboard({
         />
         <StatCard
           label="需要处理的卡点"
-          value={blockerMembers.length}
+          value={unresolvedBlockers.length}
           suffix="个"
-          note={teamBlockerCount ? `其中 ${teamBlockerCount} 个已指定协助人` : "暂无需要成员协助的卡点"}
+          note={teamBlockerCount ? `跨日期累计 · ${teamBlockerCount} 个需要成员协助` : "当前没有未解决卡点"}
           icon={AlertCircle}
           accent
           onClick={() => jumpToTeamProgress("有卡点")}
@@ -1230,7 +1329,7 @@ function Dashboard({
         <div className="section-heading">
           <div><h2>团队{isToday ? "今日" : "当天"}进度</h2><p>结果在前，过程在后。点击成员查看完整记录。</p></div>
           <div className="segmented">
-            {["全部", "有卡点", "未提交"].map((name) => (
+            {["全部", "有卡点", "待办未完成", "未提交"].map((name) => (
               <button key={name} className={filter === name ? "active" : ""} onClick={() => setFilter(name)}>{name}</button>
             ))}
           </div>
@@ -1240,12 +1339,24 @@ function Dashboard({
         </div>
         <div className="member-list">
           {filtered.length ? (
-            filtered.map((member) => <MemberRow key={member.id} member={member} onOpen={openMember} />)
+            filtered.map((member) => <MemberRow key={member.id} member={member} onOpen={openMember} mode={filter} />)
           ) : (
             <div className="member-filter-empty">
               <CheckCircle2 size={20} />
-              <strong>{filter === "有卡点" ? "今天没有需要处理的卡点" : "当前筛选下没有成员"}</strong>
-              <span>{filter === "有卡点" ? "有人提交需要协助的卡点后，会出现在这里。" : "可以切换其他筛选条件查看。"}</span>
+              <strong>
+                {filter === "有卡点"
+                  ? "当前没有未解决卡点"
+                  : filter === "待办未完成"
+                    ? "当前没有未完成待办"
+                    : "当前筛选下没有成员"}
+              </strong>
+              <span>
+                {filter === "有卡点"
+                  ? "卡点会跨日期保留，直到成员明确标记已解决。"
+                  : filter === "待办未完成"
+                    ? "成员选择“未推进”的待办会继续留在这里。"
+                    : "可以切换其他筛选条件查看。"}
+              </span>
             </div>
           )}
         </div>
@@ -1308,15 +1419,13 @@ function EntryForm({
   const selectedDateValue = new Date(`${selectedDate}T12:00:00`);
   const isToday = selectedDate === todayKey;
   const dayLabel = isToday ? "今天" : "当天";
-  const yesterday = new Date(selectedDateValue);
-  yesterday.setDate(yesterday.getDate() - 1);
-  const yesterdayKey = formatDateKey(yesterday);
   const storedTodayEntry = readDailyEntry(currentMember.id, selectedDate);
-  const storedYesterdayEntry = readDailyEntry(currentMember.id, yesterdayKey);
+  const pendingPreviousPlans = buildPendingPlansBeforeDate(
+    readAllDailyEntries(),
+    currentMember.id,
+    selectedDate
+  );
   const fallbackTomorrow = "";
-  const yesterdayPlan =
-    storedYesterdayEntry?.tomorrowPlan?.trim() ||
-    `${isToday ? "昨天" : "前一天"}没有留下需要继续推进的事项。`;
 
   const availableSocialAccounts = socialAccounts;
   const [platform, setPlatform] = useState(() => {
@@ -1346,9 +1455,18 @@ function EntryForm({
   const [tomorrowPlan, setTomorrowPlan] = useState(
     storedTodayEntry?.tomorrowPlan ?? fallbackTomorrow
   );
-  const [previousPlanAdvanced, setPreviousPlanAdvanced] = useState(
-    storedTodayEntry?.previousPlanAdvanced || false
-  );
+  const [previousPlanChecks, setPreviousPlanChecks] = useState(() => {
+    const savedChecks = Array.isArray(storedTodayEntry?.previousPlanChecks)
+      ? storedTodayEntry.previousPlanChecks
+      : [];
+    return Object.fromEntries(
+      pendingPreviousPlans.map((plan) => {
+        const saved = savedChecks.find((check) => planKey(check) === planKey(plan));
+        const legacyStatus = storedTodayEntry?.previousPlanAdvanced ? "done" : "";
+        return [planKey(plan), saved?.status || legacyStatus];
+      })
+    );
+  });
   const [socialMetrics, setSocialMetrics] = useState(
     storedTodayEntry?.socialMetrics || {}
   );
@@ -1436,8 +1554,13 @@ function EntryForm({
       blockerAssigneeId,
     });
 
+    const normalizedPreviousPlanChecks = pendingPreviousPlans.map((plan) => ({
+      ...plan,
+      status: previousPlanChecks[planKey(plan)] || "",
+    }));
+
     return {
-      version: 5,
+      version: 6,
       memberId: currentMember.id,
       memberName: currentMember.name,
       date: selectedDate,
@@ -1455,7 +1578,10 @@ function EntryForm({
       blockerResolvedBy: blockerLifecycle.resolvedBy,
       blockerResolutionNote: blockerLifecycle.resolutionNote,
       tomorrowPlan,
-      previousPlanAdvanced,
+      previousPlanChecks: normalizedPreviousPlanChecks,
+      previousPlanAdvanced:
+        normalizedPreviousPlanChecks.length > 0 &&
+        normalizedPreviousPlanChecks.every((check) => check.status === "done"),
       socialMetrics,
       submissionStatus,
       updatedAt: new Date().toISOString(),
@@ -1519,7 +1645,7 @@ function EntryForm({
     blockerDescription.trim() ||
     blockerAssigneeId ||
     tomorrowPlan.trim() ||
-    previousPlanAdvanced ||
+    Object.values(previousPlanChecks).some(Boolean) ||
     Object.keys(socialMetrics).length > 0;
 
   const clearEntryForm = async () => {
@@ -1530,7 +1656,9 @@ function EntryForm({
     setBlockerDescription("");
     setBlockerAssigneeId("");
     setTomorrowPlan("");
-    setPreviousPlanAdvanced(false);
+    setPreviousPlanChecks(
+      Object.fromEntries(pendingPreviousPlans.map((plan) => [planKey(plan), ""]))
+    );
     setSocialMetrics({});
     setShowAddMenu(false);
     setShowLongTermPicker(false);
@@ -1569,8 +1697,11 @@ function EntryForm({
       workItems.every((item) => item.content.trim());
     const blockerIsComplete = blocker === "none" || blockerDescription.trim();
     const helperIsComplete = blocker !== "team" || blockerAssigneeId;
-    if (!hasWorkItem || !discovery.trim() || !tomorrowPlan.trim() || !blockerIsComplete || !helperIsComplete) {
-      setValidationError(`请补全${dayLabel}推进、最大发现、卡点内容、协助成员和后续计划。长期事项可以不选。`);
+    const previousPlansReviewed = pendingPreviousPlans.every(
+      (plan) => ["done", "pending"].includes(previousPlanChecks[planKey(plan)])
+    );
+    if (!hasWorkItem || !discovery.trim() || !tomorrowPlan.trim() || !blockerIsComplete || !helperIsComplete || !previousPlansReviewed) {
+      setValidationError(`请补全${dayLabel}推进、最大发现、卡点内容、协助成员、后续计划，并确认每一项此前待办是否推进。长期事项可以不选。`);
       return;
     }
     try {
@@ -1624,19 +1755,43 @@ function EntryForm({
 
       <section className="yesterday-callout">
         <div className="yesterday-icon"><ArrowRight size={19} /></div>
-        <div>
-          <span>{isToday ? "昨天" : "前一天"}计划继续做</span>
-          <strong>{yesterdayPlan}</strong>
+        <div className="previous-plan-content">
+          <span>此前计划继续做</span>
+          {pendingPreviousPlans.length ? (
+            <div className="previous-plan-list">
+              {pendingPreviousPlans.map((plan) => {
+                const key = planKey(plan);
+                const status = previousPlanChecks[key] || "";
+                return (
+                  <article key={key}>
+                    <div>
+                      <small>写于 {formatShortDate(plan.sourceDate)}</small>
+                      <strong>{plan.content}</strong>
+                    </div>
+                    <div className="previous-plan-actions" role="group" aria-label={`确认${plan.content}是否推进`}>
+                      <button
+                        type="button"
+                        className={status === "done" ? "done active" : "done"}
+                        onClick={() => setPreviousPlanChecks((current) => ({ ...current, [key]: "done" }))}
+                      >
+                        <Check size={13} /> 已推进
+                      </button>
+                      <button
+                        type="button"
+                        className={status === "pending" ? "pending active" : "pending"}
+                        onClick={() => setPreviousPlanChecks((current) => ({ ...current, [key]: "pending" }))}
+                      >
+                        <X size={13} /> 未推进
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <strong>{isToday ? "昨天" : "前一天"}没有留下仍待推进的事项。</strong>
+          )}
         </div>
-        <label className={`previous-plan-check ${previousPlanAdvanced ? "checked" : ""}`}>
-          <input
-            type="checkbox"
-            checked={previousPlanAdvanced}
-            onChange={(event) => setPreviousPlanAdvanced(event.target.checked)}
-          />
-          <i>{previousPlanAdvanced && <Check size={13} />}</i>
-          <span>{previousPlanAdvanced ? `${dayLabel}已推进` : `${dayLabel}是否推进？`}</span>
-        </label>
       </section>
 
       <div className="entry-layout">
@@ -2988,11 +3143,20 @@ function HistoryPage({ openMember, entries, currentMember }) {
             accountId,
             metric,
           }));
+        const previousPlanReview = Array.isArray(entry.previousPlanChecks) &&
+            entry.previousPlanChecks.length
+          ? entry.previousPlanChecks.map(
+              (check) =>
+                `${check.status === "done" ? "已推进" : check.status === "pending" ? "未推进" : "未确认"}：${cleanInline(check.content)}（写于 ${check.sourceDate}）`
+            ).join("；")
+          : entry.previousPlanAdvanced
+            ? "已推进"
+            : "未标记";
         lines.push(
           `#### ${entry.date}｜${recordStatus(entry)}`,
           "",
           `- 更新时间：${cleanInline(entry.updatedAt)}`,
-          `- 前一天计划是否推进：${entry.previousPlanAdvanced ? "是" : "未标记"}`,
+          `- 此前待办确认：${previousPlanReview}`,
           "- 当天推进："
         );
         if (workItems.length) {
@@ -3302,6 +3466,50 @@ function EntryTemplateModal({ member, onClose }) {
         </div>
 
         <div className="entry-template-sheet">
+          {Boolean(member.pendingPlans?.length) && (
+            <section className="template-context-block template-pending-plans">
+              <div className="template-context-title">
+                <Clock3 size={15} />
+                <strong>待办未完成</strong>
+                <span>{member.pendingPlans.length} 项</span>
+              </div>
+              <div className="template-context-list">
+                {member.pendingPlans.map((plan) => (
+                  <article key={planKey(plan)}>
+                    <small>写于 {formatShortDate(plan.sourceDate)}</small>
+                    <p>{plan.content}</p>
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {Boolean(member.openBlockers?.length) && (
+            <section className="template-context-block template-open-blockers">
+              <div className="template-context-title">
+                <AlertCircle size={15} />
+                <strong>未解决卡点</strong>
+                <span>{member.openBlockers.length} 个</span>
+              </div>
+              <div className="template-context-list">
+                {member.openBlockers.map((blockerEntry) => {
+                  const assignee = members.find(
+                    (item) => String(item.id) === String(blockerEntry.blockerAssigneeId)
+                  );
+                  return (
+                    <article key={`${blockerEntry.memberId}:${blockerEntry.date}`}>
+                      <small>
+                        提出于 {formatShortDate(blockerEntry.date)}
+                        {assignee ? ` · 需要 ${assignee.name} 协助` : " · 自己处理中"}
+                      </small>
+                      <p>{blockerEntry.blockerDescription || "未填写具体卡点"}</p>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
           <section className="template-field template-field-primary">
             <i>01</i>
             <div>

@@ -330,7 +330,7 @@ const buildCard = ({
     };
   }
 
-  const body = `**提交情况：${submitted} / ${participants}**\n\n**尚未提交**\n${unsubmittedText}\n\n**需要处理的卡点**\n${blockerText}`;
+  const body = `**提交情况：${submitted} / ${participants}**\n\n**尚未提交**\n${unsubmittedText}\n\n**跨日期未解决卡点**\n${blockerText}\n\n请在消息通知栏查看需要你协助的卡点；未解决的请求会每天继续提醒。\n\n请查看此前写下的“明日待办事项”：完成请选择“已推进”，没有完成请选择“未推进”，未推进事项会继续保留。`;
 
   return {
     config: { wide_screen_mode: true, enable_forward: true },
@@ -413,20 +413,34 @@ Deno.serve(async (request) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const date = body.test && body.date ? body.date : shanghaiDate();
-  const [{ data: memberRows, error: memberError }, { data: entryRows, error: entryError }, {
-    data: itemRows,
-    error: itemError,
-  }] = await Promise.all([
+  const [
+    { data: memberRows, error: memberError },
+    { data: entryRows, error: entryError },
+    { data: blockerRows, error: blockerError },
+    { data: itemRows, error: itemError },
+  ] = await Promise.all([
     supabase.from("members").select("id,name,participates_in_daily").eq("is_active", true),
     supabase
       .from("daily_entries")
       .select("member_id,payload,submission_status,blocker_status,blocker_assignee_id")
       .eq("entry_date", date)
       .is("deleted_at", null),
+    supabase
+      .from("daily_entries")
+      .select("member_id,entry_date,payload,submission_status,blocker_status,blocker_assignee_id")
+      .eq("submission_status", "submitted")
+      .is("deleted_at", null)
+      .or("blocker_status.is.null,blocker_status.neq.resolved"),
     supabase.from("long_term_items").select("id,payload").is("deleted_at", null),
   ]);
-  if (memberError || entryError || itemError) {
-    return json({ error: memberError?.message || entryError?.message || itemError?.message }, 500);
+  if (memberError || entryError || blockerError || itemError) {
+    return json({
+      error:
+        memberError?.message ||
+        entryError?.message ||
+        blockerError?.message ||
+        itemError?.message,
+    }, 500);
   }
 
   const allMembers = (memberRows || []) as Member[];
@@ -441,12 +455,12 @@ Deno.serve(async (request) => {
     (itemRows || []).map((row) => [String(row.id), row.payload?.title || row.payload?.name || "未命名事项"]),
   );
 
-  const blockers = submittedEntries.flatMap((row) => {
+  const blockers = (blockerRows || []).flatMap((row) => {
     const payload = row.payload || {};
     if (payload.blockerType === "none" || row.blocker_status === "resolved") return [];
     return [{
       memberName: memberNameById.get(String(row.member_id)) || payload.memberName || "成员",
-      description: payload.blockerDescription || "未填写具体内容",
+      description: `${row.entry_date} · ${payload.blockerDescription || "未填写具体内容"}`,
       assigneeName: memberNameById.get(String(row.blocker_assignee_id || payload.blockerAssigneeId)) || "",
     }];
   });
