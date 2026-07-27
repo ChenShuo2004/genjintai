@@ -73,6 +73,12 @@ const observerMember = {
 
 const loginProfiles = [...members, observerMember];
 const MEMBER_STORAGE_KEY = "genjintai-current-member";
+const requestedPageForMember = (member) => {
+  const requestedPage = new URLSearchParams(window.location.search).get("page");
+  if (requestedPage === "entry" && !member?.isObserver) return "entry";
+  if (requestedPage === "dashboard") return "dashboard";
+  return member?.isObserver ? "dashboard" : null;
+};
 const AUDIT_DATA_MARKER = "系统验收临时";
 const isAuditData = (value) => {
   try {
@@ -3788,11 +3794,12 @@ function SyncConflictDialog({ job, onResolve }) {
 }
 
 function App() {
-  const [currentMember, setCurrentMember] = useState(() => {
+  const initialMember = useMemo(() => {
     const savedMemberId = window.localStorage.getItem(MEMBER_STORAGE_KEY);
     return loginProfiles.find((member) => String(member.id) === savedMemberId) || null;
-  });
-  const [page, setPage] = useState("dashboard");
+  }, []);
+  const [currentMember, setCurrentMember] = useState(initialMember);
+  const [page, setPage] = useState(() => requestedPageForMember(initialMember) || "dashboard");
   const [drawerMember, setDrawerMember] = useState(null);
   const [templateMember, setTemplateMember] = useState(null);
   const [observerEditingEntry, setObserverEditingEntry] = useState(null);
@@ -4091,7 +4098,7 @@ function App() {
   const loginAsMember = (member) => {
     window.localStorage.setItem(MEMBER_STORAGE_KEY, String(member.id));
     setCurrentMember(member);
-    setPage(member.isObserver ? "dashboard" : "entry");
+    setPage(requestedPageForMember(member) || (member.isObserver ? "dashboard" : "entry"));
     window.scrollTo({ top: 0 });
   };
 

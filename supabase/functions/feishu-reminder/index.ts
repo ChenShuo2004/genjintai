@@ -1,0 +1,367 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const FEISHU_API = "https://open.feishu.cn/open-apis";
+const SITE_URL = Deno.env.get("SITE_URL") || "https://genjintai.vercel.app";
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
+const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+const APP_ID = Deno.env.get("FEISHU_APP_ID") || "";
+const APP_SECRET = Deno.env.get("FEISHU_APP_SECRET") || "";
+const CHAT_ID = Deno.env.get("FEISHU_CHAT_ID") || "";
+const CRON_SECRET = Deno.env.get("CRON_SECRET") || "";
+
+type ReminderMode = "fill" | "review";
+type Member = { id: string; name: string };
+type Link = { member_id: string; feishu_open_id: string; feishu_name: string };
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8" },
+  });
+
+const shanghaiDate = () =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+
+const numberValue = (value: unknown) => {
+  const parsed = Number(value || 0);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
+const escapeMarkdown = (value: unknown) =>
+  String(value ?? "").replace(/[\\*_~`]/g, "\\$&");
+
+const getTenantToken = async () => {
+  const response = await fetch(`${FEISHU_API}/auth/v3/tenant_access_token/internal`, {
+    method: "POST",
+    headers: { "content-type": "application/json; charset=utf-8" },
+    body: JSON.stringify({ app_id: APP_ID, app_secret: APP_SECRET }),
+  });
+  const result = await response.json();
+  if (!response.ok || result.code !== 0 || !result.tenant_access_token) {
+    throw new Error(`获取飞书 tenant token 失败：${result.msg || response.status}`);
+  }
+  return result.tenant_access_token as string;
+};
+
+const syncMemberLinks = async (
+  token: string,
+  supabase: ReturnType<typeof createClient>,
+  members: Member[],
+) => {
+  const groupMembers: Array<{ member_id: string; name: string }> = [];
+  let pageToken = "";
+  do {
+    const query = new URLSearchParams({ member_id_type: "open_id", page_size: "100" });
+    if (pageToken) query.set("page_token", pageToken);
+    const response = await fetch(
+      `${FEISHU_API}/im/v1/chats/${CHAT_ID}/members?${query.toString()}`,
+      { headers: { authorization: `Bearer ${token}` } },
+    );
+    const result = await response.json();
+    if (!response.ok || result.code !== 0) {
+      throw new Error(`读取飞书群成员失败：${result.msg || response.status}`);
+    }
+    groupMembers.push(...(result.data?.items || []));
+    pageToken = result.data?.has_more ? result.data?.page_token || "" : "";
+  } while (pageToken);
+
+  const links = members.flatMap((member) => {
+    const matched = groupMembers.find((item) => item.name.trim() === member.name.trim());
+    return matched
+      ? [{
+          member_id: member.id,
+          feishu_open_id: matched.member_id,
+          feishu_name: matched.name,
+          synced_at: new Date().toISOString(),
+        }]
+      : [];
+  });
+  if (links.length) {
+    const { error } = await supabase.from("feishu_member_links").upsert(links);
+    if (error) throw error;
+  }
+  return links as Link[];
+};
+
+const mentionNames = (members: Member[], links: Link[]) =>
+  members.map((member) => {
+    const link = links.find((item) => item.member_id === member.id);
+    return link
+      ? `<at id=${link.feishu_open_id}></at>`
+      : escapeMarkdown(member.name);
+  }).join("、");
+
+const buildCard = ({
+  mode,
+  date,
+  submitted,
+  participants,
+  unsubmitted,
+  links,
+  blockers,
+  projectGroups,
+  social,
+}: {
+  mode: ReminderMode;
+  date: string;
+  submitted: number;
+  participants: number;
+  unsubmitted: Member[];
+  links: Link[];
+  blockers: Array<{ memberName: string; description: string; assigneeName: string }>;
+  projectGroups: Array<{ title: string; count: number; members: string[] }>;
+  social: { posts: number; exposure: number; engagement: number; followers: number };
+}) => {
+  const isFill = mode === "fill";
+  const unsubmittedText = unsubmitted.length
+    ? mentionNames(unsubmitted, links)
+    : "全员已提交 🎉";
+  const blockerText = blockers.length
+    ? blockers.slice(0, 5).map((item) =>
+        `• **${escapeMarkdown(item.memberName)}**：${escapeMarkdown(item.description)}${
+          item.assigneeName ? `（需要 ${escapeMarkdown(item.assigneeName)} 协助）` : ""
+        }`
+      ).join("\n")
+    : "今日暂无未解决卡点";
+  const projectText = projectGroups.length
+    ? projectGroups.slice(0, 6).map((item) =>
+        `• **${escapeMarkdown(item.title)}**：${item.count} 次推进 · ${item.members.map(escapeMarkdown).join("、")}`
+      ).join("\n")
+    : "今日暂无长期事项推进";
+  const body = isFill
+    ? `**提交情况：${submitted} / ${participants}**\n\n**尚未提交**\n${unsubmittedText}\n\n**需要处理的卡点**\n${blockerText}`
+    : `**今日提交：${submitted} / ${participants}**\n\n**事项推进**\n${projectText}\n\n**未解决卡点**\n${blockerText}\n\n**自媒体数据**\n发布 ${social.posts} 条 · 曝光 ${social.exposure.toLocaleString("zh-CN")} · 互动 ${social.engagement.toLocaleString("zh-CN")} · 涨粉 ${social.followers}`;
+
+  return {
+    config: { wide_screen_mode: true, enable_forward: true },
+    header: {
+      template: isFill ? "orange" : "green",
+      title: {
+        tag: "plain_text",
+        content: isFill ? `跟进台｜${date} 填写提醒` : `跟进台｜${date} 今日回看`,
+      },
+    },
+    elements: [
+      { tag: "div", text: { tag: "lark_md", content: body } },
+      {
+        tag: "action",
+        actions: [
+          {
+            tag: "button",
+            type: "primary",
+            text: { tag: "plain_text", content: isFill ? "填写今日进度" : "查看今日总览" },
+            url: `${SITE_URL}/?page=${isFill ? "entry" : "dashboard"}`,
+          },
+        ],
+      },
+      {
+        tag: "note",
+        elements: [{
+          tag: "plain_text",
+          content: isFill ? "每天 18:00 提醒填写" : "每天 21:30 汇总回看",
+        }],
+      },
+    ],
+  };
+};
+
+Deno.serve(async (request) => {
+  if (request.method === "OPTIONS") {
+    return new Response("ok", {
+      headers: {
+        "access-control-allow-origin": "*",
+        "access-control-allow-headers": "content-type, x-cron-secret",
+      },
+    });
+  }
+  if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
+  if (!CRON_SECRET || request.headers.get("x-cron-secret") !== CRON_SECRET) {
+    return json({ error: "Unauthorized" }, 401);
+  }
+
+  let body: { mode?: ReminderMode; dryRun?: boolean; force?: boolean } = {};
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: "请求体必须是 JSON" }, 400);
+  }
+  const mode = body.mode;
+  if (mode !== "fill" && mode !== "review") {
+    return json({ error: "mode 必须是 fill 或 review" }, 400);
+  }
+  if (!SUPABASE_URL || !SERVICE_ROLE_KEY) {
+    return json({ error: "Supabase 服务端配置缺失" }, 500);
+  }
+  if (!body.dryRun && (!APP_ID || !APP_SECRET || !CHAT_ID)) {
+    return json({ error: "飞书应用或目标群配置缺失" }, 503);
+  }
+
+  const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const date = shanghaiDate();
+  const [{ data: memberRows, error: memberError }, { data: entryRows, error: entryError }, {
+    data: itemRows,
+    error: itemError,
+  }] = await Promise.all([
+    supabase.from("members").select("id,name").eq("is_active", true).eq("participates_in_daily", true),
+    supabase
+      .from("daily_entries")
+      .select("member_id,payload,submission_status,blocker_status,blocker_assignee_id")
+      .eq("entry_date", date)
+      .is("deleted_at", null),
+    supabase.from("long_term_items").select("id,payload").is("deleted_at", null),
+  ]);
+  if (memberError || entryError || itemError) {
+    return json({ error: memberError?.message || entryError?.message || itemError?.message }, 500);
+  }
+
+  const members = (memberRows || []) as Member[];
+  const submittedEntries = (entryRows || []).filter((row) =>
+    row.submission_status === "submitted" || row.payload?.submissionStatus === "submitted"
+  );
+  const submittedIds = new Set(submittedEntries.map((row) => String(row.member_id)));
+  const unsubmitted = members.filter((member) => !submittedIds.has(member.id));
+  const memberNameById = new Map(members.map((member) => [member.id, member.name]));
+  const itemTitleById = new Map(
+    (itemRows || []).map((row) => [String(row.id), row.payload?.title || row.payload?.name || "未命名事项"]),
+  );
+
+  const blockers = submittedEntries.flatMap((row) => {
+    const payload = row.payload || {};
+    if (payload.blockerType === "none" || row.blocker_status === "resolved") return [];
+    return [{
+      memberName: memberNameById.get(String(row.member_id)) || payload.memberName || "成员",
+      description: payload.blockerDescription || "未填写具体内容",
+      assigneeName: memberNameById.get(String(row.blocker_assignee_id || payload.blockerAssigneeId)) || "",
+    }];
+  });
+
+  const projects = new Map<string, { title: string; count: number; members: Set<string> }>();
+  const social = { posts: 0, exposure: 0, engagement: 0, followers: 0 };
+  for (const row of submittedEntries) {
+    const payload = row.payload || {};
+    const memberName = memberNameById.get(String(row.member_id)) || payload.memberName || "成员";
+    for (const update of payload.projectUpdates || []) {
+      if (!update?.longTermItemId || !String(update?.content || "").trim()) continue;
+      const id = String(update.longTermItemId);
+      const current = projects.get(id) || {
+        title: itemTitleById.get(id) || "已删除事项",
+        count: 0,
+        members: new Set<string>(),
+      };
+      current.count += 1;
+      current.members.add(memberName);
+      projects.set(id, current);
+    }
+    for (const metric of Object.values(payload.socialMetrics || {}) as Array<Record<string, unknown>>) {
+      if (!metric?.enabled) continue;
+      social.posts += numberValue(metric.posts);
+      social.exposure += numberValue(metric.exposure);
+      social.engagement += numberValue(metric.likes) + numberValue(metric.comments) + numberValue(metric.saves);
+      social.followers += numberValue(metric.newFollowers);
+    }
+  }
+  const projectGroups = [...projects.values()].map((item) => ({
+    title: item.title,
+    count: item.count,
+    members: [...item.members],
+  }));
+
+  let links: Link[] = [];
+  let syncWarning = "";
+  if (!body.dryRun) {
+    try {
+      const token = await getTenantToken();
+      links = await syncMemberLinks(token, supabase, members);
+    } catch (error) {
+      syncWarning = error instanceof Error ? error.message : String(error);
+      const { data } = await supabase.from("feishu_member_links").select("*");
+      links = (data || []) as Link[];
+    }
+  }
+  const summary = {
+    date,
+    mode,
+    submitted: submittedEntries.length,
+    participants: members.length,
+    unsubmitted: unsubmitted.map((member) => member.name),
+    blockers: blockers.length,
+    projectUpdates: projectGroups.reduce((sum, item) => sum + item.count, 0),
+    social,
+    linkedMembers: links.length,
+    syncWarning: syncWarning || null,
+  };
+  const card = buildCard({
+    mode,
+    date,
+    submitted: submittedEntries.length,
+    participants: members.length,
+    unsubmitted,
+    links,
+    blockers,
+    projectGroups,
+    social,
+  });
+  if (body.dryRun) return json({ ok: true, dryRun: true, summary, card });
+
+  if (!body.force) {
+    const { data: existing } = await supabase
+      .from("feishu_reminder_deliveries")
+      .select("id,message_id")
+      .eq("reminder_date", date)
+      .eq("reminder_type", mode)
+      .eq("chat_id", CHAT_ID)
+      .eq("status", "sent")
+      .maybeSingle();
+    if (existing) return json({ ok: true, skipped: "already_sent", summary, existing });
+  }
+
+  try {
+    const token = await getTenantToken();
+    const response = await fetch(`${FEISHU_API}/im/v1/messages?receive_id_type=chat_id`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json; charset=utf-8",
+      },
+      body: JSON.stringify({
+        receive_id: CHAT_ID,
+        msg_type: "interactive",
+        content: JSON.stringify(card),
+      }),
+    });
+    const result = await response.json();
+    if (!response.ok || result.code !== 0) {
+      throw new Error(result.msg || `HTTP ${response.status}`);
+    }
+    await supabase.from("feishu_reminder_deliveries").upsert({
+      reminder_date: date,
+      reminder_type: mode,
+      chat_id: CHAT_ID,
+      message_id: result.data?.message_id || null,
+      status: "sent",
+      summary,
+      error_message: null,
+      sent_at: new Date().toISOString(),
+    }, { onConflict: "reminder_date,reminder_type,chat_id" });
+    return json({ ok: true, messageId: result.data?.message_id, summary });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    await supabase.from("feishu_reminder_deliveries").upsert({
+      reminder_date: date,
+      reminder_type: mode,
+      chat_id: CHAT_ID,
+      status: "failed",
+      summary,
+      error_message: message,
+      sent_at: new Date().toISOString(),
+    }, { onConflict: "reminder_date,reminder_type,chat_id" });
+    return json({ error: `飞书消息发送失败：${message}`, summary }, 502);
+  }
+});
