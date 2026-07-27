@@ -8,9 +8,10 @@ const APP_ID = Deno.env.get("FEISHU_APP_ID") || "";
 const APP_SECRET = Deno.env.get("FEISHU_APP_SECRET") || "";
 const CHAT_ID = Deno.env.get("FEISHU_CHAT_ID") || "";
 const CRON_SECRET = Deno.env.get("CRON_SECRET") || "";
+const REVIEW_MEMBER_ID = Deno.env.get("FEISHU_REVIEW_MEMBER_ID") || "observer-thinking";
 
 type ReminderMode = "fill" | "review";
-type Member = { id: string; name: string };
+type Member = { id: string; name: string; participates_in_daily?: boolean };
 type Link = { member_id: string; feishu_open_id: string; feishu_name: string };
 
 const json = (body: unknown, status = 200) =>
@@ -163,7 +164,9 @@ const buildCard = ({
         tag: "note",
         elements: [{
           tag: "plain_text",
-          content: isFill ? "每天 18:00 提醒填写" : "每天 21:30 汇总回看",
+          content: isFill
+            ? "每天 21:00 在工作群提醒尚未提交成员"
+            : "每天 22:00 单独提醒查看角色",
         }],
       },
     ],
@@ -209,7 +212,7 @@ Deno.serve(async (request) => {
     data: itemRows,
     error: itemError,
   }] = await Promise.all([
-    supabase.from("members").select("id,name").eq("is_active", true).eq("participates_in_daily", true),
+    supabase.from("members").select("id,name,participates_in_daily").eq("is_active", true),
     supabase
       .from("daily_entries")
       .select("member_id,payload,submission_status,blocker_status,blocker_assignee_id")
@@ -221,13 +224,14 @@ Deno.serve(async (request) => {
     return json({ error: memberError?.message || entryError?.message || itemError?.message }, 500);
   }
 
-  const members = (memberRows || []) as Member[];
+  const allMembers = (memberRows || []) as Member[];
+  const members = allMembers.filter((member) => member.participates_in_daily);
   const submittedEntries = (entryRows || []).filter((row) =>
     row.submission_status === "submitted" || row.payload?.submissionStatus === "submitted"
   );
   const submittedIds = new Set(submittedEntries.map((row) => String(row.member_id)));
   const unsubmitted = members.filter((member) => !submittedIds.has(member.id));
-  const memberNameById = new Map(members.map((member) => [member.id, member.name]));
+  const memberNameById = new Map(allMembers.map((member) => [member.id, member.name]));
   const itemTitleById = new Map(
     (itemRows || []).map((row) => [String(row.id), row.payload?.title || row.payload?.name || "未命名事项"]),
   );
@@ -278,7 +282,7 @@ Deno.serve(async (request) => {
   if (!body.dryRun) {
     try {
       const token = await getTenantToken();
-      links = await syncMemberLinks(token, supabase, members);
+      links = await syncMemberLinks(token, supabase, allMembers);
     } catch (error) {
       syncWarning = error instanceof Error ? error.message : String(error);
       const { data } = await supabase.from("feishu_member_links").select("*");
@@ -310,13 +314,23 @@ Deno.serve(async (request) => {
   });
   if (body.dryRun) return json({ ok: true, dryRun: true, summary, card });
 
+  const reviewRecipient = links.find((link) => link.member_id === REVIEW_MEMBER_ID);
+  if (mode === "review" && !reviewRecipient) {
+    return json({
+      error: "尚未匹配到查看角色的飞书 open_id，请确认“思考中”已在目标群中且姓名一致",
+      summary,
+    }, 503);
+  }
+  const recipientId = mode === "fill" ? CHAT_ID : reviewRecipient!.feishu_open_id;
+  const recipientType = mode === "fill" ? "chat_id" : "open_id";
+
   if (!body.force) {
     const { data: existing } = await supabase
       .from("feishu_reminder_deliveries")
       .select("id,message_id")
       .eq("reminder_date", date)
       .eq("reminder_type", mode)
-      .eq("chat_id", CHAT_ID)
+      .eq("chat_id", recipientId)
       .eq("status", "sent")
       .maybeSingle();
     if (existing) return json({ ok: true, skipped: "already_sent", summary, existing });
@@ -324,14 +338,14 @@ Deno.serve(async (request) => {
 
   try {
     const token = await getTenantToken();
-    const response = await fetch(`${FEISHU_API}/im/v1/messages?receive_id_type=chat_id`, {
+    const response = await fetch(`${FEISHU_API}/im/v1/messages?receive_id_type=${recipientType}`, {
       method: "POST",
       headers: {
         authorization: `Bearer ${token}`,
         "content-type": "application/json; charset=utf-8",
       },
       body: JSON.stringify({
-        receive_id: CHAT_ID,
+        receive_id: recipientId,
         msg_type: "interactive",
         content: JSON.stringify(card),
       }),
@@ -343,7 +357,7 @@ Deno.serve(async (request) => {
     await supabase.from("feishu_reminder_deliveries").upsert({
       reminder_date: date,
       reminder_type: mode,
-      chat_id: CHAT_ID,
+      chat_id: recipientId,
       message_id: result.data?.message_id || null,
       status: "sent",
       summary,
@@ -356,7 +370,7 @@ Deno.serve(async (request) => {
     await supabase.from("feishu_reminder_deliveries").upsert({
       reminder_date: date,
       reminder_type: mode,
-      chat_id: CHAT_ID,
+      chat_id: recipientId,
       status: "failed",
       summary,
       error_message: message,
