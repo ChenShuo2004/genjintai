@@ -1966,6 +1966,227 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   .action-bar > div:last-child .primary-button { padding-left: 7px; padding-right: 7px; font-size: 10px; }
 }
 
+/* Desktop reading scale
+   The product is used as a daily reading surface, so desktop text should not
+   inherit the compact density that is useful on mobile. */
+@media (min-width: 721px) {
+  .main-shell { line-height: 1.45; }
+
+  .brand span,
+  .side-note span,
+  .user-card div > span,
+  .user-card button { font-size: 11px; }
+  .side-label,
+  .side-note strong,
+  .user-card strong { font-size: 13px; }
+  .nav-list button { font-size: 15px; }
+
+  .topbar-left strong { font-size: 15px; }
+  .topbar-eyebrow,
+  .notification-head span,
+  .notification-list small,
+  .notification-empty span { font-size: 10px; }
+  .date-pill,
+  .save-state,
+  .notification-list p,
+  .notification-empty strong { font-size: 12px; }
+  .notification-head strong,
+  .notification-list strong { font-size: 13px; }
+
+  .eyebrow { font-size: 11px; }
+  .page-heading h1 { font-size: 32px; }
+  .page-heading p { font-size: 14px; }
+  .primary-button,
+  .secondary-button { font-size: 13px; }
+
+  .stat-head { font-size: 13px; }
+  .stat-value { font-size: 30px; }
+  .stat-value small { font-size: 14px; }
+  .stat-note,
+  .today-project-total { font-size: 12px; }
+
+  .section-heading h2 { font-size: 17px; }
+  .section-heading p,
+  .member-filter-empty span,
+  .segmented button { font-size: 12px; }
+  .member-filter-empty strong { font-size: 14px; }
+  .member-labels { font-size: 11px; }
+  .member-person strong { font-size: 14px; }
+  .member-person span,
+  .member-main > span,
+  .member-tomorrow > span,
+  .member-state small { font-size: 11px; }
+  .member-main p,
+  .member-tomorrow p { font-size: 13px; }
+  .status { font-size: 11px; padding: 5px 8px; }
+
+  .today-project-row > header strong,
+  .today-project-updates strong,
+  .today-project-empty strong { font-size: 13px; }
+  .today-project-row > header small,
+  .today-project-area,
+  .today-project-empty span { font-size: 11px; }
+  .today-project-updates p { font-size: 12px; }
+
+  .social-title strong,
+  .social-metrics span,
+  .social-foot,
+  .social-title span:not(.platform-mark) { font-size: 11px; }
+  .social-metrics strong { font-size: 16px; }
+  .social-trend-heading span,
+  .social-trend-heading p,
+  .social-trend-toolbar > span,
+  .social-trend-legend span,
+  .social-comparison-head { font-size: 11px; }
+  .social-trend-heading h2 { font-size: 20px; }
+  .social-trend-chart text { font-size: 10px; }
+
+  .entry-date-picker > span,
+  .yesterday-callout span,
+  .previous-plan-list small,
+  .form-title p,
+  .work-progress-field > small,
+  .field > small,
+  .project-update-field > small { font-size: 11px; }
+  .entry-date-picker small,
+  .field label em { font-size: 10px; }
+  .yesterday-callout strong,
+  .field > label { font-size: 13px; }
+  .form-title h2 { font-size: 17px; }
+  .work-input input,
+  .field textarea { font-size: 13px; }
+  .add-row,
+  .add-progress-menu strong,
+  .compact-picker-head strong,
+  .compact-project-groups section > span,
+  .legacy-deliveries p,
+  .selected-project-updates article > div strong,
+  .choice-grid button strong,
+  .form-error { font-size: 11px; }
+  .add-progress-menu small,
+  .compact-picker-head span,
+  .compact-project-groups button,
+  .project-area-picker button,
+  .project-picker-empty span,
+  .legacy-deliveries span,
+  .selected-project-updates article > small,
+  .choice-grid button span,
+  .helper-picker button span,
+  .platform-tabs button { font-size: 10px; }
+
+  .account-picker-head strong,
+  .account-picker > button strong,
+  .social-account-entry-head strong,
+  .live-summary p { font-size: 13px; }
+  .account-picker-head span,
+  .account-picker-head > small,
+  .account-picker > button small,
+  .social-account-entry-head small,
+  .metric-fields label > span,
+  .metric-fields em,
+  .live-summary > span { font-size: 11px; }
+
+  .account-overview > div span,
+  .account-overview > div small,
+  .account-form-head span,
+  .account-form-fields label > span,
+  .account-form-error,
+  .account-head { font-size: 11px; }
+  .account-form-head strong { font-size: 15px; }
+  .account-form-fields input,
+  .account-form-fields select,
+  .account-tools select,
+  .account-row { font-size: 12px; }
+  .account-row > strong { font-size: 14px; }
+
+  .work-domain-card span,
+  .work-domain-card em,
+  .long-term-form-head span,
+  .long-term-form-grid label > span,
+  .long-term-controls label > span,
+  .work-domain-heading small,
+  .domain-item-copy > p,
+  .domain-item-meta,
+  .today-item-progress > div span,
+  .today-item-progress article p,
+  .today-item-empty,
+  .version-editor-heading > div span,
+  .long-term-controls .version-broadcast span { font-size: 11px; }
+  .long-term-form-head strong,
+  .work-domain-heading strong,
+  .today-item-progress > div strong,
+  .version-editor-heading strong { font-size: 14px; }
+  .long-term-form-grid input,
+  .long-term-form-grid select,
+  .long-term-controls input,
+  .long-term-controls select { font-size: 12px; }
+  .domain-item-copy h3 { font-size: 17px; }
+  .today-item-progress article p strong { font-size: 12px; }
+  .save-version-button { font-size: 11px; }
+
+  .weekly-export-button strong,
+  .markdown-export-menu strong,
+  .history-summary p,
+  .search-box input,
+  .history-tools > label select,
+  .history-row,
+  .history-person strong { font-size: 12px; }
+  .weekly-export-button small,
+  .markdown-export-menu small,
+  .history-summary > div span,
+  .history-head,
+  .history-person small,
+  .history-continuity small { font-size: 10px; }
+  .history-summary > div small,
+  .history-continuity strong { font-size: 11px; }
+
+  .drawer-head,
+  .drawer-person p,
+  .drawer-meta span,
+  .drawer-section label,
+  .drawer-section.blocker span,
+  .drawer-project-updates span,
+  .drawer-social-list span,
+  .drawer-empty-text { font-size: 11px !important; }
+  .drawer-person h2 { font-size: 20px; }
+  .drawer-section p,
+  .drawer-deliveries li,
+  .drawer-project-updates strong,
+  .drawer-project-updates p,
+  .drawer-social-list strong,
+  .drawer-social-list article p { font-size: 13px; }
+
+  .long-term-detail-summary span,
+  .detail-focus > span,
+  .detail-section-head span,
+  .project-timeline article strong,
+  .project-timeline article p,
+  .blocker-resolution-dialog > header span,
+  .blocker-resolution-dialog label span { font-size: 11px; }
+  .long-term-detail-summary strong,
+  .detail-section-head strong,
+  .detail-focus p,
+  .blocker-resolution-dialog blockquote,
+  .blocker-resolution-dialog textarea { font-size: 13px; }
+
+  .entry-template-identity span { font-size: 11px; }
+  .entry-template-identity h2 { font-size: 26px; }
+  .entry-template-date { font-size: 13px; }
+  .template-context-title strong,
+  .template-field label,
+  .template-social-list strong { font-size: 14px; }
+  .template-context-title span,
+  .template-context-list small,
+  .template-field > div > small,
+  .template-work-list span,
+  .template-social-list small { font-size: 11px; }
+  .template-context-list p,
+  .template-field > div > p,
+  .template-work-list p { font-size: 15px; }
+  .template-field blockquote,
+  .template-social-list p { font-size: 13px; }
+}
+
 @keyframes mobileSheetIn {
   from { transform: translateY(28px); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
