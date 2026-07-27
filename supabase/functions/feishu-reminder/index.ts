@@ -407,15 +407,6 @@ Deno.serve(async (request) => {
       linkedMembers: links.length,
     });
   }
-  if (mode === "fill" && unsubmitted.length === 0) {
-    return json({
-      ok: true,
-      skipped: "all_submitted",
-      message: "8 位成员均已提交，本次不发送填写提醒",
-      summary,
-    });
-  }
-
   const reviewRecipient = links.find((link) => link.member_id === REVIEW_MEMBER_ID);
   if (mode === "review" && !reviewRecipient) {
     return json({
