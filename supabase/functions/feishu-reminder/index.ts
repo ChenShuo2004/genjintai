@@ -21,11 +21,8 @@ const CHAT_NAME =
   decodeBase64Utf8(Deno.env.get("FEISHU_CHAT_NAME_B64") || "") ||
   Deno.env.get("FEISHU_CHAT_NAME") ||
   "";
-const REVIEW_CHAT_ID = Deno.env.get("FEISHU_REVIEW_CHAT_ID") || "";
-const REVIEW_CHAT_NAME =
-  decodeBase64Utf8(Deno.env.get("FEISHU_REVIEW_CHAT_NAME_B64") || "") ||
-  Deno.env.get("FEISHU_REVIEW_CHAT_NAME") ||
-  "";
+const REVIEW_WEBHOOK_URL = Deno.env.get("FEISHU_REVIEW_WEBHOOK_URL") || "";
+const REVIEW_WEBHOOK_SECRET = Deno.env.get("FEISHU_REVIEW_WEBHOOK_SECRET") || "";
 const CRON_SECRET = Deno.env.get("CRON_SECRET") || "";
 
 type ReminderMode = "fill" | "review";
@@ -53,6 +50,19 @@ const numberValue = (value: unknown) => {
 
 const escapeMarkdown = (value: unknown) =>
   String(value ?? "").replace(/[\\*_~`]/g, "\\$&");
+
+const createWebhookSign = async (timestamp: string, secret: string) => {
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(`${timestamp}\n${secret}`),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signature = await crypto.subtle.sign("HMAC", key, new Uint8Array());
+  return btoa(String.fromCharCode(...new Uint8Array(signature)));
+};
 
 const getTenantToken = async () => {
   const response = await fetch(`${FEISHU_API}/auth/v3/tenant_access_token/internal`, {
@@ -228,7 +238,7 @@ const buildCard = ({
           tag: "plain_text",
           content: isFill
             ? "每天 21:00 在工作群提醒尚未提交成员"
-            : "每天 22:00 发送到独立回看群",
+            : "每天 22:00 发送到火华与思考中的回看群",
         }],
       },
     ],
@@ -268,7 +278,10 @@ Deno.serve(async (request) => {
     return json({ error: "Supabase 服务端配置缺失" }, 500);
   }
   if (!body.dryRun && (!APP_ID || !APP_SECRET || (!CHAT_ID && !CHAT_NAME))) {
-    return json({ error: "飞书应用或目标群配置缺失" }, 503);
+    return json({ error: "21:00 飞书应用或填写提醒群配置缺失" }, 503);
+  }
+  if (!body.dryRun && (mode === "review" || body.action === "activate") && !REVIEW_WEBHOOK_URL) {
+    return json({ error: "22:00 回看群自定义机器人 Webhook 尚未配置" }, 503);
   }
 
   const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
@@ -348,20 +361,11 @@ Deno.serve(async (request) => {
   let groupMemberNames: string[] = [];
   let syncWarning = "";
   let targetChatId = CHAT_ID;
-  let reviewChatId = REVIEW_CHAT_ID;
   if (!body.dryRun) {
     let token = "";
     try {
       token = await getTenantToken();
       targetChatId = await resolveChatId(token, CHAT_ID, CHAT_NAME, "填写提醒群");
-      if (mode === "review" || body.action === "activate") {
-        reviewChatId = await resolveChatId(
-          token,
-          REVIEW_CHAT_ID,
-          REVIEW_CHAT_NAME,
-          "22:00 回看群",
-        );
-      }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       return json({ error: message }, 503);
@@ -411,16 +415,16 @@ Deno.serve(async (request) => {
         feishuName: link.feishu_name,
       })),
       groupMemberNames,
-      reviewChatName: REVIEW_CHAT_NAME || null,
-      reviewChatId: reviewChatId || null,
+      reviewWebhookConfigured: Boolean(REVIEW_WEBHOOK_URL),
+      reviewWebhookSigned: Boolean(REVIEW_WEBHOOK_SECRET),
       summary,
       card,
     });
   }
   if (body.action === "activate") {
-    if (!reviewChatId) {
+    if (!REVIEW_WEBHOOK_URL) {
       return json({
-        error: "22:00 回看群尚未匹配，未启用回看定时任务",
+        error: "22:00 回看群 Webhook 尚未配置，未启用回看定时任务",
       }, 409);
     }
     const { error } = await supabase.rpc("configure_feishu_reminder_cron", {
@@ -432,18 +436,18 @@ Deno.serve(async (request) => {
       activated: true,
       schedule: [
         "每天 21:00 Asia/Shanghai：群内填写提醒",
-        "每天 22:00 Asia/Shanghai：思考中、火华分别私聊回看",
+        "每天 22:00 Asia/Shanghai：自定义机器人发送到独立回看群",
       ],
       targetChatName: CHAT_NAME,
       targetChatId,
-      reviewChatName: REVIEW_CHAT_NAME,
-      reviewChatId,
+      reviewWebhookConfigured: true,
+      reviewWebhookSigned: Boolean(REVIEW_WEBHOOK_SECRET),
       linkedMembers: links.length,
     });
   }
-  if (mode === "review" && !reviewChatId) {
+  if (mode === "review" && !REVIEW_WEBHOOK_URL) {
     return json({
-      error: "尚未匹配到 22:00 回看群",
+      error: "尚未配置 22:00 回看群 Webhook",
       summary,
     }, 503);
   }
@@ -451,11 +455,10 @@ Deno.serve(async (request) => {
     ? [{ member_id: "group", feishu_open_id: targetChatId, feishu_name: CHAT_NAME }]
     : [{
         member_id: "review-group",
-        feishu_open_id: reviewChatId,
-        feishu_name: REVIEW_CHAT_NAME,
+        feishu_open_id: "review-webhook",
+        feishu_name: "22:00 回看群",
       }];
-  const recipientType = "chat_id";
-  const token = await getTenantToken();
+  const token = mode === "fill" ? await getTenantToken() : "";
   const results: Array<Record<string, unknown>> = [];
 
   for (const recipient of recipients) {
@@ -481,18 +484,36 @@ Deno.serve(async (request) => {
     }
 
     try {
-      const response = await fetch(`${FEISHU_API}/im/v1/messages?receive_id_type=${recipientType}`, {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${token}`,
-          "content-type": "application/json; charset=utf-8",
-        },
-        body: JSON.stringify({
-          receive_id: recipientId,
+      let response: Response;
+      if (mode === "review") {
+        const timestamp = String(Math.floor(Date.now() / 1000));
+        const webhookBody: Record<string, unknown> = {
           msg_type: "interactive",
-          content: JSON.stringify(card),
-        }),
-      });
+          card,
+        };
+        if (REVIEW_WEBHOOK_SECRET) {
+          webhookBody.timestamp = timestamp;
+          webhookBody.sign = await createWebhookSign(timestamp, REVIEW_WEBHOOK_SECRET);
+        }
+        response = await fetch(REVIEW_WEBHOOK_URL, {
+          method: "POST",
+          headers: { "content-type": "application/json; charset=utf-8" },
+          body: JSON.stringify(webhookBody),
+        });
+      } else {
+        response = await fetch(`${FEISHU_API}/im/v1/messages?receive_id_type=chat_id`, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${token}`,
+            "content-type": "application/json; charset=utf-8",
+          },
+          body: JSON.stringify({
+            receive_id: recipientId,
+            msg_type: "interactive",
+            content: JSON.stringify(card),
+          }),
+        });
+      }
       const result = await response.json();
       if (!response.ok || result.code !== 0) {
         throw new Error(result.msg || `HTTP ${response.status}`);
@@ -510,7 +531,7 @@ Deno.serve(async (request) => {
       results.push({
         memberId: recipient.member_id,
         feishuName: recipient.feishu_name,
-        messageId: result.data?.message_id || null,
+        messageId: mode === "review" ? null : result.data?.message_id || null,
         status: "sent",
       });
     } catch (error) {
