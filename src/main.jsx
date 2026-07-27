@@ -3930,6 +3930,8 @@ function App() {
     if (!isSupabaseConfigured) return undefined;
     let active = true;
     let refreshTimer = null;
+    let refreshPromise = null;
+    let refreshAgain = false;
 
     const applySnapshot = (cloudSnapshot) => {
       const snapshot = overlayPendingOperations(cloudSnapshot);
@@ -3988,26 +3990,74 @@ function App() {
     };
 
     const refreshFromCloud = async () => {
+      if (!active) return;
+      if (refreshPromise) {
+        refreshAgain = true;
+        return refreshPromise;
+      }
+
+      refreshPromise = (async () => {
+        try {
+          const snapshot = await fetchCloudSnapshot();
+          applySnapshot(snapshot);
+        } catch (error) {
+          console.error("团队数据同步失败", error);
+        }
+      })();
+
       try {
-        const snapshot = await fetchCloudSnapshot();
-        applySnapshot(snapshot);
-      } catch (error) {
-        console.error("团队数据同步失败", error);
+        await refreshPromise;
+      } finally {
+        refreshPromise = null;
+        if (active && refreshAgain) {
+          refreshAgain = false;
+          window.clearTimeout(refreshTimer);
+          refreshTimer = window.setTimeout(refreshFromCloud, 0);
+        }
       }
     };
 
-    refreshFromCloud();
-    const unsubscribe = subscribeToCloudChanges(() => {
+    const scheduleRefresh = (delay = 0) => {
       window.clearTimeout(refreshTimer);
-      refreshTimer = window.setTimeout(refreshFromCloud, 180);
-    });
-    const handleFocus = refreshFromCloud;
+      refreshTimer = window.setTimeout(refreshFromCloud, delay);
+    };
+
+    scheduleRefresh();
+    const unsubscribe = subscribeToCloudChanges(
+      () => scheduleRefresh(180),
+      (status, error) => {
+        if (status === "SUBSCRIBED") {
+          scheduleRefresh();
+        } else if (error) {
+          console.error("团队数据实时连接异常", status, error);
+        }
+      }
+    );
+    const handleFocus = () => scheduleRefresh();
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") scheduleRefresh();
+    };
+    const handlePageShow = () => scheduleRefresh();
+    const handleOnline = () => scheduleRefresh();
+    const fallbackRefreshTimer = window.setInterval(() => {
+      if (document.visibilityState === "visible" && navigator.onLine) {
+        scheduleRefresh();
+      }
+    }, 60_000);
+
     window.addEventListener("focus", handleFocus);
+    window.addEventListener("pageshow", handlePageShow);
+    window.addEventListener("online", handleOnline);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
       active = false;
       window.clearTimeout(refreshTimer);
+      window.clearInterval(fallbackRefreshTimer);
       window.removeEventListener("focus", handleFocus);
+      window.removeEventListener("pageshow", handlePageShow);
+      window.removeEventListener("online", handleOnline);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       unsubscribe();
     };
   }, []);

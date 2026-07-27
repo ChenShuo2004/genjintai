@@ -160,14 +160,16 @@ export const fetchDailyEntriesPage = async ({
   return unwrap(await query).map(withMetadata);
 };
 
-export const subscribeToCloudChanges = (onChange) => {
+export const subscribeToCloudChanges = (onChange, onStatus) => {
   if (!supabase) return () => {};
   const channel = supabase
-    .channel("genjintai-shared-data-v3")
+    .channel("genjintai-shared-data-v4")
     .on("postgres_changes", { event: "*", schema: "public", table: "daily_entries" }, onChange)
     .on("postgres_changes", { event: "*", schema: "public", table: "long_term_items" }, onChange)
     .on("postgres_changes", { event: "*", schema: "public", table: "social_accounts" }, onChange)
     .on("postgres_changes", { event: "*", schema: "public", table: "team_notifications" }, onChange)
-    .subscribe();
+    .subscribe((status, error) => {
+      onStatus?.(status, error);
+    });
   return () => supabase.removeChannel(channel);
 };
