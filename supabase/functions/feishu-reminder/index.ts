@@ -171,6 +171,7 @@ const mentionNames = (members: Member[], links: Link[]) =>
 
 const buildCard = ({
   mode,
+  isTest,
   date,
   submitted,
   participants,
@@ -182,6 +183,7 @@ const buildCard = ({
   social,
 }: {
   mode: ReminderMode;
+  isTest?: boolean;
   date: string;
   submitted: number;
   participants: number;
@@ -208,84 +210,132 @@ const buildCard = ({
         `• **${escapeMarkdown(item.title)}**：${item.count} 次推进 · ${item.members.map(escapeMarkdown).join("、")}`
       ).join("\n")
     : "今日暂无长期事项推进";
-  const body = isFill
-    ? `**提交情况：${submitted} / ${participants}**\n\n**尚未提交**\n${unsubmittedText}\n\n**需要处理的卡点**\n${blockerText}`
-    : `**今日提交：${submitted} / ${participants}**`;
-  const reviewSummary = `**事项推进**\n${projectText}\n\n**未解决卡点**\n${blockerText}\n\n**自媒体数据**\n发布 ${social.posts} 条 · 曝光 ${social.exposure.toLocaleString("zh-CN")} · 互动 ${social.engagement.toLocaleString("zh-CN")} · 涨粉 ${social.followers}`;
-  const memberProgressElements = isFill
-    ? []
-    : [
-        {
-          tag: "div",
-          text: { tag: "lark_md", content: "**成员今日推进**" },
-        },
-        {
+  if (!isFill) {
+    const progressRows = memberProgress.length
+      ? memberProgress.map((member) => ({
           tag: "column_set",
           flex_mode: "none",
-          horizontal_spacing: "8px",
+          background_style: "grey",
+          horizontal_spacing: "12px",
+          margin: "0px 0px 6px 0px",
           columns: [
             {
               tag: "column",
               width: "weighted",
               weight: 1,
+              vertical_align: "top",
               elements: [{
-                tag: "div",
-                text: { tag: "lark_md", content: "**成员**" },
+                tag: "markdown",
+                content: `**${escapeMarkdown(member.memberName)}**`,
+                text_size: "normal_v2",
+                margin: "0px",
               }],
             },
             {
               tag: "column",
               width: "weighted",
-              weight: 4,
+              weight: 5,
+              vertical_align: "top",
               elements: [{
-                tag: "div",
-                text: { tag: "lark_md", content: "**今天推进的事项**" },
+                tag: "markdown",
+                content: member.updates.length
+                  ? member.updates.map((update) => `• ${escapeMarkdown(update)}`).join("\n")
+                  : "未填写具体推进",
+                text_size: "normal_v2",
+                margin: "0px",
               }],
             },
           ],
+        }))
+      : [{
+          tag: "markdown",
+          content: "今日暂无成员提交推进",
+          text_size: "normal_v2",
+          margin: "0px 0px 8px 0px",
+        }];
+
+    return {
+      schema: "2.0",
+      config: {
+        update_multi: true,
+        style: {
+          text_size: {
+            normal_v2: { default: "normal", pc: "normal", mobile: "normal" },
+          },
         },
-        ...(memberProgress.length
-          ? memberProgress.map((member) => ({
-              tag: "column_set",
-              flex_mode: "none",
-              horizontal_spacing: "8px",
-              columns: [
-                {
-                  tag: "column",
-                  width: "weighted",
-                  weight: 1,
-                  elements: [{
-                    tag: "div",
-                    text: {
-                      tag: "lark_md",
-                      content: `**${escapeMarkdown(member.memberName)}**`,
-                    },
-                  }],
-                },
-                {
-                  tag: "column",
-                  width: "weighted",
-                  weight: 4,
-                  elements: [{
-                    tag: "div",
-                    text: {
-                      tag: "lark_md",
-                      content: member.updates.length
-                        ? member.updates.map((update, index) =>
-                            `${member.updates.length > 1 ? `${index + 1}. ` : ""}${escapeMarkdown(update)}`
-                          ).join("\n")
-                        : "未填写具体推进",
-                    },
-                  }],
-                },
-              ],
-            }))
-          : [{
-              tag: "div",
-              text: { tag: "lark_md", content: "今日暂无成员提交推进" },
-            }]),
-        { tag: "hr" },
-      ];
+      },
+      header: {
+        template: "green",
+        padding: "12px 16px",
+        title: {
+          tag: "plain_text",
+          content: `${isTest ? "【测试】" : ""}跟进台｜${date} 今日回看`,
+        },
+      },
+      body: {
+        direction: "vertical",
+        padding: "16px",
+        elements: [
+          {
+            tag: "markdown",
+            content: `**今日提交　${submitted} / ${participants}**`,
+            text_size: "heading",
+            margin: "0px 0px 14px 0px",
+          },
+          {
+            tag: "markdown",
+            content: `**成员今日推进**　${memberProgress.length} 人`,
+            text_size: "heading",
+            margin: "0px 0px 8px 0px",
+          },
+          ...progressRows,
+          { tag: "divider", margin: "10px 0px" },
+          {
+            tag: "markdown",
+            content: `**长期事项推进**\n${projectText}`,
+            text_size: "normal_v2",
+            margin: "0px",
+          },
+          { tag: "divider", margin: "10px 0px" },
+          {
+            tag: "markdown",
+            content: `**未解决卡点**\n${blockerText}`,
+            text_size: "normal_v2",
+            margin: "0px",
+          },
+          { tag: "divider", margin: "10px 0px" },
+          {
+            tag: "markdown",
+            content: `**自媒体数据**\n发布 ${social.posts} 条　·　曝光 ${social.exposure.toLocaleString("zh-CN")}　·　互动 ${social.engagement.toLocaleString("zh-CN")}　·　涨粉 ${social.followers}`,
+            text_size: "normal_v2",
+            margin: "0px 0px 12px 0px",
+          },
+          {
+            tag: "button",
+            type: "primary",
+            width: "default",
+            size: "medium",
+            text: { tag: "plain_text", content: "查看今日总览" },
+            behaviors: [{
+              type: "open_url",
+              default_url: `${SITE_URL}/?page=dashboard`,
+            }],
+            margin: "0px",
+          },
+          {
+            tag: "markdown",
+            content: isTest
+              ? "测试消息 · 不影响今天 22:00 正式提醒"
+              : "每天 22:00 发送到火华与思考中的回看群",
+            text_size: "notation",
+            margin: "12px 0px 0px 0px",
+          },
+        ],
+      },
+    };
+  }
+
+  const body = `**提交情况：${submitted} / ${participants}**\n\n**尚未提交**\n${unsubmittedText}\n\n**需要处理的卡点**\n${blockerText}`;
 
   return {
     config: { wide_screen_mode: true, enable_forward: true },
@@ -298,18 +348,14 @@ const buildCard = ({
     },
     elements: [
       { tag: "div", text: { tag: "lark_md", content: body } },
-      ...memberProgressElements,
-      ...(!isFill
-        ? [{ tag: "div", text: { tag: "lark_md", content: reviewSummary } }]
-        : []),
       {
         tag: "action",
         actions: [
           {
             tag: "button",
             type: "primary",
-            text: { tag: "plain_text", content: isFill ? "填写今日进度" : "查看今日总览" },
-            url: `${SITE_URL}/?page=${isFill ? "entry" : "dashboard"}`,
+            text: { tag: "plain_text", content: "填写今日进度" },
+            url: `${SITE_URL}/?page=entry`,
           },
         ],
       },
@@ -317,9 +363,7 @@ const buildCard = ({
         tag: "note",
         elements: [{
           tag: "plain_text",
-          content: isFill
-            ? "每天 21:00 在工作群提醒尚未提交成员"
-            : "每天 22:00 发送到火华与思考中的回看群",
+          content: "每天 21:00 在工作群提醒尚未提交成员",
         }],
       },
     ],
@@ -499,6 +543,7 @@ Deno.serve(async (request) => {
   };
   const card = buildCard({
     mode,
+    isTest: body.test,
     date,
     submitted: submittedEntries.length,
     participants: members.length,
@@ -509,13 +554,6 @@ Deno.serve(async (request) => {
     projectGroups,
     social,
   });
-  if (body.test && mode === "review") {
-    card.header.title.content = `【测试】跟进台｜${date} 今日回看`;
-    const note = card.elements.at(-1);
-    if (note?.tag === "note") {
-      note.elements[0].content = "测试消息 · 不影响今天 22:00 正式提醒";
-    }
-  }
   if (body.dryRun) return json({ ok: true, dryRun: true, summary, card });
   if (body.action === "validate") {
     return json({
