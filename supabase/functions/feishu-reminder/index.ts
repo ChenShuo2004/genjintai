@@ -7,7 +7,20 @@ const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const APP_ID = Deno.env.get("FEISHU_APP_ID") || "";
 const APP_SECRET = Deno.env.get("FEISHU_APP_SECRET") || "";
 const CHAT_ID = Deno.env.get("FEISHU_CHAT_ID") || "";
-const CHAT_NAME = Deno.env.get("FEISHU_CHAT_NAME") || "";
+const decodeBase64Utf8 = (value: string) => {
+  if (!value) return "";
+  try {
+    return new TextDecoder().decode(
+      Uint8Array.from(atob(value), (character) => character.charCodeAt(0)),
+    );
+  } catch {
+    return "";
+  }
+};
+const CHAT_NAME =
+  decodeBase64Utf8(Deno.env.get("FEISHU_CHAT_NAME_B64") || "") ||
+  Deno.env.get("FEISHU_CHAT_NAME") ||
+  "";
 const CRON_SECRET = Deno.env.get("CRON_SECRET") || "";
 const REVIEW_MEMBER_ID = Deno.env.get("FEISHU_REVIEW_MEMBER_ID") || "observer-thinking";
 
@@ -99,7 +112,13 @@ const syncMemberLinks = async (
   } while (pageToken);
 
   const links = members.flatMap((member) => {
-    const matched = groupMembers.find((item) => item.name.trim() === member.name.trim());
+    const targetName = member.name.trim();
+    const matched = groupMembers.find((item) => {
+      const groupName = item.name.trim();
+      return groupName === targetName ||
+        groupName.startsWith(`${targetName}【`) ||
+        groupName.endsWith(targetName);
+    });
     return matched
       ? [{
           member_id: member.id,
@@ -113,7 +132,10 @@ const syncMemberLinks = async (
     const { error } = await supabase.from("feishu_member_links").upsert(links);
     if (error) throw error;
   }
-  return links as Link[];
+  return {
+    links: links as Link[],
+    groupMemberNames: groupMembers.map((member) => member.name).filter(Boolean),
+  };
 };
 
 const mentionNames = (members: Member[], links: Link[]) =>
@@ -310,6 +332,7 @@ Deno.serve(async (request) => {
   }));
 
   let links: Link[] = [];
+  let groupMemberNames: string[] = [];
   let syncWarning = "";
   let targetChatId = CHAT_ID;
   if (!body.dryRun) {
@@ -322,7 +345,9 @@ Deno.serve(async (request) => {
       return json({ error: message }, 503);
     }
     try {
-      links = await syncMemberLinks(token, supabase, allMembers, targetChatId);
+      const syncResult = await syncMemberLinks(token, supabase, allMembers, targetChatId);
+      links = syncResult.links;
+      groupMemberNames = syncResult.groupMemberNames;
     } catch (error) {
       syncWarning = error instanceof Error ? error.message : String(error);
       const { data } = await supabase.from("feishu_member_links").select("*");
@@ -363,6 +388,7 @@ Deno.serve(async (request) => {
         memberId: link.member_id,
         feishuName: link.feishu_name,
       })),
+      groupMemberNames,
       summary,
       card,
     });
