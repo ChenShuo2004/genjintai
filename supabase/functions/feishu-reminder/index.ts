@@ -266,7 +266,6 @@ const buildCard = ({
       },
       header: {
         template: "green",
-        padding: "12px 16px",
         title: {
           tag: "plain_text",
           content: `${isTest ? "【测试】" : ""}跟进台｜${date} 今日回看`,
@@ -274,7 +273,6 @@ const buildCard = ({
       },
       body: {
         direction: "vertical",
-        padding: "16px",
         elements: [
           {
             tag: "markdown",
@@ -289,26 +287,23 @@ const buildCard = ({
             margin: "0px 0px 8px 0px",
           },
           ...progressRows,
-          { tag: "divider", margin: "10px 0px" },
           {
             tag: "markdown",
             content: `**长期事项推进**\n${projectText}`,
             text_size: "normal_v2",
-            margin: "0px",
+            margin: "12px 0px 0px 0px",
           },
-          { tag: "divider", margin: "10px 0px" },
           {
             tag: "markdown",
             content: `**未解决卡点**\n${blockerText}`,
             text_size: "normal_v2",
-            margin: "0px",
+            margin: "12px 0px 0px 0px",
           },
-          { tag: "divider", margin: "10px 0px" },
           {
             tag: "markdown",
             content: `**自媒体数据**\n发布 ${social.posts} 条　·　曝光 ${social.exposure.toLocaleString("zh-CN")}　·　互动 ${social.engagement.toLocaleString("zh-CN")}　·　涨粉 ${social.followers}`,
             text_size: "normal_v2",
-            margin: "0px 0px 12px 0px",
+            margin: "12px 0px",
           },
           {
             tag: "button",
