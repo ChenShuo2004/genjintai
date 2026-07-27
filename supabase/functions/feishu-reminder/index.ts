@@ -320,8 +320,8 @@ const buildCard = ({
           {
             tag: "markdown",
             content: isTest
-              ? "测试消息 · 不影响今天 22:00 正式提醒"
-              : "每天 22:00 发送到火华与思考中的回看群",
+              ? "测试消息 · 不影响今天 22:30 正式提醒"
+              : "每天 22:30 发送到火华与思考中的回看群",
             text_size: "notation",
             margin: "12px 0px 0px 0px",
           },
@@ -406,7 +406,7 @@ Deno.serve(async (request) => {
     return json({ error: "21:00 飞书应用或填写提醒群配置缺失" }, 503);
   }
   if (!body.dryRun && (mode === "review" || body.action === "activate") && !REVIEW_WEBHOOK_URL) {
-    return json({ error: "22:00 回看群自定义机器人 Webhook 尚未配置" }, 503);
+    return json({ error: "22:30 回看群自定义机器人 Webhook 尚未配置" }, 503);
   }
 
   const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
@@ -584,7 +584,7 @@ Deno.serve(async (request) => {
   if (body.action === "activate") {
     if (!REVIEW_WEBHOOK_URL) {
       return json({
-        error: "22:00 回看群 Webhook 尚未配置，未启用回看定时任务",
+        error: "22:30 回看群 Webhook 尚未配置，未启用回看定时任务",
       }, 409);
     }
     const { error } = await supabase.rpc("configure_feishu_reminder_cron", {
@@ -596,7 +596,7 @@ Deno.serve(async (request) => {
       activated: true,
       schedule: [
         "每天 21:00 Asia/Shanghai：群内填写提醒",
-        "每天 22:00 Asia/Shanghai：自定义机器人发送到独立回看群",
+        "每天 22:30 Asia/Shanghai：自定义机器人发送到独立回看群",
       ],
       targetChatName: CHAT_NAME,
       targetChatId,
@@ -607,7 +607,7 @@ Deno.serve(async (request) => {
   }
   if (mode === "review" && !REVIEW_WEBHOOK_URL) {
     return json({
-      error: "尚未配置 22:00 回看群 Webhook",
+      error: "尚未配置 22:30 回看群 Webhook",
       summary,
     }, 503);
   }
@@ -616,7 +616,7 @@ Deno.serve(async (request) => {
     : [{
         member_id: "review-group",
         feishu_open_id: "review-webhook",
-        feishu_name: "22:00 回看群",
+        feishu_name: "22:30 回看群",
       }];
   const token = mode === "fill" ? await getTenantToken() : "";
   const results: Array<Record<string, unknown>> = [];
