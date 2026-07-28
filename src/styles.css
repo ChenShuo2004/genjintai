@@ -1471,6 +1471,32 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .template-context-list p { margin: 0; color: #333b35; font-size: 13px; line-height: 1.6; white-space: pre-wrap; }
 .template-open-blockers { border-color: #ecd7ca; background: #fff8f4; }
 .template-open-blockers .template-context-title { color: #a2533b; }
+.template-context-list .template-blocker-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.template-blocker-item > div { min-width: 0; flex: 1; }
+.template-blocker-item > button {
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 0 11px;
+  border: 1px solid #e4c3b2;
+  border-radius: 8px;
+  background: #fff9f5;
+  color: #914d37;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.template-blocker-item > button:hover { border-color: #c78e73; background: #fff2ea; }
+.template-blocker-item > button:focus-visible {
+  outline: 3px solid rgba(162, 83, 59, .18);
+  outline-offset: 2px;
+}
 .template-field {
   position: relative;
   min-height: 116px;
@@ -2128,6 +2154,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   .template-context-list p,
   .template-field > div > p,
   .template-work-list p { font-size: 15px; }
+  .template-context-list .template-blocker-item { align-items: stretch; flex-direction: column; }
+  .template-blocker-item > button { align-self: flex-start; min-height: 40px; font-size: 13px; }
   .template-field blockquote,
   .template-social-list p { font-size: 13px; }
 }

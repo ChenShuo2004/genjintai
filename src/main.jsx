@@ -3356,7 +3356,7 @@ function HistoryPage({ openMember, entries, currentMember }) {
   );
 }
 
-function EntryTemplateModal({ member, onClose }) {
+function EntryTemplateModal({ member, onClose, currentMember, onOpenBlocker }) {
   if (!member) return null;
   const entry = member.entry;
   const longTermItems = readLongTermItems();
@@ -3441,13 +3441,28 @@ function EntryTemplateModal({ member, onClose }) {
                   const assignee = members.find(
                     (item) => String(item.id) === String(blockerEntry.blockerAssigneeId)
                   );
+                  const canManageBlocker =
+                    currentMember?.isObserver ||
+                    String(currentMember?.id) === String(blockerEntry.memberId) ||
+                    String(currentMember?.id) === String(blockerEntry.blockerAssigneeId);
                   return (
-                    <article key={`${blockerEntry.memberId}:${blockerEntry.date}`}>
-                      <small>
-                        提出于 {formatShortDate(blockerEntry.date)}
-                        {assignee ? ` · 需要 ${assignee.name} 协助` : " · 自己处理中"}
-                      </small>
-                      <p>{blockerEntry.blockerDescription || "未填写具体卡点"}</p>
+                    <article
+                      className="template-blocker-item"
+                      key={`${blockerEntry.memberId}:${blockerEntry.date}`}
+                    >
+                      <div>
+                        <small>
+                          提出于 {formatShortDate(blockerEntry.date)}
+                          {assignee ? ` · 需要 ${assignee.name} 协助` : " · 自己处理中"}
+                        </small>
+                        <p>{blockerEntry.blockerDescription || "未填写具体卡点"}</p>
+                      </div>
+                      {canManageBlocker && onOpenBlocker && (
+                        <button type="button" onClick={() => onOpenBlocker(blockerEntry)}>
+                          处理卡点
+                          <ChevronRight size={14} />
+                        </button>
+                      )}
                     </article>
                   );
                 })}
@@ -4482,7 +4497,18 @@ function App() {
         }}
         onBlockerAction={changeBlockerState}
       />
-      <EntryTemplateModal member={templateMember} onClose={() => setTemplateMember(null)} />
+      <EntryTemplateModal
+        member={templateMember}
+        currentMember={currentMember}
+        onClose={() => setTemplateMember(null)}
+        onOpenBlocker={(entry) => {
+          const detailMember = buildDashboardMembers([entry]).find(
+            (member) => String(member.id) === String(entry.memberId)
+          );
+          setTemplateMember(null);
+          if (detailMember) setDrawerMember(detailMember);
+        }}
+      />
       {observerEditingEntry && (
         <ObserverEntryEditor
           entry={observerEditingEntry}
