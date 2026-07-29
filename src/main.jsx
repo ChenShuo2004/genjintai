@@ -95,6 +95,12 @@ const formatDateKey = (date) => {
   return `${year}-${month}-${day}`;
 };
 
+const defaultDashboardDateForMember = (member) => {
+  const date = new Date();
+  if (member?.isObserver) date.setDate(date.getDate() - 1);
+  return formatDateKey(date);
+};
+
 const formatTime = (date) =>
   date.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
 
@@ -3976,7 +3982,9 @@ function App() {
   const [entryRevision, setEntryRevision] = useState(0);
   const [longTermItems, setLongTermItems] = useState(readLongTermItems);
   const [socialAccounts, setSocialAccounts] = useState(readSocialAccounts);
-  const [dashboardDate, setDashboardDate] = useState(formatDateKey(new Date()));
+  const [dashboardDate, setDashboardDate] = useState(
+    () => defaultDashboardDateForMember(initialMember)
+  );
   const [deletedEntities, setDeletedEntities] = useState([]);
   const [teamNotifications, setTeamNotifications] = useState([]);
   const [syncState, setSyncState] = useState({
@@ -4266,6 +4274,7 @@ function App() {
   const loginAsMember = (member) => {
     window.localStorage.setItem(MEMBER_STORAGE_KEY, String(member.id));
     setCurrentMember(member);
+    setDashboardDate(defaultDashboardDateForMember(member));
     setPage(requestedPageForMember(member) || (member.isObserver ? "dashboard" : "entry"));
     window.scrollTo({ top: 0 });
   };
