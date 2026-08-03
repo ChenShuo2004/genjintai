@@ -116,7 +116,7 @@ Deno.serve(async (request) => {
       p_cron_secret: CRON_SECRET,
     });
     if (error) return json({ error: error.message }, 500);
-    return json({ ok: true, schedule: "每 15 分钟同步当天网站数据" });
+    return json({ ok: true, schedule: "每天 21:00（Asia/Shanghai）同步当天网站数据" });
   }
 
   const requestedDays = Math.max(1, Math.min(31, Math.floor(asNumber(body.days) || 1)));

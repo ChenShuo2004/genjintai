@@ -1212,9 +1212,11 @@ function Dashboard({
   const [, currentMonth, currentDay] = selectedDate.split("-");
   const isToday = selectedDate === formatDateKey(new Date());
   const selectedWebsiteMetric = useMemo(
-    () => websiteMetrics.find((row) => row.date === selectedDate),
+    () => websiteMetrics.find((row) => row.date === selectedDate)
+      || websiteMetrics.filter((row) => row.date <= selectedDate).at(-1),
     [websiteMetrics, selectedDate]
   );
+  const websiteMetricUsesEarlierDate = Boolean(selectedWebsiteMetric && selectedWebsiteMetric.date !== selectedDate);
   useEffect(() => {
     let active = true;
     const loadWebsiteMetric = async () => {
@@ -1318,10 +1320,10 @@ function Dashboard({
           type="button"
           className="stat-card stat-action website-stat-card"
           onClick={() => setPage("websiteAnalytics")}
-          aria-label={`${isToday ? "今日" : "当天"}网站访问：PV ${selectedWebsiteMetric?.pv || 0}，UV ${selectedWebsiteMetric?.uv || 0}。查看网站趋势`}
+          aria-label={`${selectedWebsiteMetric ? `${formatShortDate(selectedWebsiteMetric.date)}网站访问` : "网站访问"}：PV ${selectedWebsiteMetric?.pv || 0}，UV ${selectedWebsiteMetric?.uv || 0}。查看网站趋势`}
         >
           <div className="stat-head">
-            <span>{isToday ? "今日" : "当天"}网站访问</span>
+            <span>{websiteMetricUsesEarlierDate ? `网站访问 · ${formatShortDate(selectedWebsiteMetric.date)}` : `${isToday ? "今日" : "当天"}网站访问`}</span>
             <span className="stat-icon"><BarChart3 size={17} /></span>
           </div>
           <div className="website-stat-values">
@@ -1330,7 +1332,7 @@ function Dashboard({
             <span><strong>{formatAnalyticsNumber(selectedWebsiteMetric?.uv)}</strong><small>UV</small></span>
           </div>
           <div className="stat-note">
-            <span>{selectedWebsiteMetric ? "每 15 分钟同步" : "这天暂无网站数据"}</span>
+            <span>{selectedWebsiteMetric ? "每日 21:00 更新" : "暂无已同步网站数据"}</span>
             <span className="stat-link">查看趋势 <ChevronRight size={12} /></span>
           </div>
         </button>
