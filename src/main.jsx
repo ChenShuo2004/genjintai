@@ -2932,6 +2932,7 @@ const formatAnalyticsDuration = (seconds) => {
 function WebsiteAnalyticsPage() {
   const [metrics, setMetrics] = useState([]);
   const [rangeMode, setRangeMode] = useState("7");
+  const [detailDays, setDetailDays] = useState(15);
   const [chartMode, setChartMode] = useState("traffic");
   const [loadState, setLoadState] = useState("loading");
   const [errorMessage, setErrorMessage] = useState("");
@@ -2999,6 +3000,35 @@ function WebsiteAnalyticsPage() {
       conversionCount: sum("conversionCount"),
     };
   }, [visibleMetrics, rangeMode]);
+  const detailMetrics = useMemo(() => metrics.slice(-detailDays), [metrics, detailDays]);
+  const productRankings = useMemo(() => {
+    const products = new Map();
+    const readStepValue = (step) => Number(
+      step?.uv ?? step?.users ?? step?.userCount ?? step?.count ?? step?.eventCount ?? step?.events ?? 0
+    ) || 0;
+    visibleMetrics.forEach((row) => {
+      const funnels = Array.isArray(row.rawPayload?.funnels) ? row.rawPayload.funnels : [];
+      funnels.forEach((funnel) => {
+        const name = funnel.productName || funnel.name || funnel.productSlug || funnel.slug || "未命名产品";
+        const key = String(funnel.productId || funnel.productSlug || name);
+        const steps = Array.isArray(funnel.steps) ? funnel.steps : [];
+        const entered = readStepValue(steps[0]) || Number(funnel.enteredUv || funnel.totalUv || 0);
+        const completed = readStepValue(steps.at(-1)) || Number(funnel.completedUv || funnel.completionUv || 0);
+        const current = products.get(key) || { key, name, entered: 0, completed: 0 };
+        current.entered += entered;
+        current.completed += completed;
+        products.set(key, current);
+      });
+    });
+    return [...products.values()]
+      .map((item) => ({
+        ...item,
+        conversionRate: item.entered ? Math.min(100, (item.completed / item.entered) * 100) : 0,
+      }))
+      .sort((a, b) => b.completed - a.completed || b.entered - a.entered)
+      .slice(0, 10);
+  }, [visibleMetrics]);
+  const productRankMax = Math.max(1, ...productRankings.map((item) => item.completed || item.entered));
   const chartData = useMemo(
     () => visibleMetrics.map((row) => ({
       ...row,
@@ -3137,37 +3167,69 @@ function WebsiteAnalyticsPage() {
           </div>
         </section>
 
-        <section className="website-table-card section-card">
-          <div className="section-heading compact">
-            <div>
-              <h2>每日明细</h2>
-              <p>当前展示{rangeLabel}，与上方数字和趋势使用同一范围。</p>
+        <div className="website-insights-grid">
+          <section className="website-product-card section-card">
+            <div className="section-heading compact">
+              <div>
+                <h2>产品数值排行</h2>
+                <p>按{rangeLabel}产品漏斗完成量排序。</p>
+              </div>
             </div>
-          </div>
-          <div className="website-table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>日期</th><th>PV</th><th>UV</th><th>IP</th><th>跳出率</th><th>平均时长</th><th>注册</th><th>转化</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[...visibleMetrics].reverse().map((row) => (
-                  <tr key={row.date}>
-                    <td>{formatShortDate(row.date)}</td>
-                    <td>{formatAnalyticsNumber(row.pv)}</td>
-                    <td>{formatAnalyticsNumber(row.uv)}</td>
-                    <td>{formatAnalyticsNumber(row.ipCount)}</td>
-                    <td>{(row.bounceRate * 100).toFixed(1)}%</td>
-                    <td>{formatAnalyticsDuration(row.avgDurationSeconds)}</td>
-                    <td>{formatAnalyticsNumber(row.registrationCount)}</td>
-                    <td>{formatAnalyticsNumber(row.conversionCount)}</td>
-                  </tr>
+            {productRankings.length ? (
+              <div className="website-product-ranking">
+                {productRankings.map((item, index) => (
+                  <article key={item.key}>
+                    <span className="product-rank-number">{String(index + 1).padStart(2, "0")}</span>
+                    <div className="product-rank-copy">
+                      <div><strong>{item.name}</strong><span>{item.conversionRate.toFixed(1)}%</span></div>
+                      <div className="product-rank-track"><i style={{ width: `${Math.max(4, ((item.completed || item.entered) / productRankMax) * 100)}%` }} /></div>
+                      <p>进入 {formatAnalyticsNumber(item.entered)} · 完成 {formatAnalyticsNumber(item.completed)}</p>
+                    </div>
+                  </article>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
+              </div>
+            ) : (
+              <div className="website-product-empty">
+                <Target size={22} />
+                <strong>所选范围暂无产品漏斗数据</strong>
+                <span>产品产生访问或完成记录后，会按真实数值出现在这里。</span>
+              </div>
+            )}
+          </section>
+
+          <section className="website-table-card section-card">
+            <div className="section-heading compact website-detail-heading">
+              <div>
+                <h2>每日明细</h2>
+                <p>默认最近 15 天，可单独切换查看范围。</p>
+              </div>
+              <div className="segmented" aria-label="每日明细范围">
+                {[7, 15, 30].map((days) => (
+                  <button key={days} type="button" className={detailDays === days ? "active" : ""} onClick={() => setDetailDays(days)}>{days} 天</button>
+                ))}
+              </div>
+            </div>
+            <div className="website-table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>日期</th><th>访问</th><th>质量</th><th>增长</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...detailMetrics].reverse().map((row) => (
+                    <tr key={row.date}>
+                      <td>{formatShortDate(row.date)}</td>
+                      <td><strong>PV {formatAnalyticsNumber(row.pv)}</strong><span>UV {formatAnalyticsNumber(row.uv)} · IP {formatAnalyticsNumber(row.ipCount)}</span></td>
+                      <td><strong>{(row.bounceRate * 100).toFixed(1)}%</strong><span>{formatAnalyticsDuration(row.avgDurationSeconds)}</span></td>
+                      <td><strong>注册 {formatAnalyticsNumber(row.registrationCount)}</strong><span>转化 {formatAnalyticsNumber(row.conversionCount)}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
       </>
     );
   };

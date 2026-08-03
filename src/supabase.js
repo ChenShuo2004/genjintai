@@ -167,7 +167,7 @@ export const fetchWebsiteMetrics = async ({ days = 30 } = {}) => {
   const fromKey = `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, "0")}-${String(from.getDate()).padStart(2, "0")}`;
   const rows = await supabase
     .from("website_metrics")
-    .select("metric_date,pv,uv,ip_count,session_count,bounce_rate,avg_duration_seconds,registration_count,conversion_count,synced_at")
+    .select("metric_date,pv,uv,ip_count,session_count,bounce_rate,avg_duration_seconds,registration_count,conversion_count,synced_at,raw_payload")
     .gte("metric_date", fromKey)
     .order("metric_date", { ascending: true });
   return unwrap(rows).map((row) => ({
@@ -181,6 +181,7 @@ export const fetchWebsiteMetrics = async ({ days = 30 } = {}) => {
     registrationCount: Number(row.registration_count || 0),
     conversionCount: Number(row.conversion_count || 0),
     syncedAt: row.synced_at,
+    rawPayload: row.raw_payload || {},
   }));
 };
 

@@ -39,7 +39,8 @@ const asNumber = (value: unknown) => {
 
 const fetchMetric = async (date: string) => {
   const url = new URL(API_URL);
-  url.searchParams.set("modules", "overview");
+  url.searchParams.set("modules", "overview,funnels");
+  url.searchParams.set("funnelLimit", "12");
   url.searchParams.set("range", "custom");
   url.searchParams.set("from", date);
   url.searchParams.set("to", date);
@@ -68,7 +69,7 @@ const fetchMetric = async (date: string) => {
     conversion_count: Math.round(asNumber(traffic.conversionCountCompatible)),
     source_updated_at: new Date().toISOString(),
     synced_at: new Date().toISOString(),
-    raw_payload: { range: payload.range, traffic },
+    raw_payload: { range: payload.range, traffic, funnels: payload.funnels || [] },
   };
 };
 
