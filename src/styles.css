@@ -2189,6 +2189,10 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   border: 1px solid var(--line); border-radius: 12px; background: var(--card);
 }
 .website-range-toolbar > span { color: var(--muted); font-size: 11px; font-weight: 650; }
+.website-range-notice {
+  display: flex; align-items: center; gap: 7px; padding: 10px 12px; border: 1px solid #d8e1d9;
+  border-radius: 10px; background: #f3f7f2; color: var(--moss); font-size: 12px;
+}
 .website-primary-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .website-primary-metrics article {
   min-height: 132px; padding: 18px; border: 1px solid var(--line); border-radius: 15px; background: var(--card);

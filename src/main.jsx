@@ -2978,13 +2978,17 @@ function WebsiteAnalyticsPage() {
     date.setDate(date.getDate() - 1);
     return formatDateKey(date);
   }, []);
+  const todayKey = useMemo(() => formatDateKey(new Date()), []);
   const visibleMetrics = useMemo(
-    () => rangeMode === "yesterday"
-      ? metrics.filter((row) => row.date === yesterdayKey)
-      : metrics.slice(-Number(rangeMode)),
-    [metrics, rangeMode, yesterdayKey]
+    () => rangeMode === "today"
+      ? metrics.filter((row) => row.date === todayKey)
+      : rangeMode === "yesterday"
+        ? metrics.filter((row) => row.date === yesterdayKey)
+        : metrics.slice(-Number(rangeMode)),
+    [metrics, rangeMode, todayKey, yesterdayKey]
   );
-  const rangeLabel = rangeMode === "yesterday" ? "昨天" : `最近 ${rangeMode} 天`;
+  const rangeLabel = rangeMode === "today" ? "今天" : rangeMode === "yesterday" ? "昨天" : `最近 ${rangeMode} 天`;
+  const isSingleDayRange = rangeMode === "today" || rangeMode === "yesterday";
   const rangeSummary = useMemo(() => {
     const count = visibleMetrics.length;
     const sum = (key) => visibleMetrics.reduce((total, row) => total + Number(row[key] || 0), 0);
@@ -2993,15 +2997,15 @@ function WebsiteAnalyticsPage() {
       : 0;
     return {
       pv: sum("pv"),
-      uv: rangeMode === "yesterday" ? sum("uv") : Math.round(average("uv")),
-      ipCount: rangeMode === "yesterday" ? sum("ipCount") : Math.round(average("ipCount")),
+      uv: isSingleDayRange ? sum("uv") : Math.round(average("uv")),
+      ipCount: isSingleDayRange ? sum("ipCount") : Math.round(average("ipCount")),
       sessionCount: sum("sessionCount"),
       bounceRate: average("bounceRate"),
       avgDurationSeconds: average("avgDurationSeconds"),
       registrationCount: sum("registrationCount"),
       conversionCount: sum("conversionCount"),
     };
-  }, [visibleMetrics, rangeMode]);
+  }, [visibleMetrics, isSingleDayRange]);
   const detailMetrics = useMemo(() => metrics.slice(-detailDays), [metrics, detailDays]);
   const productRankings = useMemo(() => {
     const products = new Map();
@@ -3095,10 +3099,10 @@ function WebsiteAnalyticsPage() {
       <>
         <section className="website-primary-metrics" aria-label={`${rangeLabel}网站指标`}>
           {[
-            { label: rangeMode === "yesterday" ? "昨天浏览量 PV" : `${rangeLabel}累计 PV`, value: formatAnalyticsNumber(rangeSummary.pv), note: "页面被浏览的总次数" },
-            { label: rangeMode === "yesterday" ? "昨天访客数 UV" : `${rangeLabel}日均 UV`, value: formatAnalyticsNumber(rangeSummary.uv), note: rangeMode === "yesterday" ? "当天去重访问人数" : "按天观察访客规模" },
-            { label: rangeMode === "yesterday" ? "昨天注册人数" : `${rangeLabel}注册`, value: formatAnalyticsNumber(rangeSummary.registrationCount), note: "所选范围完成注册的人数" },
-            { label: rangeMode === "yesterday" ? "昨天转化次数" : `${rangeLabel}转化`, value: formatAnalyticsNumber(rangeSummary.conversionCount), note: "所选范围的兼容转化次数" },
+            { label: isSingleDayRange ? `${rangeLabel}浏览量 PV` : `${rangeLabel}累计 PV`, value: formatAnalyticsNumber(rangeSummary.pv), note: "页面被浏览的总次数" },
+            { label: isSingleDayRange ? `${rangeLabel}访客数 UV` : `${rangeLabel}日均 UV`, value: formatAnalyticsNumber(rangeSummary.uv), note: isSingleDayRange ? "当天去重访问人数" : "按天观察访客规模" },
+            { label: `${rangeLabel}注册人数`, value: formatAnalyticsNumber(rangeSummary.registrationCount), note: "所选范围完成注册的人数" },
+            { label: `${rangeLabel}转化次数`, value: formatAnalyticsNumber(rangeSummary.conversionCount), note: "所选范围的兼容转化次数" },
           ].map((item) => (
             <article key={item.label}>
               <span>{item.label}</span>
@@ -3109,8 +3113,8 @@ function WebsiteAnalyticsPage() {
         </section>
 
         <section className="website-secondary-metrics section-card">
-          <div><span>{rangeMode === "yesterday" ? "IP 数" : "日均 IP"}</span><strong>{formatAnalyticsNumber(rangeSummary.ipCount)}</strong></div>
-          <div><span>{rangeMode === "yesterday" ? "会话数" : "会话总数"}</span><strong>{formatAnalyticsNumber(rangeSummary.sessionCount)}</strong></div>
+          <div><span>{isSingleDayRange ? "IP 数" : "日均 IP"}</span><strong>{formatAnalyticsNumber(rangeSummary.ipCount)}</strong></div>
+          <div><span>{isSingleDayRange ? "会话数" : "会话总数"}</span><strong>{formatAnalyticsNumber(rangeSummary.sessionCount)}</strong></div>
           <div><span>平均跳出率</span><strong>{(rangeSummary.bounceRate * 100).toFixed(1)}%</strong></div>
           <div><span>平均访问时长</span><strong>{formatAnalyticsDuration(rangeSummary.avgDurationSeconds)}</strong></div>
         </section>
@@ -3258,6 +3262,7 @@ function WebsiteAnalyticsPage() {
         <span>查看范围</span>
         <div className="segmented">
           {[
+            ["today", "今天"],
             ["yesterday", "昨天"],
             ["7", "最近 7 天"],
             ["30", "最近 30 天"],
@@ -3266,6 +3271,9 @@ function WebsiteAnalyticsPage() {
           ))}
         </div>
       </div>
+      {rangeMode === "today" && !visibleMetrics.length && loadState === "ready" && (
+        <div className="website-range-notice"><Clock3 size={15} /> 今天数据将在 21:00 同步，完成后页面会自动更新。</div>
+      )}
       {errorMessage && metrics.length > 0 && <div className="website-inline-warning">{errorMessage}</div>}
       {renderContent()}
     </div>
