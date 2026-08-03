@@ -160,6 +160,39 @@ export const fetchDailyEntriesPage = async ({
   return unwrap(await query).map(withMetadata);
 };
 
+export const fetchWebsiteMetrics = async ({ days = 30 } = {}) => {
+  if (!supabase) return [];
+  const from = new Date();
+  from.setDate(from.getDate() - Math.max(1, days - 1));
+  const fromKey = `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, "0")}-${String(from.getDate()).padStart(2, "0")}`;
+  const rows = await supabase
+    .from("website_metrics")
+    .select("metric_date,pv,uv,ip_count,session_count,bounce_rate,avg_duration_seconds,registration_count,conversion_count,synced_at")
+    .gte("metric_date", fromKey)
+    .order("metric_date", { ascending: true });
+  return unwrap(rows).map((row) => ({
+    date: row.metric_date,
+    pv: Number(row.pv || 0),
+    uv: Number(row.uv || 0),
+    ipCount: Number(row.ip_count || 0),
+    sessionCount: Number(row.session_count || 0),
+    bounceRate: Number(row.bounce_rate || 0),
+    avgDurationSeconds: Number(row.avg_duration_seconds || 0),
+    registrationCount: Number(row.registration_count || 0),
+    conversionCount: Number(row.conversion_count || 0),
+    syncedAt: row.synced_at,
+  }));
+};
+
+export const subscribeToWebsiteMetrics = (onChange, onStatus) => {
+  if (!supabase) return () => {};
+  const channel = supabase
+    .channel("genjintai-website-metrics")
+    .on("postgres_changes", { event: "*", schema: "public", table: "website_metrics" }, onChange)
+    .subscribe((status, error) => onStatus?.(status, error));
+  return () => supabase.removeChannel(channel);
+};
+
 export const subscribeToCloudChanges = (onChange, onStatus) => {
   if (!supabase) return () => {};
   const channel = supabase

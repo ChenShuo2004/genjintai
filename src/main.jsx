@@ -6,6 +6,7 @@ import {
   AlertCircle,
   ArrowRight,
   Bell,
+  BarChart3,
   CalendarDays,
   Check,
   CheckCircle2,
@@ -34,12 +35,24 @@ import {
   X,
 } from "lucide-react";
 import {
+  CartesianGrid,
+  Legend,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import {
   fetchCloudSnapshot,
+  fetchWebsiteMetrics,
   getAuditHistory,
   isSupabaseConfigured,
   markTeamNotificationRead,
   restoreEntity,
   subscribeToCloudChanges,
+  subscribeToWebsiteMetrics,
   updateBlockerState,
 } from "./supabase";
 import {
@@ -564,6 +577,7 @@ function Sidebar({ page, setPage, mobileOpen, setMobileOpen, currentMember, onSw
     { id: "entry", label: "填写进度", icon: PenLine },
     { id: "longTerm", label: "长期事项", icon: Target },
     { id: "socialAccounts", label: "自媒体账户", icon: Link2 },
+    { id: "websiteAnalytics", label: "网站数据", icon: BarChart3 },
     { id: "history", label: "历史记录", icon: History },
     { id: "recycle", label: "回收站", icon: Trash2 },
   ].filter((item) => !(currentMember.isObserver && item.id === "entry"));
@@ -629,6 +643,7 @@ function MobileNavigation({ page, setPage, currentMember }) {
         { id: "dashboard", label: "总览", icon: LayoutDashboard },
         { id: "longTerm", label: "事项", icon: Target },
         { id: "socialAccounts", label: "账户", icon: Link2 },
+        { id: "websiteAnalytics", label: "网站", icon: BarChart3 },
         { id: "history", label: "记录", icon: History },
         { id: "recycle", label: "回收站", icon: Trash2 },
       ]
@@ -637,6 +652,7 @@ function MobileNavigation({ page, setPage, currentMember }) {
         { id: "entry", label: "填写", icon: PenLine },
         { id: "longTerm", label: "事项", icon: Target },
         { id: "socialAccounts", label: "账户", icon: Link2 },
+        { id: "websiteAnalytics", label: "网站", icon: BarChart3 },
         { id: "history", label: "记录", icon: History },
       ];
   return (
@@ -685,6 +701,7 @@ function Topbar({
     history: "历史记录",
     longTerm: "长期事项",
     socialAccounts: "自媒体账户",
+    websiteAnalytics: "网站数据",
     recycle: "回收站",
   };
   const entryState =
@@ -2857,6 +2874,262 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
   );
 }
 
+const formatAnalyticsNumber = (value) => Number(value || 0).toLocaleString("zh-CN");
+
+const formatAnalyticsDuration = (seconds) => {
+  const totalSeconds = Math.max(0, Math.round(Number(seconds || 0)));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const remainingSeconds = totalSeconds % 60;
+  return hours > 0
+    ? `${hours}时${String(minutes).padStart(2, "0")}分`
+    : `${minutes}分${String(remainingSeconds).padStart(2, "0")}秒`;
+};
+
+function WebsiteAnalyticsPage() {
+  const [metrics, setMetrics] = useState([]);
+  const [rangeDays, setRangeDays] = useState(7);
+  const [chartMode, setChartMode] = useState("traffic");
+  const [loadState, setLoadState] = useState("loading");
+  const [errorMessage, setErrorMessage] = useState("");
+
+  const loadMetrics = async ({ quiet = false } = {}) => {
+    if (!isSupabaseConfigured) {
+      setLoadState("error");
+      setErrorMessage("云端数据服务尚未配置。");
+      return;
+    }
+    if (!quiet) setLoadState("loading");
+    try {
+      const rows = await fetchWebsiteMetrics({ days: 30 });
+      setMetrics(rows);
+      setLoadState("ready");
+      setErrorMessage("");
+    } catch (error) {
+      setLoadState("error");
+      setErrorMessage(error?.message || "网站数据读取失败，请稍后重试。");
+    }
+  };
+
+  useEffect(() => {
+    loadMetrics();
+    const unsubscribe = subscribeToWebsiteMetrics(
+      () => loadMetrics({ quiet: true }),
+      (status) => {
+        if (status === "CHANNEL_ERROR") setErrorMessage("实时数据连接暂时中断，页面会在重新打开时补拉。");
+      }
+    );
+    const handleFocus = () => loadMetrics({ quiet: true });
+    window.addEventListener("focus", handleFocus);
+    return () => {
+      unsubscribe();
+      window.removeEventListener("focus", handleFocus);
+    };
+  }, []);
+
+  const visibleMetrics = useMemo(() => metrics.slice(-rangeDays), [metrics, rangeDays]);
+  const chartData = useMemo(
+    () => visibleMetrics.map((row) => ({
+      ...row,
+      label: `${Number(row.date.slice(5, 7))}/${Number(row.date.slice(8, 10))}`,
+      bounceRatePercent: Number((row.bounceRate * 100).toFixed(1)),
+      avgDurationMinutes: Number((row.avgDurationSeconds / 60).toFixed(1)),
+    })),
+    [visibleMetrics]
+  );
+  const latest = metrics.at(-1);
+  const chartDefinitions = {
+    traffic: [
+      { key: "pv", label: "浏览量 PV", color: "#3f5547", axis: "left" },
+      { key: "uv", label: "访客数 UV", color: "#d36c47", axis: "left" },
+      { key: "ipCount", label: "IP 数", color: "#6b7f9f", axis: "left" },
+    ],
+    quality: [
+      { key: "bounceRatePercent", label: "跳出率", color: "#d36c47", axis: "left", unit: "%" },
+      { key: "avgDurationMinutes", label: "平均访问分钟", color: "#3f5547", axis: "right", unit: " 分" },
+    ],
+    conversion: [
+      { key: "registrationCount", label: "注册人数", color: "#3f5547", axis: "left" },
+      { key: "conversionCount", label: "转化次数", color: "#d36c47", axis: "left" },
+    ],
+  };
+  const activeLines = chartDefinitions[chartMode];
+
+  const renderContent = () => {
+    if (loadState === "loading") {
+      return (
+        <div className="website-loading" aria-live="polite">
+          <div className="website-loading-row" />
+          <div className="website-loading-chart" />
+        </div>
+      );
+    }
+    if (loadState === "error" && !metrics.length) {
+      return (
+        <section className="website-state-card" role="alert">
+          <AlertCircle size={22} />
+          <div>
+            <strong>暂时无法读取网站数据</strong>
+            <p>{errorMessage}</p>
+          </div>
+          <button type="button" onClick={() => loadMetrics()}><RotateCcw size={16} />重新读取</button>
+        </section>
+      );
+    }
+    if (!metrics.length) {
+      return (
+        <section className="website-state-card">
+          <BarChart3 size={22} />
+          <div>
+            <strong>还没有网站日指标</strong>
+            <p>服务端完成第一次同步后，这里会自动出现趋势和每日明细。</p>
+          </div>
+        </section>
+      );
+    }
+
+    return (
+      <>
+        <section className="website-primary-metrics" aria-label="最新网站指标">
+          {[
+            { label: "浏览量 PV", value: formatAnalyticsNumber(latest.pv), note: "页面被浏览的总次数" },
+            { label: "访客数 UV", value: formatAnalyticsNumber(latest.uv), note: "去重后的访问人数" },
+            { label: "注册人数", value: formatAnalyticsNumber(latest.registrationCount), note: "当天完成注册的人数" },
+            { label: "转化次数", value: formatAnalyticsNumber(latest.conversionCount), note: "兼容口径的转化次数" },
+          ].map((item) => (
+            <article key={item.label}>
+              <span>{item.label}</span>
+              <strong>{item.value}</strong>
+              <p>{item.note}</p>
+            </article>
+          ))}
+        </section>
+
+        <section className="website-secondary-metrics section-card">
+          <div><span>IP 数</span><strong>{formatAnalyticsNumber(latest.ipCount)}</strong></div>
+          <div><span>会话数</span><strong>{formatAnalyticsNumber(latest.sessionCount)}</strong></div>
+          <div><span>跳出率</span><strong>{(latest.bounceRate * 100).toFixed(1)}%</strong></div>
+          <div><span>平均访问时长</span><strong>{formatAnalyticsDuration(latest.avgDurationSeconds)}</strong></div>
+        </section>
+
+        <section className="website-chart-card section-card">
+          <div className="website-chart-heading">
+            <div>
+              <h2>指标趋势</h2>
+              <p>按北京自然日汇总，可切换观察访问、质量和转化。</p>
+            </div>
+            <div className="website-chart-actions">
+              <div className="segmented" aria-label="趋势指标">
+                {[
+                  ["traffic", "访问"],
+                  ["quality", "质量"],
+                  ["conversion", "转化"],
+                ].map(([key, label]) => (
+                  <button key={key} type="button" className={chartMode === key ? "active" : ""} onClick={() => setChartMode(key)}>{label}</button>
+                ))}
+              </div>
+              <div className="segmented" aria-label="趋势范围">
+                {[7, 30].map((days) => (
+                  <button key={days} type="button" className={rangeDays === days ? "active" : ""} onClick={() => setRangeDays(days)}>{days} 天</button>
+                ))}
+              </div>
+            </div>
+          </div>
+          <div className="website-chart" role="img" aria-label={`最近 ${rangeDays} 天网站数据折线图`}>
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={chartData} margin={{ top: 14, right: 12, left: 0, bottom: 0 }}>
+                <CartesianGrid stroke="#e2e5df" vertical={false} />
+                <XAxis dataKey="label" tick={{ fill: "#727a73", fontSize: 12 }} tickLine={false} axisLine={false} />
+                <YAxis yAxisId="left" tick={{ fill: "#727a73", fontSize: 12 }} tickLine={false} axisLine={false} width={48} />
+                {activeLines.some((line) => line.axis === "right") && (
+                  <YAxis yAxisId="right" orientation="right" tick={{ fill: "#727a73", fontSize: 12 }} tickLine={false} axisLine={false} width={48} />
+                )}
+                <Tooltip
+                  contentStyle={{ border: "1px solid #d9ddd7", borderRadius: 10, boxShadow: "0 12px 30px rgba(47, 57, 50, .1)" }}
+                  labelStyle={{ color: "#263129", fontWeight: 700, marginBottom: 6 }}
+                  formatter={(value, name) => {
+                    const suffix = name === "跳出率" ? "%" : name === "平均访问分钟" ? " 分" : "";
+                    return [`${formatAnalyticsNumber(value)}${suffix}`, name];
+                  }}
+                />
+                <Legend iconType="line" wrapperStyle={{ fontSize: 12, paddingTop: 10 }} />
+                {activeLines.map((line) => (
+                  <Line
+                    key={line.key}
+                    yAxisId={line.axis}
+                    type="monotone"
+                    dataKey={line.key}
+                    name={line.label}
+                    stroke={line.color}
+                    strokeWidth={2.5}
+                    dot={{ r: 2.5, fill: line.color, strokeWidth: 0 }}
+                    activeDot={{ r: 5, strokeWidth: 2, stroke: "#fff" }}
+                  />
+                ))}
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+
+        <section className="website-table-card section-card">
+          <div className="section-heading compact">
+            <div>
+              <h2>每日明细</h2>
+              <p>保留最近 30 天，便于发现指标在哪一天发生变化。</p>
+            </div>
+          </div>
+          <div className="website-table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>日期</th><th>PV</th><th>UV</th><th>IP</th><th>跳出率</th><th>平均时长</th><th>注册</th><th>转化</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...metrics].reverse().map((row) => (
+                  <tr key={row.date}>
+                    <td>{formatShortDate(row.date)}</td>
+                    <td>{formatAnalyticsNumber(row.pv)}</td>
+                    <td>{formatAnalyticsNumber(row.uv)}</td>
+                    <td>{formatAnalyticsNumber(row.ipCount)}</td>
+                    <td>{(row.bounceRate * 100).toFixed(1)}%</td>
+                    <td>{formatAnalyticsDuration(row.avgDurationSeconds)}</td>
+                    <td>{formatAnalyticsNumber(row.registrationCount)}</td>
+                    <td>{formatAnalyticsNumber(row.conversionCount)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </>
+    );
+  };
+
+  return (
+    <div className="page website-analytics-page">
+      <div className="page-heading website-page-heading">
+        <div>
+          <div className="eyebrow"><span /> WEBSITE ANALYTICS</div>
+          <h1>网站数据</h1>
+          <p>查看访问、质量和转化的真实变化。</p>
+        </div>
+        {latest && (
+          <div className="website-sync-meta">
+            <Cloud size={16} />
+            <div>
+              <strong>数据日期 {formatShortDate(latest.date)}</strong>
+              <span>最近同步 {new Date(latest.syncedAt).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false })}</span>
+            </div>
+          </div>
+        )}
+      </div>
+      {errorMessage && metrics.length > 0 && <div className="website-inline-warning">{errorMessage}</div>}
+      {renderContent()}
+    </div>
+  );
+}
+
 function HistoryPage({ openMember, entries, currentMember }) {
   const [query, setQuery] = useState("");
   const [dateRange, setDateRange] = useState("7");
@@ -4483,6 +4756,7 @@ function App() {
             currentMember={currentMember}
           />
         )}
+        {page === "websiteAnalytics" && <WebsiteAnalyticsPage />}
         {page === "recycle" && (
           <RecycleBinPage
             deletedEntities={deletedEntities}
