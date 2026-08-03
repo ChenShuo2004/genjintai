@@ -1165,6 +1165,7 @@ function Dashboard({
 }) {
   const [filter, setFilter] = useState("全部");
   const [selectedSocialPlatform, setSelectedSocialPlatform] = useState(null);
+  const [websiteMetrics, setWebsiteMetrics] = useState([]);
   const submittedEntries = useMemo(
     () => todayEntries.filter((entry) => entry.submissionStatus === "submitted"),
     [todayEntries]
@@ -1210,6 +1211,28 @@ function Dashboard({
   );
   const [, currentMonth, currentDay] = selectedDate.split("-");
   const isToday = selectedDate === formatDateKey(new Date());
+  const selectedWebsiteMetric = useMemo(
+    () => websiteMetrics.find((row) => row.date === selectedDate),
+    [websiteMetrics, selectedDate]
+  );
+  useEffect(() => {
+    let active = true;
+    const loadWebsiteMetric = async () => {
+      if (!isSupabaseConfigured) return;
+      try {
+        const rows = await fetchWebsiteMetrics({ days: 30 });
+        if (active) setWebsiteMetrics(rows);
+      } catch {
+        // 首页网站卡片保持安静失败，完整错误状态由网站数据页承接。
+      }
+    };
+    loadWebsiteMetric();
+    const unsubscribe = subscribeToWebsiteMetrics(loadWebsiteMetric);
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
   const filtered = useMemo(() => {
     if (filter === "全部") return dashboardMembers;
     if (filter === "有卡点") return dashboardMembers.filter((member) => member.openBlockers.length);
@@ -1291,6 +1314,26 @@ function Dashboard({
           onClick={() => setPage("longTerm")}
           actionText="打开长期事项"
         />
+        <button
+          type="button"
+          className="stat-card stat-action website-stat-card"
+          onClick={() => setPage("websiteAnalytics")}
+          aria-label={`${isToday ? "今日" : "当天"}网站访问：PV ${selectedWebsiteMetric?.pv || 0}，UV ${selectedWebsiteMetric?.uv || 0}。查看网站趋势`}
+        >
+          <div className="stat-head">
+            <span>{isToday ? "今日" : "当天"}网站访问</span>
+            <span className="stat-icon"><BarChart3 size={17} /></span>
+          </div>
+          <div className="website-stat-values">
+            <span><strong>{formatAnalyticsNumber(selectedWebsiteMetric?.pv)}</strong><small>PV</small></span>
+            <i />
+            <span><strong>{formatAnalyticsNumber(selectedWebsiteMetric?.uv)}</strong><small>UV</small></span>
+          </div>
+          <div className="stat-note">
+            <span>{selectedWebsiteMetric ? "每 15 分钟同步" : "这天暂无网站数据"}</span>
+            <span className="stat-link">查看趋势 <ChevronRight size={12} /></span>
+          </div>
+        </button>
       </section>
 
       <section className="section-card progress-section" id="team-progress">
@@ -2888,7 +2931,7 @@ const formatAnalyticsDuration = (seconds) => {
 
 function WebsiteAnalyticsPage() {
   const [metrics, setMetrics] = useState([]);
-  const [rangeDays, setRangeDays] = useState(7);
+  const [rangeMode, setRangeMode] = useState("7");
   const [chartMode, setChartMode] = useState("traffic");
   const [loadState, setLoadState] = useState("loading");
   const [errorMessage, setErrorMessage] = useState("");
@@ -2927,7 +2970,35 @@ function WebsiteAnalyticsPage() {
     };
   }, []);
 
-  const visibleMetrics = useMemo(() => metrics.slice(-rangeDays), [metrics, rangeDays]);
+  const yesterdayKey = useMemo(() => {
+    const date = new Date();
+    date.setDate(date.getDate() - 1);
+    return formatDateKey(date);
+  }, []);
+  const visibleMetrics = useMemo(
+    () => rangeMode === "yesterday"
+      ? metrics.filter((row) => row.date === yesterdayKey)
+      : metrics.slice(-Number(rangeMode)),
+    [metrics, rangeMode, yesterdayKey]
+  );
+  const rangeLabel = rangeMode === "yesterday" ? "昨天" : `最近 ${rangeMode} 天`;
+  const rangeSummary = useMemo(() => {
+    const count = visibleMetrics.length;
+    const sum = (key) => visibleMetrics.reduce((total, row) => total + Number(row[key] || 0), 0);
+    const average = (key) => count
+      ? visibleMetrics.reduce((total, row) => total + Number(row[key] || 0), 0) / count
+      : 0;
+    return {
+      pv: sum("pv"),
+      uv: rangeMode === "yesterday" ? sum("uv") : Math.round(average("uv")),
+      ipCount: rangeMode === "yesterday" ? sum("ipCount") : Math.round(average("ipCount")),
+      sessionCount: sum("sessionCount"),
+      bounceRate: average("bounceRate"),
+      avgDurationSeconds: average("avgDurationSeconds"),
+      registrationCount: sum("registrationCount"),
+      conversionCount: sum("conversionCount"),
+    };
+  }, [visibleMetrics, rangeMode]);
   const chartData = useMemo(
     () => visibleMetrics.map((row) => ({
       ...row,
@@ -2990,12 +3061,12 @@ function WebsiteAnalyticsPage() {
 
     return (
       <>
-        <section className="website-primary-metrics" aria-label="最新网站指标">
+        <section className="website-primary-metrics" aria-label={`${rangeLabel}网站指标`}>
           {[
-            { label: "浏览量 PV", value: formatAnalyticsNumber(latest.pv), note: "页面被浏览的总次数" },
-            { label: "访客数 UV", value: formatAnalyticsNumber(latest.uv), note: "去重后的访问人数" },
-            { label: "注册人数", value: formatAnalyticsNumber(latest.registrationCount), note: "当天完成注册的人数" },
-            { label: "转化次数", value: formatAnalyticsNumber(latest.conversionCount), note: "兼容口径的转化次数" },
+            { label: rangeMode === "yesterday" ? "昨天浏览量 PV" : `${rangeLabel}累计 PV`, value: formatAnalyticsNumber(rangeSummary.pv), note: "页面被浏览的总次数" },
+            { label: rangeMode === "yesterday" ? "昨天访客数 UV" : `${rangeLabel}日均 UV`, value: formatAnalyticsNumber(rangeSummary.uv), note: rangeMode === "yesterday" ? "当天去重访问人数" : "按天观察访客规模" },
+            { label: rangeMode === "yesterday" ? "昨天注册人数" : `${rangeLabel}注册`, value: formatAnalyticsNumber(rangeSummary.registrationCount), note: "所选范围完成注册的人数" },
+            { label: rangeMode === "yesterday" ? "昨天转化次数" : `${rangeLabel}转化`, value: formatAnalyticsNumber(rangeSummary.conversionCount), note: "所选范围的兼容转化次数" },
           ].map((item) => (
             <article key={item.label}>
               <span>{item.label}</span>
@@ -3006,10 +3077,10 @@ function WebsiteAnalyticsPage() {
         </section>
 
         <section className="website-secondary-metrics section-card">
-          <div><span>IP 数</span><strong>{formatAnalyticsNumber(latest.ipCount)}</strong></div>
-          <div><span>会话数</span><strong>{formatAnalyticsNumber(latest.sessionCount)}</strong></div>
-          <div><span>跳出率</span><strong>{(latest.bounceRate * 100).toFixed(1)}%</strong></div>
-          <div><span>平均访问时长</span><strong>{formatAnalyticsDuration(latest.avgDurationSeconds)}</strong></div>
+          <div><span>{rangeMode === "yesterday" ? "IP 数" : "日均 IP"}</span><strong>{formatAnalyticsNumber(rangeSummary.ipCount)}</strong></div>
+          <div><span>{rangeMode === "yesterday" ? "会话数" : "会话总数"}</span><strong>{formatAnalyticsNumber(rangeSummary.sessionCount)}</strong></div>
+          <div><span>平均跳出率</span><strong>{(rangeSummary.bounceRate * 100).toFixed(1)}%</strong></div>
+          <div><span>平均访问时长</span><strong>{formatAnalyticsDuration(rangeSummary.avgDurationSeconds)}</strong></div>
         </section>
 
         <section className="website-chart-card section-card">
@@ -3028,14 +3099,9 @@ function WebsiteAnalyticsPage() {
                   <button key={key} type="button" className={chartMode === key ? "active" : ""} onClick={() => setChartMode(key)}>{label}</button>
                 ))}
               </div>
-              <div className="segmented" aria-label="趋势范围">
-                {[7, 30].map((days) => (
-                  <button key={days} type="button" className={rangeDays === days ? "active" : ""} onClick={() => setRangeDays(days)}>{days} 天</button>
-                ))}
-              </div>
             </div>
           </div>
-          <div className="website-chart" role="img" aria-label={`最近 ${rangeDays} 天网站数据折线图`}>
+          <div className="website-chart" role="img" aria-label={`${rangeLabel}网站数据折线图`}>
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={chartData} margin={{ top: 14, right: 12, left: 0, bottom: 0 }}>
                 <CartesianGrid stroke="#e2e5df" vertical={false} />
@@ -3075,7 +3141,7 @@ function WebsiteAnalyticsPage() {
           <div className="section-heading compact">
             <div>
               <h2>每日明细</h2>
-              <p>保留最近 30 天，便于发现指标在哪一天发生变化。</p>
+              <p>当前展示{rangeLabel}，与上方数字和趋势使用同一范围。</p>
             </div>
           </div>
           <div className="website-table-wrap">
@@ -3086,7 +3152,7 @@ function WebsiteAnalyticsPage() {
                 </tr>
               </thead>
               <tbody>
-                {[...metrics].reverse().map((row) => (
+                {[...visibleMetrics].reverse().map((row) => (
                   <tr key={row.date}>
                     <td>{formatShortDate(row.date)}</td>
                     <td>{formatAnalyticsNumber(row.pv)}</td>
@@ -3123,6 +3189,18 @@ function WebsiteAnalyticsPage() {
             </div>
           </div>
         )}
+      </div>
+      <div className="website-range-toolbar" aria-label="网站数据查看范围">
+        <span>查看范围</span>
+        <div className="segmented">
+          {[
+            ["yesterday", "昨天"],
+            ["7", "最近 7 天"],
+            ["30", "最近 30 天"],
+          ].map(([key, label]) => (
+            <button key={key} type="button" className={rangeMode === key ? "active" : ""} onClick={() => setRangeMode(key)}>{label}</button>
+          ))}
+        </div>
       </div>
       {errorMessage && metrics.length > 0 && <div className="website-inline-warning">{errorMessage}</div>}
       {renderContent()}

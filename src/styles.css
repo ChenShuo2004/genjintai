@@ -150,7 +150,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .primary-button:disabled { background: #aeb8b0; box-shadow: none; cursor: not-allowed; transform: none; }
 .secondary-button { color: var(--ink); background: var(--paper); border: 1px solid var(--line-strong); }
 .secondary-button:hover { background: #f8f9f6; }
-.stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+.stats-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
 .stat-card { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 17px 18px 15px; }
 .stat-action { width: 100%; text-align: left; cursor: pointer; transition: .18s ease; }
 .stat-action:hover { border-color: #b7c4b9; box-shadow: 0 8px 20px rgba(31,39,32,.06); transform: translateY(-1px); }
@@ -163,6 +163,11 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .stat-value small { font: 500 13px "PingFang SC", sans-serif; color: var(--muted); margin-left: 4px; }
 .stat-note { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #7d867e; font-size: 10px; }
 .stat-link { display: inline-flex; align-items: center; gap: 1px; color: var(--moss); font-weight: 700; white-space: nowrap; }
+.website-stat-values { display: flex; align-items: center; gap: 10px; margin: 10px 0 7px; }
+.website-stat-values > span { display: flex; align-items: baseline; gap: 4px; min-width: 0; }
+.website-stat-values strong { font: 700 23px/1.15 Arial, sans-serif; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.website-stat-values small { color: var(--muted); font-size: 10px; font-weight: 650; }
+.website-stat-values i { width: 1px; height: 20px; background: var(--line); }
 .section-card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; box-shadow: 0 4px 18px rgba(31,39,32,.025); }
 #team-progress, #today-social-data { scroll-margin-top: 88px; }
 .member-filter-empty {
@@ -2179,6 +2184,11 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   padding: 10px 12px; border: 1px solid #e5c6b8; border-radius: 10px;
   background: #fff5ef; color: #a65135; font-size: 12px;
 }
+.website-range-toolbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 11px 13px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--card);
+}
+.website-range-toolbar > span { color: var(--muted); font-size: 11px; font-weight: 650; }
 .website-primary-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .website-primary-metrics article {
   min-height: 132px; padding: 18px; border: 1px solid var(--line); border-radius: 15px; background: var(--card);
