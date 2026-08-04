@@ -3382,7 +3382,7 @@ function HistoryPage({ openMember, entries, currentMember }) {
     );
   };
 
-  const exportMarkdown = (rangeDays) => {
+  const exportMarkdown = async (rangeDays) => {
     const rangeConfig = {
       1: {
         documentType: "genjintai_today_export",
@@ -3410,6 +3410,17 @@ function HistoryPage({ openMember, entries, currentMember }) {
     rangeStart.setDate(rangeStart.getDate() - rangeDays + 1);
     const rangeStartKey = formatDateKey(rangeStart);
     const rangeEndKey = formatDateKey(today);
+    let websiteMetrics = [];
+    let websiteDataError = "";
+    if (isSupabaseConfigured) {
+      try {
+        websiteMetrics = (await fetchWebsiteMetrics({ days: rangeDays }))
+          .filter((row) => row.date >= rangeStartKey && row.date <= rangeEndKey)
+          .sort((first, second) => String(first.date).localeCompare(String(second.date)));
+      } catch (error) {
+        websiteDataError = error instanceof Error ? error.message : "网站数据读取失败";
+      }
+    }
     const weeklyEntries = entries
       .filter((entry) => entry.date >= rangeStartKey && entry.date <= rangeEndKey)
       .sort((first, second) =>
@@ -3444,15 +3455,36 @@ function HistoryPage({ openMember, entries, currentMember }) {
     };
     const recordStatus = (entry) =>
       entry.submissionStatus === "submitted" ? "已提交" : "草稿";
+    const formatExportTime = (value) => {
+      if (!value) return "未记录";
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return cleanInline(value);
+      return date.toLocaleString("zh-CN", {
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      });
+    };
     const blockerLabel = (entry) => {
       if (entry.blockerType === "none") return "没有卡点";
       const typeLabel = entry.blockerType === "team" ? "需要团队协助" : "自己处理中";
       const helper = members.find(
         (member) => String(member.id) === String(entry.blockerAssigneeId)
       );
+      const status = entry.blockerStatus || "open";
+      const statusLabel = status === "resolved" ? "已解决" : status === "in_progress" ? "处理中" : "待处理";
+      const resolver = members.find(
+        (member) => String(member.id) === String(entry.blockerResolvedBy)
+      );
+      const resolution = status === "resolved"
+        ? `；解决人：${resolver?.name || "未记录"}；解决时间：${formatExportTime(entry.blockerResolvedAt)}；解决说明：${cleanInline(entry.blockerResolutionNote, "未填写")}`
+        : "";
       return `${typeLabel}：${cleanInline(entry.blockerDescription)}${
         helper ? `；协助人：${helper.name}` : ""
-      }`;
+      }；状态：${statusLabel}${resolution}`;
     };
     const metricLabels = [
       ["posts", "发布"],
@@ -3489,13 +3521,42 @@ function HistoryPage({ openMember, entries, currentMember }) {
       `- 每日记录：${weeklyEntries.length} 条（已提交 ${submittedCount} 条，草稿 ${weeklyEntries.length - submittedCount} 条）`,
       `- 推进事项：${weeklyWorkCount} 条`,
       `- 长期事项推进：${weeklyProjectUpdates.length} 次`,
-      `- 卡点记录：${weeklyBlockers.length} 条`,
+      `- 卡点记录：${weeklyBlockers.length} 条（未解决 ${weeklyBlockers.filter((entry) => (entry.blockerStatus || "open") !== "resolved").length} 条，已解决 ${weeklyBlockers.filter((entry) => entry.blockerStatus === "resolved").length} 条）`,
       `- 自媒体账户数据：${enabledSocialRecords.length} 条`,
       `- 自媒体总曝光/播放：${weeklyExposure.toLocaleString("zh-CN")}`,
       "",
-      "## 1. 按成员记录",
+      "## 1. 网站数据",
       "",
     ];
+
+    if (websiteDataError) {
+      lines.push(`- 网站数据读取失败：${cleanInline(websiteDataError)}`, "");
+    } else if (!websiteMetrics.length) {
+      lines.push("- 所选范围内没有已同步的网站数据。", "");
+    } else {
+      const total = (key) => websiteMetrics.reduce((sum, row) => sum + numberValue(row[key]), 0);
+      const average = (key) => websiteMetrics.reduce((sum, row) => sum + numberValue(row[key]), 0) / websiteMetrics.length;
+      lines.push(
+        `- 已同步天数：${websiteMetrics.length} 天`,
+        `- 浏览量 PV 合计：${total("pv").toLocaleString("zh-CN")}`,
+        `- 访客数 UV：${websiteMetrics.length === 1 ? total("uv").toLocaleString("zh-CN") : `日均 ${Math.round(average("uv")).toLocaleString("zh-CN")}`}`,
+        `- 注册人数合计：${total("registrationCount").toLocaleString("zh-CN")}`,
+        `- 转化次数合计：${total("conversionCount").toLocaleString("zh-CN")}`,
+        `- 平均跳出率：${(average("bounceRate") * 100).toFixed(1)}%`,
+        `- 平均访问时长：${formatAnalyticsDuration(average("avgDurationSeconds"))}`,
+        "",
+        "| 日期 | PV | UV | IP | 跳出率 | 平均时长 | 注册 | 转化 |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
+      );
+      websiteMetrics.forEach((row) => {
+        lines.push(
+          `| ${row.date} | ${row.pv.toLocaleString("zh-CN")} | ${row.uv.toLocaleString("zh-CN")} | ${row.ipCount.toLocaleString("zh-CN")} | ${(row.bounceRate * 100).toFixed(1)}% | ${formatAnalyticsDuration(row.avgDurationSeconds)} | ${row.registrationCount.toLocaleString("zh-CN")} | ${row.conversionCount.toLocaleString("zh-CN")} |`
+        );
+      });
+      lines.push("");
+    }
+
+    lines.push("## 2. 按成员记录", "");
 
     members.forEach((member) => {
       const memberEntries = weeklyEntries.filter(
@@ -3529,7 +3590,6 @@ function HistoryPage({ openMember, entries, currentMember }) {
         lines.push(
           `#### ${entry.date}｜${recordStatus(entry)}`,
           "",
-          `- 更新时间：${cleanInline(entry.updatedAt)}`,
           `- 此前待办确认：${previousPlanReview}`,
           "- 当天推进："
         );
@@ -3567,7 +3627,7 @@ function HistoryPage({ openMember, entries, currentMember }) {
             lines.push(
               `  - ${account?.platform || "未知平台"}｜${account?.name || accountId}：${metrics || "未填写数字"}${
                 metric.note ? `；备注：${cleanInline(metric.note)}` : ""
-              }${account?.url ? `；链接：${account.url}` : ""}`
+              }`
             );
           });
         } else {
@@ -3577,7 +3637,7 @@ function HistoryPage({ openMember, entries, currentMember }) {
       });
     });
 
-    lines.push("## 2. 按长期事项跟进", "");
+    lines.push("## 3. 按长期事项跟进", "");
     const projectGroups = new Map();
     weeklyProjectUpdates.forEach(({ entry, ...update }) => {
       const item = longTermItems.find(
@@ -3635,10 +3695,12 @@ function HistoryPage({ openMember, entries, currentMember }) {
     }
 
     lines.push(
-      "## 3. AI 阅读提示",
+      "## 4. AI 阅读提示",
       "",
       "- 分析成员时，请区分“已提交”和“草稿”。",
       "- 分析事项进展时，以“按长期事项跟进”为主，以“按成员记录”为上下文补充。",
+      "- 分析卡点时，请区分未解决与已解决；已解决卡点以解决说明作为处理结果。",
+      "- 多日 UV 为每日 UV 的日均值，不代表整个周期去重后的独立访客数。",
       "- 不要把没有记录解释为没有工作，只能判断系统内没有记录。",
       ""
     );
