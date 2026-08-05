@@ -1495,6 +1495,7 @@ function EntryForm({
   const [submitted, setSubmitted] = useState(false);
   const [clearMessage, setClearMessage] = useState("");
   const [confirmClear, setConfirmClear] = useState(false);
+  const [confirmSocialClear, setConfirmSocialClear] = useState(false);
   const [validationError, setValidationError] = useState("");
   const [workItems, setWorkItems] = useState(() => normalizeEntryWorkItems(storedTodayEntry));
   const [showAddMenu, setShowAddMenu] = useState(false);
@@ -1702,6 +1703,14 @@ function EntryForm({
     tomorrowPlan.trim() ||
     Object.values(previousPlanChecks).some(Boolean) ||
     Object.keys(socialMetrics).length > 0;
+
+  const hasSocialData = Object.keys(socialMetrics).length > 0;
+  const clearSocialMetrics = () => {
+    setSocialMetrics({});
+    setConfirmSocialClear(false);
+    setClearMessage("自媒体数据已清空，保存后同步云端");
+    setTimeout(() => setClearMessage(""), 3000);
+  };
 
   const clearEntryForm = async () => {
     const savedEntry = storedTodayEntry;
@@ -2089,9 +2098,27 @@ function EntryForm({
         </main>
 
         <aside className="social-form-card">
-          <div className="form-title">
+          <div className="form-title social-form-title">
             <span className="step-mark">02</span>
             <div><h2>自媒体数据</h2><p>只填{dayLabel}运营的平台。</p></div>
+            <div className="social-clear-actions">
+              {confirmSocialClear ? (
+                <>
+                  <span>确认清空？</span>
+                  <button type="button" className="confirm" onClick={clearSocialMetrics}>确认</button>
+                  <button type="button" onClick={() => setConfirmSocialClear(false)}>取消</button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="trigger"
+                  disabled={!hasSocialData}
+                  onClick={() => setConfirmSocialClear(true)}
+                >
+                  <Trash2 size={13} /> 清空自媒体数据
+                </button>
+              )}
+            </div>
           </div>
           <div className="platform-tabs">
             {socialData.map((item) => (
