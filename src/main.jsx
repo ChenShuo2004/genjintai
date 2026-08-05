@@ -1437,6 +1437,7 @@ function EntryForm({
   allEntries,
   longTermItems,
   socialAccounts,
+  onBlockerAction,
   selectedDate,
   onDateChange,
   todayKey,
@@ -1870,7 +1871,13 @@ function EntryForm({
                     <strong>{entry.blockerDescription || "未填写卡点内容"}</strong>
                     <small>写于 {formatShortDate(entry.date)} · 已持续 {entry.ageDays} 天</small>
                   </div>
-                  <em className={entry.blockerStatus === "in_progress" ? "in-progress" : ""}>{statusLabel}</em>
+                  <div className="overdue-blocker-actions">
+                    <em className={entry.blockerStatus === "in_progress" ? "in-progress" : ""}>{statusLabel}</em>
+                    {entry.blockerStatus !== "in_progress" && (
+                      <button type="button" onClick={() => onBlockerAction(entry, "in_progress")}>开始处理</button>
+                    )}
+                    <button type="button" className="resolve" onClick={() => onBlockerAction(entry, "resolved")}>解决卡点</button>
+                  </div>
                 </article>
               );
             })}
@@ -5015,6 +5022,7 @@ function App() {
             allEntries={allEntries}
             longTermItems={longTermItems}
             socialAccounts={socialAccounts}
+            onBlockerAction={changeBlockerState}
             onEntryChange={() => setEntryRevision((current) => current + 1)}
           />
         )}

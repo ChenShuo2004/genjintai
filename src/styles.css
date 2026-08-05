@@ -401,8 +401,15 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .overdue-blocker-copy span { color: #9b5a42; font-size: 8px; font-weight: 750; }
 .overdue-blocker-copy strong { font-size: 10px; font-weight: 600; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
 .overdue-blocker-copy small { color: #98877f; font-size: 8px; }
-.overdue-blocker-list article > em { padding: 5px 7px; border-radius: 999px; color: #a45a3f; background: #f9e6dc; font-size: 8px; font-style: normal; font-weight: 750; white-space: nowrap; }
-.overdue-blocker-list article > em.in-progress { color: #536d5a; background: #e7eee7; }
+.overdue-blocker-actions { display: flex; align-items: center; justify-content: flex-end; gap: 7px; flex-wrap: wrap; }
+.overdue-blocker-actions em { padding: 5px 7px; border-radius: 999px; color: #a45a3f; background: #f9e6dc; font-size: 8px; font-style: normal; font-weight: 750; white-space: nowrap; }
+.overdue-blocker-actions em.in-progress { color: #536d5a; background: #e7eee7; }
+.overdue-blocker-actions button {
+  min-height: 32px; padding: 0 11px; border: 1px solid var(--line-strong); border-radius: 9px;
+  background: #fff; color: var(--text); font-size: 9px; font-weight: 700; cursor: pointer;
+}
+.overdue-blocker-actions button:hover { border-color: #c18b75; color: var(--terracotta); }
+.overdue-blocker-actions button.resolve { border-color: #d9aa96; background: #fff7f2; color: #a85032; }
 .entry-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(380px, .95fr); gap: 16px; align-items: start; }
 .form-card, .social-form-card { background: white; border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
 .social-form-card { min-width: 0; }
@@ -1708,6 +1715,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   .overdue-blocker-callout > header b { grid-column: 2; }
   .overdue-blocker-list article { align-items: start; }
   .overdue-blocker-copy strong { font-size: 12px; }
+  .overdue-blocker-actions { justify-content: flex-start; }
   .form-card, .social-form-card { padding: 18px 14px; }
   .form-head { margin-bottom: 18px; }
   .field > label, .field-label { font-size: 12px; }
