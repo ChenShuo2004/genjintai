@@ -1347,7 +1347,7 @@ function Dashboard({
         <div className="section-heading">
           <div><h2>团队{isToday ? "今日" : "当天"}进度</h2><p>结果在前，过程在后。点击成员查看完整记录。</p></div>
           <div className="segmented">
-            {["全部", "有卡点", "待办未完成", "未提交"].map((name) => (
+            {["未提交", "全部", "有卡点", "待办未完成"].map((name) => (
               <button key={name} className={filter === name ? "active" : ""} onClick={() => setFilter(name)}>{name}</button>
             ))}
           </div>
