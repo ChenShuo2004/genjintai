@@ -1236,11 +1236,16 @@ function Dashboard({
     };
   }, []);
   const filtered = useMemo(() => {
-    if (filter === "全部") return dashboardMembers;
-    if (filter === "有卡点") return dashboardMembers.filter((member) => member.openBlockers.length);
-    if (filter === "未提交") return dashboardMembers.filter((member) => member.status !== "已提交");
-    if (filter === "待办未完成") return dashboardMembers.filter((member) => member.pendingPlans.length);
-    return dashboardMembers;
+    const membersInView = filter === "有卡点"
+      ? dashboardMembers.filter((member) => member.openBlockers.length)
+      : filter === "未提交"
+        ? dashboardMembers.filter((member) => member.status !== "已提交")
+        : filter === "待办未完成"
+          ? dashboardMembers.filter((member) => member.pendingPlans.length)
+          : dashboardMembers;
+    return [...membersInView].sort(
+      (first, second) => Number(first.status === "已提交") - Number(second.status === "已提交")
+    );
   }, [dashboardMembers, filter]);
   const jumpToTeamProgress = (nextFilter) => {
     setFilter(nextFilter);
