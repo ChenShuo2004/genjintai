@@ -381,6 +381,28 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .previous-plan-actions button.done.active { border-color: var(--moss); color: white; background: var(--moss); }
 .previous-plan-actions button.pending.active { border-color: #c68164; color: #9b4f33; background: #fff1e9; }
 .previous-plan-actions button:focus-visible { outline: 3px solid rgba(82, 112, 90, .16); }
+.overdue-blocker-callout {
+  display: grid; gap: 12px; margin: 0 0 16px; padding: 15px 16px;
+  border: 1px solid #ecd1c3; border-radius: 14px; background: #fff7f2;
+}
+.overdue-blocker-callout > header { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 11px; }
+.overdue-blocker-icon { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; color: #a8583c; background: #f8dfd3; }
+.overdue-blocker-callout > header > div:nth-child(2) { display: grid; gap: 2px; }
+.overdue-blocker-callout > header span { color: #a8583c; font-size: 8px; font-weight: 800; letter-spacing: .08em; }
+.overdue-blocker-callout > header strong { font-size: 12px; font-weight: 700; }
+.overdue-blocker-callout > header small { color: #8b746b; font-size: 9px; }
+.overdue-blocker-callout > header b { color: #9c5137; font-size: 10px; }
+.overdue-blocker-list { display: grid; gap: 7px; }
+.overdue-blocker-list article {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  padding: 10px 11px; border: 1px solid rgba(185, 112, 81, .16); border-radius: 10px; background: rgba(255,255,255,.76);
+}
+.overdue-blocker-copy { display: grid; gap: 3px; min-width: 0; }
+.overdue-blocker-copy span { color: #9b5a42; font-size: 8px; font-weight: 750; }
+.overdue-blocker-copy strong { font-size: 10px; font-weight: 600; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+.overdue-blocker-copy small { color: #98877f; font-size: 8px; }
+.overdue-blocker-list article > em { padding: 5px 7px; border-radius: 999px; color: #a45a3f; background: #f9e6dc; font-size: 8px; font-style: normal; font-weight: 750; white-space: nowrap; }
+.overdue-blocker-list article > em.in-progress { color: #536d5a; background: #e7eee7; }
 .entry-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(380px, .95fr); gap: 16px; align-items: start; }
 .form-card, .social-form-card { background: white; border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
 .social-form-card { min-width: 0; }
@@ -1681,6 +1703,11 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 
   .entry-page { padding-bottom: calc(178px + env(safe-area-inset-bottom)); }
   .entry-layout { gap: 12px; }
+  .overdue-blocker-callout { padding: 14px; }
+  .overdue-blocker-callout > header { grid-template-columns: 34px minmax(0, 1fr); }
+  .overdue-blocker-callout > header b { grid-column: 2; }
+  .overdue-blocker-list article { align-items: start; }
+  .overdue-blocker-copy strong { font-size: 12px; }
   .form-card, .social-form-card { padding: 18px 14px; }
   .form-head { margin-bottom: 18px; }
   .field > label, .field-label { font-size: 12px; }
@@ -2027,7 +2054,15 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   .entry-date-picker small,
   .field label em { font-size: 10px; }
   .yesterday-callout strong,
+  .overdue-blocker-callout > header strong,
+  .overdue-blocker-copy strong,
   .field > label { font-size: 13px; }
+  .overdue-blocker-callout > header span,
+  .overdue-blocker-callout > header small,
+  .overdue-blocker-callout > header b,
+  .overdue-blocker-copy span,
+  .overdue-blocker-copy small,
+  .overdue-blocker-list article > em { font-size: 11px; }
   .form-title h2 { font-size: 17px; }
   .work-input input,
   .field textarea { font-size: 13px; }

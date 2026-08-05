@@ -108,6 +108,13 @@ const formatDateKey = (date) => {
   return `${year}-${month}-${day}`;
 };
 
+const calendarDaysBetween = (startDateKey, endDateKey) => {
+  const start = new Date(`${startDateKey}T12:00:00`);
+  const end = new Date(`${endDateKey}T12:00:00`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return 0;
+  return Math.floor((end.getTime() - start.getTime()) / 86400000);
+};
+
 const defaultDashboardDateForMember = (member) => {
   const date = new Date();
   if (member?.isObserver) date.setDate(date.getDate() - 1);
@@ -1427,6 +1434,7 @@ function EntryForm({
   setPage,
   currentMember,
   onEntryChange,
+  allEntries,
   longTermItems,
   socialAccounts,
   selectedDate,
@@ -1442,6 +1450,34 @@ function EntryForm({
     readAllDailyEntries(),
     currentMember.id,
     selectedDate
+  );
+  const overdueBlockers = useMemo(
+    () =>
+      (allEntries || [])
+        .filter((entry) => {
+          if (
+            entry.submissionStatus !== "submitted" ||
+            entry.blockerType === "none" ||
+            entry.blockerStatus === "resolved" ||
+            !entry.date ||
+            calendarDaysBetween(entry.date, selectedDate) < 3
+          ) {
+            return false;
+          }
+          if (entry.blockerType === "team") {
+            return String(entry.blockerAssigneeId) === String(currentMember.id);
+          }
+          return String(entry.memberId) === String(currentMember.id);
+        })
+        .map((entry) => ({
+          ...entry,
+          ageDays: calendarDaysBetween(entry.date, selectedDate),
+          requester: members.find(
+            (member) => String(member.id) === String(entry.memberId)
+          ),
+        }))
+        .sort((first, second) => second.ageDays - first.ageDays),
+    [allEntries, currentMember.id, selectedDate]
   );
   const fallbackTomorrow = "";
 
@@ -1811,6 +1847,36 @@ function EntryForm({
           )}
         </div>
       </section>
+
+      {overdueBlockers.length > 0 && (
+        <section className="overdue-blocker-callout" aria-label="三天以上未解决的卡点">
+          <header>
+            <div className="overdue-blocker-icon"><AlertCircle size={18} /></div>
+            <div>
+              <span>持续 3 天以上</span>
+              <strong>这些卡点仍未解决</strong>
+              <small>仅作为提醒，不影响保存或提交今天的进度。</small>
+            </div>
+            <b>{overdueBlockers.length} 个</b>
+          </header>
+          <div className="overdue-blocker-list">
+            {overdueBlockers.map((entry) => {
+              const isAssignedRequest = entry.blockerType === "team";
+              const statusLabel = entry.blockerStatus === "in_progress" ? "处理中" : "待处理";
+              return (
+                <article key={`${entry.memberId}-${entry.date}`}>
+                  <div className="overdue-blocker-copy">
+                    <span>{isAssignedRequest ? `${entry.requester?.name || "团队成员"} 委托给你` : "自己的卡点"}</span>
+                    <strong>{entry.blockerDescription || "未填写卡点内容"}</strong>
+                    <small>写于 {formatShortDate(entry.date)} · 已持续 {entry.ageDays} 天</small>
+                  </div>
+                  <em className={entry.blockerStatus === "in_progress" ? "in-progress" : ""}>{statusLabel}</em>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       <div className="entry-layout">
         <main className="form-card">
@@ -4946,6 +5012,7 @@ function App() {
           <Entry
             setPage={setPage}
             currentMember={currentMember}
+            allEntries={allEntries}
             longTermItems={longTermItems}
             socialAccounts={socialAccounts}
             onEntryChange={() => setEntryRevision((current) => current + 1)}
