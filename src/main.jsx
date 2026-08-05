@@ -1163,7 +1163,7 @@ function Dashboard({
   selectedDate,
   onDateChange,
 }) {
-  const [filter, setFilter] = useState("全部");
+  const [filter, setFilter] = useState("未提交");
   const [selectedSocialPlatform, setSelectedSocialPlatform] = useState(null);
   const [websiteMetrics, setWebsiteMetrics] = useState([]);
   const submittedEntries = useMemo(
