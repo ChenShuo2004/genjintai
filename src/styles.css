@@ -1592,6 +1592,35 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .template-work-list article { padding: 13px 15px; border: 1px solid #dfe5de; border-radius: 10px; background: #fafbf9; }
 .template-work-list span { display: block; margin-bottom: 7px; color: var(--moss); font-size: 10px; font-weight: 800; }
 .template-work-list p { margin: 0; color: #303832; font-size: 14px; line-height: 1.65; white-space: pre-wrap; }
+.inline-record-link {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  max-width: 100%;
+  color: #315f48;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: #9db6a6;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.template-work-list .inline-record-link > span,
+.drawer-project-updates .inline-record-link > span {
+  min-width: 0;
+  margin: 0;
+  display: inline;
+  color: inherit;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+.inline-record-link svg { flex: 0 0 auto; transform: translateY(1px); }
+.inline-record-link:hover { color: #1f4935; text-decoration-color: currentColor; }
+.inline-record-link:focus-visible {
+  border-radius: 3px;
+  outline: 3px solid rgba(67, 101, 78, .18);
+  outline-offset: 3px;
+}
 .template-social-list { display: grid; gap: 8px; }
 .template-social-list article { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 9px 0; border-bottom: 1px dashed #dfe4df; }
 .template-social-list article:last-child { border-bottom: 0; }

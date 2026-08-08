@@ -108,6 +108,40 @@ const formatDateKey = (date) => {
   return `${year}-${month}-${day}`;
 };
 
+const URL_PATTERN = /((?:https?:\/\/|www\.)[^\s<>"']+)/gi;
+const URL_TRAILING_PUNCTUATION = /[.,!?，。！？；;：:）)\]】}]+$/;
+
+function LinkifiedText({ children }) {
+  const content = String(children || "");
+  if (!content) return null;
+
+  return content.split(URL_PATTERN).map((part, index) => {
+    if (!/^(?:https?:\/\/|www\.)/i.test(part)) {
+      return <React.Fragment key={`${index}:${part}`}>{part}</React.Fragment>;
+    }
+
+    const trailing = part.match(URL_TRAILING_PUNCTUATION)?.[0] || "";
+    const url = trailing ? part.slice(0, -trailing.length) : part;
+    const href = /^www\./i.test(url) ? `https://${url}` : url;
+
+    return (
+      <React.Fragment key={`${index}:${part}`}>
+        <a
+          className="inline-record-link"
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`打开链接：${url}`}
+        >
+          <span>{url}</span>
+          <ExternalLink size={13} aria-hidden="true" />
+        </a>
+        {trailing}
+      </React.Fragment>
+    );
+  });
+}
+
 const calendarDaysBetween = (startDateKey, endDateKey) => {
   const start = new Date(`${startDateKey}T12:00:00`);
   const end = new Date(`${endDateKey}T12:00:00`);
@@ -4080,7 +4114,7 @@ function EntryTemplateModal({ member, onClose, currentMember, onOpenBlocker }) {
                     return (
                       <article key={workItem.id}>
                         <span>{longTermItem ? `${area?.name || "长期事项"} · ${longTermItem.title}` : "自由推进"}</span>
-                        <p>{workItem.content}</p>
+                        <p><LinkifiedText>{workItem.content}</LinkifiedText></p>
                       </article>
                     );
                   })}
@@ -4235,7 +4269,7 @@ function MemberDrawer({ member, onClose, currentMember, onEdit, onBlockerAction 
                         <span>{item ? area?.name || "长期事项" : "自由推进"}</span>
                         {item && <strong>{item.title}</strong>}
                         {workItem.type === "longTerm" && !item && <strong>已删除的事项</strong>}
-                        <p>{workItem.content}</p>
+                        <p><LinkifiedText>{workItem.content}</LinkifiedText></p>
                       </article>
                     );
                   })}
