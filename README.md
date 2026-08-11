@@ -34,7 +34,9 @@ npm run dev
 
 复制 `.env.example` 为 `.env.local`，填写 Supabase URL 和 publishable key。Vercel 使用同名环境变量。
 
-生产地址：<https://genjintai.vercel.app>
+正式生产地址：<https://genjin.shiguang.love>
+
+Vercel 备用地址：<https://genjintai.vercel.app>
 
 ## 构建
 

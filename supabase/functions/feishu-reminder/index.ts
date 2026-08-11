@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const FEISHU_API = "https://open.feishu.cn/open-apis";
-const SITE_URL = Deno.env.get("SITE_URL") || "https://genjintai.vercel.app";
+const SITE_URL = Deno.env.get("SITE_URL") || "https://genjin.shiguang.love";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const APP_ID = Deno.env.get("FEISHU_APP_ID") || "";
