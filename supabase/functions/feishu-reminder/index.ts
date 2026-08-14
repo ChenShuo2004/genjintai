@@ -3,7 +3,21 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 const FEISHU_API = "https://open.feishu.cn/open-apis";
 const SITE_URL = Deno.env.get("SITE_URL") || "https://genjin.shiguang.love";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
-const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+const getSupabaseServerKey = () => {
+  const secretKeys = Deno.env.get("SUPABASE_SECRET_KEYS") || "";
+  if (secretKeys) {
+    try {
+      const parsed = JSON.parse(secretKeys) as Record<string, string>;
+      if (parsed.default) return parsed.default;
+      const firstKey = Object.values(parsed).find(Boolean);
+      if (firstKey) return firstKey;
+    } catch {
+      // Keep the legacy key as a compatibility fallback.
+    }
+  }
+  return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+};
+const SERVICE_ROLE_KEY = getSupabaseServerKey();
 const APP_ID = Deno.env.get("FEISHU_APP_ID") || "";
 const APP_SECRET = Deno.env.get("FEISHU_APP_SECRET") || "";
 const CHAT_ID = Deno.env.get("FEISHU_CHAT_ID") || "";

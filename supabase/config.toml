@@ -1,0 +1,9 @@
+project_id = "genjintai"
+
+# These functions are invoked by Postgres Cron and authenticate inside the
+# handler with dedicated secrets rather than a Supabase user JWT.
+[functions.feishu-reminder]
+verify_jwt = false
+
+[functions.website-analytics-sync]
+verify_jwt = false
