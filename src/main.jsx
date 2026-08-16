@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import teamLogo from "./assets/team-logo.png";
 import { deriveBlockerLifecycle } from "./blocker-state.js";
@@ -17,16 +17,21 @@ import {
   Clock3,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
   FileText,
   History,
   LayoutDashboard,
   Link2,
+  LoaderCircle,
+  LockKeyhole,
   Menu,
   PenLine,
   Plus,
   Search,
   Send,
   Settings,
+  ShieldCheck,
   RotateCcw,
   Target,
   Trash2,
@@ -45,6 +50,7 @@ import {
   YAxis,
 } from "recharts";
 import {
+  authenticateSharedAccess,
   fetchCloudSnapshot,
   fetchWebsiteMetrics,
   getAuditHistory,
@@ -54,6 +60,7 @@ import {
   subscribeToCloudChanges,
   subscribeToWebsiteMetrics,
   updateBlockerState,
+  validateSharedAccess,
 } from "./supabase";
 import {
   enqueueOperation,
@@ -86,6 +93,7 @@ const observerMember = {
 
 const loginProfiles = [...members, observerMember];
 const MEMBER_STORAGE_KEY = "genjintai-current-member";
+const ACCESS_SESSION_STORAGE_KEY = "genjintai-access-session";
 const requestedPageForMember = (member) => {
   const requestedPage = new URLSearchParams(window.location.search).get("page");
   if (requestedPage === "entry" && !member?.isObserver) return "entry";
@@ -2281,11 +2289,54 @@ function EntryForm({
   );
 }
 
-function MemberLogin({ onLogin }) {
-  const [name, setName] = useState("");
-  const [error, setError] = useState("");
+function AccessStatusScreen({ state, onRetry }) {
+  const unavailable = state === "unavailable";
+  return (
+    <main className="access-status-page">
+      <section className="access-status-card">
+        <div className="access-status-mark">
+          {unavailable ? <CloudOff size={24} /> : <LoaderCircle size={24} className="access-spinner" />}
+        </div>
+        <div>
+          <strong>{unavailable ? "暂时无法确认这台设备" : "正在确认这台设备"}</strong>
+          <span>
+            {unavailable
+              ? "检查网络后重新连接，不会影响已经保存的内容。"
+              : "确认完成后会直接进入上次使用的成员页面。"}
+          </span>
+        </div>
+        {unavailable && (
+          <button type="button" className="secondary-button" onClick={onRetry}>
+            <RotateCcw size={15} /> 重新连接
+          </button>
+        )}
+      </section>
+    </main>
+  );
+}
 
-  const submitName = (event) => {
+function MemberLogin({ onLogin, accessAuthorized, onAuthenticate, savedMemberId }) {
+  const [name, setName] = useState(() => {
+    const savedMember = loginProfiles.find(
+      (member) => String(member.id) === String(savedMemberId || "")
+    );
+    return savedMember?.name || "";
+  });
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const passwordInputRef = useRef(null);
+
+  const chooseMember = (member) => {
+    setName(member.name);
+    setError("");
+    if (!accessAuthorized) {
+      window.setTimeout(() => passwordInputRef.current?.focus(), 0);
+    }
+  };
+
+  const submitName = async (event) => {
     event.preventDefault();
     const normalizedName = name.trim();
     const matchedMember = loginProfiles.find((member) => member.name === normalizedName);
@@ -2293,8 +2344,21 @@ function MemberLogin({ onLogin }) {
       setError("没有找到这个名字，请确认后重新输入。");
       return;
     }
+    if (!accessAuthorized && !password) {
+      setError("请输入团队访问密码。");
+      passwordInputRef.current?.focus();
+      return;
+    }
+    setSubmitting(true);
     setError("");
-    onLogin(matchedMember);
+    try {
+      if (!accessAuthorized) await onAuthenticate(password);
+      onLogin(matchedMember);
+    } catch (submitError) {
+      setError(submitError.message || "暂时无法验证，请稍后重试。");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -2317,8 +2381,12 @@ function MemberLogin({ onLogin }) {
       <section className="login-form-panel">
         <form className="login-form" onSubmit={submitName}>
           <div className="eyebrow"><span /> MEMBER ENTRY</div>
-          <h2>先告诉我你是谁</h2>
-          <p>不需要账号和密码，填写团队里使用的名字即可进入。</p>
+          <h2>{accessAuthorized ? "选择你的成员身份" : "先确认你是团队成员"}</h2>
+          <p>
+            {accessAuthorized
+              ? "这台设备已经验证，可以直接选择成员进入。"
+              : "首次在这台设备进入需要团队访问密码，验证后会长期记住。"}
+          </p>
           <label htmlFor="member-name">你的名字</label>
           <div className={`name-input ${error ? "has-error" : ""}`}>
             <Users size={18} />
@@ -2334,9 +2402,45 @@ function MemberLogin({ onLogin }) {
               autoFocus
             />
           </div>
+          {!accessAuthorized && (
+            <>
+              <label htmlFor="member-password" className="password-label">团队访问密码</label>
+              <div className={`name-input password-input ${error ? "has-error" : ""}`}>
+                <LockKeyhole size={18} />
+                <input
+                  ref={passwordInputRef}
+                  id="member-password"
+                  type={showPassword ? "text" : "password"}
+                  value={password}
+                  onChange={(event) => {
+                    setPassword(event.target.value);
+                    if (error) setError("");
+                  }}
+                  placeholder="请输入团队统一密码"
+                  autoComplete="current-password"
+                />
+                <button
+                  type="button"
+                  className="password-visibility"
+                  onClick={() => setShowPassword((current) => !current)}
+                  aria-label={showPassword ? "隐藏密码" : "显示密码"}
+                >
+                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              </div>
+              <div className="device-trust-note">
+                <ShieldCheck size={15} />
+                <span>验证只针对当前浏览器；换设备或清除浏览器数据后需要重新输入。</span>
+              </div>
+            </>
+          )}
           {error && <span className="login-error"><AlertCircle size={14} /> {error}</span>}
-          <button className="primary-button login-button" type="submit">
-            进入我的填写页 <ArrowRight size={16} />
+          <button className="primary-button login-button" type="submit" disabled={submitting}>
+            {submitting ? (
+              <><LoaderCircle size={16} className="access-spinner" /> 正在验证</>
+            ) : (
+              <>{accessAuthorized ? "进入我的页面" : "验证并进入"} <ArrowRight size={16} /></>
+            )}
           </button>
           <div className="member-hint">
             <div className="member-choice-head">
@@ -2350,10 +2454,7 @@ function MemberLogin({ onLogin }) {
                   key={member.id}
                   className={name === member.name ? "selected" : ""}
                   aria-pressed={name === member.name}
-                  onClick={() => {
-                    setName(member.name);
-                    setError("");
-                  }}
+                  onClick={() => chooseMember(member)}
                 >
                   <Avatar member={member} small />
                   <span className="member-choice-copy">
@@ -2368,10 +2469,7 @@ function MemberLogin({ onLogin }) {
               type="button"
               className={`observer-choice ${name === observerMember.name ? "selected" : ""}`}
               aria-pressed={name === observerMember.name}
-              onClick={() => {
-                setName(observerMember.name);
-                setError("");
-              }}
+              onClick={() => chooseMember(observerMember)}
             >
               <Avatar member={observerMember} small />
               <span className="member-choice-copy"><strong>思考中</strong><small>查看仪表盘与历史记录，不参与每日填写</small></span>
@@ -4596,8 +4694,9 @@ function App() {
     const savedMemberId = window.localStorage.getItem(MEMBER_STORAGE_KEY);
     return loginProfiles.find((member) => String(member.id) === savedMemberId) || null;
   }, []);
-  const [currentMember, setCurrentMember] = useState(initialMember);
-  const [page, setPage] = useState(() => requestedPageForMember(initialMember) || "dashboard");
+  const [accessState, setAccessState] = useState("checking");
+  const [currentMember, setCurrentMember] = useState(null);
+  const [page, setPage] = useState("dashboard");
   const [drawerMember, setDrawerMember] = useState(null);
   const [templateMember, setTemplateMember] = useState(null);
   const [observerEditingEntry, setObserverEditingEntry] = useState(null);
@@ -4607,7 +4706,7 @@ function App() {
   const [longTermItems, setLongTermItems] = useState(readLongTermItems);
   const [socialAccounts, setSocialAccounts] = useState(readSocialAccounts);
   const [dashboardDate, setDashboardDate] = useState(
-    () => defaultDashboardDateForMember(initialMember)
+    () => defaultDashboardDateForMember(null)
   );
   const [deletedEntities, setDeletedEntities] = useState([]);
   const [teamNotifications, setTeamNotifications] = useState([]);
@@ -4618,6 +4717,36 @@ function App() {
     conflictCount: 0,
   });
   const todayKey = formatDateKey(new Date());
+
+  const verifySavedAccess = async () => {
+    const token = window.localStorage.getItem(ACCESS_SESSION_STORAGE_KEY);
+    if (!token) {
+      setAccessState("unauthorized");
+      return;
+    }
+    setAccessState("checking");
+    try {
+      const result = await validateSharedAccess(token);
+      if (!result?.ok) throw new Error("invalid_session");
+      setAccessState("authorized");
+      if (initialMember) {
+        setCurrentMember(initialMember);
+        setDashboardDate(defaultDashboardDateForMember(initialMember));
+        setPage(requestedPageForMember(initialMember) || (initialMember.isObserver ? "dashboard" : "entry"));
+      }
+    } catch (error) {
+      if (error.status === 401 || error.message === "invalid_session") {
+        window.localStorage.removeItem(ACCESS_SESSION_STORAGE_KEY);
+        setAccessState("unauthorized");
+      } else {
+        setAccessState("unavailable");
+      }
+    }
+  };
+
+  useEffect(() => {
+    verifySavedAccess();
+  }, []);
   const allEntries = useMemo(
     () => readAllDailyEntries(),
     [entryRevision, currentMember?.id, todayKey]
@@ -4734,7 +4863,7 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (!isSupabaseConfigured) return undefined;
+    if (!isSupabaseConfigured || accessState !== "authorized") return undefined;
     let active = true;
     let refreshTimer = null;
     let refreshPromise = null;
@@ -4867,7 +4996,7 @@ function App() {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       unsubscribe();
     };
-  }, []);
+  }, [accessState]);
 
   const resolveCurrentConflict = async (jobId, resolution) => {
     await resolveConflict(jobId, resolution);
@@ -4901,6 +5030,13 @@ function App() {
     setDashboardDate(defaultDashboardDateForMember(member));
     setPage(requestedPageForMember(member) || (member.isObserver ? "dashboard" : "entry"));
     window.scrollTo({ top: 0 });
+  };
+
+  const authenticateDevice = async (password) => {
+    const result = await authenticateSharedAccess(password);
+    if (!result?.ok || !result.token) throw new Error("密码验证失败");
+    window.localStorage.setItem(ACCESS_SESSION_STORAGE_KEY, result.token);
+    setAccessState("authorized");
   };
 
   const switchMember = () => {
@@ -5038,8 +5174,19 @@ function App() {
     setDrawerMember(null);
   };
 
+  if (accessState === "checking" || accessState === "unavailable") {
+    return <AccessStatusScreen state={accessState} onRetry={verifySavedAccess} />;
+  }
+
   if (!currentMember) {
-    return <MemberLogin onLogin={loginAsMember} />;
+    return (
+      <MemberLogin
+        onLogin={loginAsMember}
+        accessAuthorized={accessState === "authorized"}
+        onAuthenticate={authenticateDevice}
+        savedMemberId={window.localStorage.getItem(MEMBER_STORAGE_KEY)}
+      />
+    );
   }
 
   return (

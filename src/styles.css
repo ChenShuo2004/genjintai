@@ -651,6 +651,28 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .toast { position: fixed; z-index: 100; top: 82px; right: 30px; display: flex; align-items: center; gap: 8px; background: var(--sidebar); color: white; padding: 12px 16px; border-radius: 11px; font-size: 10px; box-shadow: var(--shadow); animation: toastIn .25s ease; }
 
 /* Member entry */
+.access-status-page {
+  min-height: 100vh; display: grid; place-items: center; padding: 24px;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(83,110,91,.08), transparent 34%),
+    #f4f5f1;
+}
+.access-status-card {
+  width: min(100%, 440px); display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 16px;
+  padding: 24px; border: 1px solid #dbe1da; border-radius: 18px; background: rgba(255,255,255,.88);
+  box-shadow: 0 18px 55px rgba(30,42,33,.08);
+}
+.access-status-mark {
+  width: 48px; height: 48px; display: grid; place-items: center; border-radius: 14px;
+  color: var(--moss-dark); background: var(--moss-soft);
+}
+.access-status-card > div:nth-child(2) { display: grid; gap: 5px; }
+.access-status-card strong { color: var(--ink); font-size: 16px; }
+.access-status-card span { color: var(--muted); font-size: 11px; line-height: 1.65; }
+.access-status-card > button { grid-column: 1 / -1; justify-self: stretch; }
+.access-spinner { animation: accessSpin .8s linear infinite; }
+@keyframes accessSpin { to { transform: rotate(360deg); } }
+
 .login-page {
   min-height: 100vh; display: grid; grid-template-columns: minmax(380px, .92fr) minmax(480px, 1.08fr);
   background: #f4f5f1;
@@ -689,6 +711,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .login-form h2 { margin: 0 0 9px; font: 650 27px/1.35 "Songti SC", "STSong", serif; }
 .login-form > p { margin: 0 0 31px; color: var(--muted); font-size: 11px; line-height: 1.7; }
 .login-form > label { display: block; margin-bottom: 8px; font-size: 10px; font-weight: 650; }
+.login-form > .password-label { margin-top: 16px; }
 .name-input {
   height: 50px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border: 1px solid var(--line-strong);
   border-radius: 12px; color: #919891; background: white; transition: .18s ease;
@@ -697,8 +720,20 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .name-input.has-error { border-color: #d99476; box-shadow: 0 0 0 4px rgba(214,119,78,.08); }
 .name-input input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; color: var(--ink); background: transparent; font-size: 13px; }
 .name-input input::placeholder { color: #b4bab5; }
-.login-error { display: flex; align-items: center; gap: 5px; margin-top: 8px; color: #b45f3f; font-size: 9px; }
+.password-visibility {
+  width: 34px; height: 34px; display: grid; place-items: center; flex: 0 0 auto; border: 0; border-radius: 9px;
+  color: #7f8981; background: transparent; cursor: pointer; transition: .16s ease;
+}
+.password-visibility:hover { color: var(--moss-dark); background: var(--moss-soft); }
+.password-visibility:focus-visible { outline: 3px solid rgba(83,110,91,.15); outline-offset: 1px; }
+.device-trust-note {
+  display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; color: #778279;
+  font-size: 10px; line-height: 1.55;
+}
+.device-trust-note svg { flex: 0 0 auto; margin-top: 1px; color: var(--moss); }
+.login-error { display: flex; align-items: center; gap: 5px; margin-top: 9px; color: #b45f3f; font-size: 10px; }
 .login-button { width: 100%; margin-top: 18px; height: 46px; }
+.login-button:disabled { opacity: .68; cursor: wait; }
 .member-hint {
   margin-top: 28px;
   padding: 18px;
@@ -742,6 +777,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   .member-hint button .avatar-small { width: 34px; height: 34px; }
   .member-choice-copy strong { font-size: 16px; }
   .member-choice-copy small { font-size: 9px; }
+  .access-status-card { padding: 20px; }
 }
 
 /* Social account directory */
@@ -2006,6 +2042,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   .login-form-panel { padding: 24px 14px 36px; }
   .login-form h2 { font-size: 25px; }
   .login-form > p { margin-bottom: 22px; }
+  .login-form > .password-label { margin-top: 14px; }
+  .device-trust-note { font-size: 10px; }
   .member-hint { margin-top: 22px; padding: 12px; }
   .member-choice-head strong { font-size: 15px; }
   .member-choice-head span { font-size: 10px; }
