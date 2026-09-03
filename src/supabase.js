@@ -89,8 +89,18 @@ export const fetchCloudSnapshot = async ({ includeDeleted = true } = {}) => {
 
 const callRpc = async (name, parameters) => {
   if (!supabase) throw new Error("Supabase 尚未配置");
-  const result = unwrap(await supabase.rpc(name, parameters));
-  return result;
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 12_000);
+  try {
+    return unwrap(await supabase.rpc(name, parameters).abortSignal(controller.signal));
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new Error("同步请求超时，请检查网络后重试");
+    }
+    throw error;
+  } finally {
+    window.clearTimeout(timeout);
+  }
 };
 
 export const saveDailyEntry = (entry, options) =>

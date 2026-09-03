@@ -4969,6 +4969,16 @@ function App() {
   }, []);
 
   useEffect(() => {
+    if (
+      syncState.status === "synced" ||
+      syncState.status === "conflict" ||
+      !syncState.pendingCount
+    ) return undefined;
+    const timer = window.setInterval(() => flushSyncQueue(), 15_000);
+    return () => window.clearInterval(timer);
+  }, [syncState.status, syncState.pendingCount]);
+
+  useEffect(() => {
     if (!isSupabaseConfigured || accessState !== "authorized") return undefined;
     let active = true;
     let refreshTimer = null;

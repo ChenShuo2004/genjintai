@@ -24,6 +24,26 @@ const writeQueue = (queue) => {
   window.localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
 };
 
+const canonicalize = (value) => {
+  if (Array.isArray(value)) return value.map(canonicalize);
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.keys(value)
+      .filter((key) => key !== "revision")
+      .sort()
+      .map((key) => [key, canonicalize(value[key])])
+  );
+};
+
+const cloudAlreadyHasPayload = (job, result) => {
+  if (!result?.cloudPayload || !job?.payload) return false;
+  if (!["save_daily_entry", "save_long_term_item", "save_social_account"].includes(job.type)) {
+    return false;
+  }
+  return JSON.stringify(canonicalize(result.cloudPayload)) ===
+    JSON.stringify(canonicalize(job.payload));
+};
+
 const emit = (extra = {}) => {
   const queue = readQueue();
   const failed = queue.filter((job) => job.state === "failed").length;
@@ -171,11 +191,16 @@ export const flushSyncQueue = async () => {
       lastResult = result;
       let queue = readQueue();
       if (result?.status === "conflict" || result?.status === "target_conflict") {
-        queue = queue.map((item) =>
-          item.id === job.id
-            ? { ...item, state: "conflict", conflict: result, lastError: "云端版本已变化" }
-            : item
-        );
+        if (cloudAlreadyHasPayload(job, result)) {
+          queue = queue.filter((item) => item.id !== job.id);
+          lastResult = { status: "ok", payload: result.cloudPayload, alreadySynced: true };
+        } else {
+          queue = queue.map((item) =>
+            item.id === job.id
+              ? { ...item, state: "conflict", conflict: result, lastError: "云端版本已变化" }
+              : item
+          );
+        }
       } else {
         queue = queue.filter((item) => item.id !== job.id);
       }
