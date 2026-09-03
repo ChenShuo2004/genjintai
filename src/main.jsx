@@ -172,6 +172,8 @@ const formatDisplayDate = (date) => {
 };
 
 const dailyEntryKey = (memberId, dateKey) => `daily-entry:${memberId}:${dateKey}`;
+const temporaryEntryKey = (memberId, dateKey) =>
+  `daily-entry-form-draft:${memberId}:${dateKey}`;
 
 const downloadTextFile = (content, type, filename) => {
   const blobUrl = URL.createObjectURL(new Blob([content], { type }));
@@ -188,6 +190,16 @@ const downloadTextFile = (content, type, filename) => {
 const readDailyEntry = (memberId, dateKey) => {
   try {
     const stored = window.localStorage.getItem(dailyEntryKey(memberId, dateKey));
+    const entry = stored ? JSON.parse(stored) : null;
+    return entry && !isAuditData(entry) ? entry : null;
+  } catch {
+    return null;
+  }
+};
+
+const readTemporaryEntry = (memberId, dateKey) => {
+  try {
+    const stored = window.localStorage.getItem(temporaryEntryKey(memberId, dateKey));
     const entry = stored ? JSON.parse(stored) : null;
     return entry && !isAuditData(entry) ? entry : null;
   } catch {
@@ -1489,6 +1501,8 @@ function EntryForm({
   const isToday = selectedDate === todayKey;
   const dayLabel = isToday ? "今天" : "当天";
   const storedTodayEntry = readDailyEntry(currentMember.id, selectedDate);
+  const temporaryEntry = readTemporaryEntry(currentMember.id, selectedDate);
+  const initialEntry = temporaryEntry || storedTodayEntry;
   const pendingPreviousPlans = buildPendingPlansBeforeDate(
     readAllDailyEntries(),
     currentMember.id,
@@ -1535,38 +1549,41 @@ function EntryForm({
   });
   const [saved, setSaved] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [hasTemporaryDraft, setHasTemporaryDraft] = useState(Boolean(temporaryEntry));
+  const didInitializeTemporarySave = useRef(false);
+  const suppressTemporarySaveOnce = useRef(false);
   const [clearMessage, setClearMessage] = useState("");
   const [confirmClear, setConfirmClear] = useState(false);
   const [confirmSocialClear, setConfirmSocialClear] = useState(false);
   const [validationError, setValidationError] = useState("");
-  const [workItems, setWorkItems] = useState(() => normalizeEntryWorkItems(storedTodayEntry));
+  const [workItems, setWorkItems] = useState(() => normalizeEntryWorkItems(initialEntry));
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [showLongTermPicker, setShowLongTermPicker] = useState(false);
-  const [discovery, setDiscovery] = useState(storedTodayEntry?.discovery || "");
-  const [blocker, setBlocker] = useState(storedTodayEntry?.blockerType || "none");
+  const [discovery, setDiscovery] = useState(initialEntry?.discovery || "");
+  const [blocker, setBlocker] = useState(initialEntry?.blockerType || "none");
   const [blockerDescription, setBlockerDescription] = useState(
-    storedTodayEntry?.blockerDescription || ""
+    initialEntry?.blockerDescription || ""
   );
   const [blockerAssigneeId, setBlockerAssigneeId] = useState(
-    storedTodayEntry?.blockerAssigneeId || ""
+    initialEntry?.blockerAssigneeId || ""
   );
   const [tomorrowPlan, setTomorrowPlan] = useState(
-    storedTodayEntry?.tomorrowPlan ?? fallbackTomorrow
+    initialEntry?.tomorrowPlan ?? fallbackTomorrow
   );
   const [previousPlanChecks, setPreviousPlanChecks] = useState(() => {
-    const savedChecks = Array.isArray(storedTodayEntry?.previousPlanChecks)
-      ? storedTodayEntry.previousPlanChecks
+    const savedChecks = Array.isArray(initialEntry?.previousPlanChecks)
+      ? initialEntry.previousPlanChecks
       : [];
     return Object.fromEntries(
       pendingPreviousPlans.map((plan) => {
         const saved = savedChecks.find((check) => planKey(check) === planKey(plan));
-        const legacyStatus = storedTodayEntry?.previousPlanAdvanced ? "done" : "";
+        const legacyStatus = initialEntry?.previousPlanAdvanced ? "done" : "";
         return [planKey(plan), saved?.status || legacyStatus];
       })
     );
   });
   const [socialMetrics, setSocialMetrics] = useState(
-    storedTodayEntry?.socialMetrics || {}
+    initialEntry?.socialMetrics || {}
   );
 
   const activePlatform = socialData.find((item) => item.key === platform) || socialData[0];
@@ -1687,12 +1704,42 @@ function EntryForm({
     };
   };
 
+  useEffect(() => {
+    if (!didInitializeTemporarySave.current) {
+      didInitializeTemporarySave.current = true;
+      return;
+    }
+    if (suppressTemporarySaveOnce.current) {
+      suppressTemporarySaveOnce.current = false;
+      window.localStorage.removeItem(temporaryEntryKey(currentMember.id, selectedDate));
+      setHasTemporaryDraft(false);
+      return;
+    }
+    const record = createEntryRecord("draft");
+    window.localStorage.setItem(
+      temporaryEntryKey(currentMember.id, selectedDate),
+      JSON.stringify(record)
+    );
+    setHasTemporaryDraft(true);
+  }, [
+    workItems,
+    discovery,
+    blocker,
+    blockerDescription,
+    blockerAssigneeId,
+    tomorrowPlan,
+    previousPlanChecks,
+    socialMetrics,
+  ]);
+
   const persistEntry = async (submissionStatus = "draft") => {
     const record = createEntryRecord(submissionStatus);
     window.localStorage.setItem(
       dailyEntryKey(currentMember.id, selectedDate),
       JSON.stringify(record)
     );
+    window.localStorage.removeItem(temporaryEntryKey(currentMember.id, selectedDate));
+    setHasTemporaryDraft(false);
     onEntryChange(record);
     if (isSupabaseConfigured) {
       const syncResult = await enqueueOperation(
@@ -1756,6 +1803,7 @@ function EntryForm({
 
   const clearEntryForm = async () => {
     const savedEntry = storedTodayEntry;
+    suppressTemporarySaveOnce.current = true;
     setWorkItems([]);
     setDiscovery("");
     setBlocker("none");
@@ -1773,6 +1821,8 @@ function EntryForm({
     setSubmitted(false);
     setConfirmClear(false);
     window.localStorage.removeItem(dailyEntryKey(currentMember.id, selectedDate));
+    window.localStorage.removeItem(temporaryEntryKey(currentMember.id, selectedDate));
+    setHasTemporaryDraft(false);
     onEntryChange(null);
 
     if (savedEntry && isSupabaseConfigured) {
@@ -2283,7 +2333,10 @@ function EntryForm({
             </button>
           )}
         </div>
-        <div><button className="secondary-button" onClick={doSave}>保存草稿</button><button className="primary-button" onClick={doSubmit}><Send size={16} /> {isToday ? "更新今日进度" : "更新这天进度"}</button></div>
+        <div className="entry-save-actions">
+          {hasTemporaryDraft && <small>已自动暂存，切换页面后可继续填写</small>}
+          <div><button className="secondary-button" onClick={doSave}>保存草稿</button><button className="primary-button" onClick={doSubmit}><Send size={16} /> {isToday ? "更新今日进度" : "更新这天进度"}</button></div>
+        </div>
       </div>
     </div>
   );

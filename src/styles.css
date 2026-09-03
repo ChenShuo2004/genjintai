@@ -498,6 +498,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .add-row { width: max-content; display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; color: var(--moss); font-size: 9px; padding: 1px; cursor: pointer; }
 .field textarea { width: 100%; min-height: 92px; resize: vertical; border: 1px solid var(--line-strong); border-radius: 10px; padding: 12px; color: var(--ink); font-size: 10px; line-height: 1.7; outline: 0; }
 .field textarea:focus { border-color: #92a698; box-shadow: 0 0 0 3px rgba(83,110,91,.08); }
+.action-bar > .entry-save-actions { display: grid; justify-items: end; gap: 6px; }
+.entry-save-actions > small { color: var(--moss); font-size: 8px; font-weight: 700; }
+.entry-save-actions > div { display: flex; gap: 8px; }
 .field textarea.short { min-height: 72px; }
 .project-update-field > small { margin-top: -4px; color: var(--muted); font-size: 8px; }
 .project-area-picker { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
