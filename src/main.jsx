@@ -209,6 +209,14 @@ const readTemporaryEntry = (memberId, dateKey) => {
 
 const readAllDailyEntries = () => {
   const entries = [];
+  const pendingDailyStates = new Map(
+    getPendingOperations()
+      .filter((job) => job.type === "save_daily_entry" && job.payload)
+      .map((job) => [
+        `${job.payload.memberId}:${job.payload.date}`,
+        job.state || "pending",
+      ])
+  );
   try {
     for (let index = 0; index < window.localStorage.length; index += 1) {
       const key = window.localStorage.key(index);
@@ -216,7 +224,12 @@ const readAllDailyEntries = () => {
       const value = window.localStorage.getItem(key);
       if (!value) continue;
       const entry = JSON.parse(value);
-      if (entry?.memberId && entry?.date && !isAuditData(entry)) entries.push(entry);
+      if (entry?.memberId && entry?.date && !isAuditData(entry)) {
+        entries.push({
+          ...entry,
+          localSyncState: pendingDailyStates.get(`${entry.memberId}:${entry.date}`) || "",
+        });
+      }
     }
   } catch {
     return [];
@@ -226,6 +239,17 @@ const readAllDailyEntries = () => {
     if (dateComparison !== 0) return dateComparison;
     return String(second.updatedAt || "").localeCompare(String(first.updatedAt || ""));
   });
+};
+
+const isEntryConfirmed = (entry) =>
+  entry?.submissionStatus === "submitted" && !entry?.localSyncState;
+
+const entryStatusLabel = (entry) => {
+  if (entry?.localSyncState === "failed") return "同步失败";
+  if (entry?.localSyncState === "conflict") return "版本冲突";
+  if (entry?.localSyncState) return "待同步";
+  if (entry?.submissionStatus === "submitted") return "已提交";
+  return entry ? "草稿" : "未填写";
 };
 
 const formatShortDate = (dateKey) => {
@@ -455,7 +479,10 @@ const buildDashboardMembers = (entries) => {
         projectNames: [],
       };
     }
-    const isSubmitted = entry.submissionStatus === "submitted";
+    const localStatus = entryStatusLabel(entry);
+    const isPendingSync = Boolean(entry.localSyncState);
+    const isSubmitted = isEntryConfirmed(entry);
+    const localRecordName = entry.submissionStatus === "submitted" ? "提交" : "草稿";
     const helper = members.find((item) => String(item.id) === String(entry.blockerAssigneeId));
     const deliveryContents = getEntryDeliveryContents(entry);
     const projectNames = getEntryProjectUpdates(entry)
@@ -463,12 +490,18 @@ const buildDashboardMembers = (entries) => {
       .filter(Boolean);
     return {
       ...member,
-      work: isSubmitted
-        ? deliveryContents.join("；") || "今天没有填写推进"
-        : "草稿已保存，尚未提交今日进度",
+      work: isPendingSync
+        ? localStatus === "同步失败"
+          ? `${localRecordName}已保存在本机，但同步失败；请点击顶部状态重新同步`
+          : localStatus === "版本冲突"
+            ? `${localRecordName}已保存在本机，但云端版本有变化；请先处理版本冲突`
+            : `${localRecordName}已保存在本机，正在等待同步到团队`
+        : isSubmitted
+          ? deliveryContents.join("；") || "今天没有填写推进"
+          : "草稿已保存，尚未提交今日进度",
       result: isSubmitted ? entry.discovery || "—" : "—",
       tomorrow: isSubmitted ? entry.tomorrowPlan || "—" : "—",
-      status: isSubmitted ? "已提交" : "草稿",
+      status: isPendingSync ? localStatus : isSubmitted ? "已提交" : "草稿",
       time: formatEntryTime(entry.updatedAt),
       blocker:
         isSubmitted && entry.blockerType !== "none" && entry.blockerStatus !== "resolved"
@@ -559,7 +592,7 @@ const buildSocialTrendData = ({ entries, accounts, platformName, endDate }) => {
   entries
     .filter(
       (entry) =>
-        entry.submissionStatus === "submitted" &&
+        isEntryConfirmed(entry) &&
         dateIndex.has(entry.date)
     )
     .forEach((entry) => {
@@ -614,6 +647,9 @@ const statusClass = {
   未标注: "muted",
   已完成: "green",
   已提交: "green",
+  待同步: "amber",
+  同步失败: "amber",
+  版本冲突: "amber",
   等待反馈: "amber",
   暂停: "gray",
   草稿: "gray",
@@ -765,13 +801,19 @@ function Topbar({
     websiteAnalytics: "网站数据",
     recycle: "回收站",
   };
-  const entryState =
-    currentMember.isObserver
-      ? "数据查看"
-      : currentEntry?.submissionStatus === "submitted"
+  const localEntryStateLabels = {
+    failed: "同步失败",
+    conflict: "版本冲突",
+  };
+  const localRecordName = currentEntry?.submissionStatus === "submitted" ? "本机已提交" : "草稿";
+  const entryState = currentMember.isObserver
+    ? "数据查看"
+    : currentEntry?.localSyncState
+      ? `${localRecordName}，${localEntryStateLabels[currentEntry.localSyncState] || "等待同步"}`
+      : isEntryConfirmed(currentEntry)
         ? "今日已提交"
         : "今日未提交";
-  const isSubmitted = currentEntry?.submissionStatus === "submitted";
+  const isSubmitted = isEntryConfirmed(currentEntry);
   const versionNotifications = notifications.filter((notification) => notification.kind === "version");
   const resolutionNotifications = notifications.filter((notification) => notification.kind === "blockerResolved");
   const blockerNotifications = notifications.filter((notification) => notification.kind === "blocker");
@@ -965,6 +1007,8 @@ function MemberRow({ member, onOpen, mode = "全部" }) {
               ? member.projectNames.join(" · ")
               : member.status === "已提交"
                 ? "今日记录已提交"
+              : ["待同步", "同步失败", "版本冲突"].includes(member.status)
+                ? member.work
                 : member.status === "草稿"
                   ? "有一份未提交草稿"
                   : "今日尚未填写"}
@@ -1228,14 +1272,14 @@ function Dashboard({
   const [selectedSocialPlatform, setSelectedSocialPlatform] = useState(null);
   const [websiteMetrics, setWebsiteMetrics] = useState([]);
   const submittedEntries = useMemo(
-    () => todayEntries.filter((entry) => entry.submissionStatus === "submitted"),
+    () => todayEntries.filter(isEntryConfirmed),
     [todayEntries]
   );
   const unresolvedBlockers = useMemo(
     () =>
       allEntries.filter(
         (entry) =>
-          entry.submissionStatus === "submitted" &&
+          isEntryConfirmed(entry) &&
           entry.blockerType !== "none" &&
           entry.blockerStatus !== "resolved"
       ),
@@ -2789,7 +2833,7 @@ function LongTermDetail({ item, entries, currentMember, onClose }) {
     }).then(setAuditHistory).catch(() => setAuditHistory([]));
   }, [item.id, currentMember.id]);
   const activity = entries
-    .filter((entry) => entry.submissionStatus === "submitted")
+    .filter(isEntryConfirmed)
     .flatMap((entry) => getEntryProjectUpdates(entry)
       .filter((update) => update.longTermItemId === item.id)
       .map((update) => ({
@@ -2961,7 +3005,7 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
 
   const getItemActivity = (itemId) =>
     entries
-      .filter((entry) => entry.submissionStatus === "submitted")
+      .filter(isEntryConfirmed)
       .flatMap((entry) =>
         getEntryProjectUpdates(entry)
           .filter((update) => update.longTermItemId === itemId)
@@ -3636,7 +3680,7 @@ function HistoryPage({ openMember, entries, currentMember }) {
   }, [query, dateRange, memberFilter, platformFilter]);
   const visibleEntries = filteredEntries.slice(0, visibleCount);
   const filteredSubmittedEntries = filteredEntries.filter(
-    (entry) => entry.submissionStatus === "submitted"
+    isEntryConfirmed
   );
   const filteredDeliveryCount = filteredSubmittedEntries.reduce(
     (sum, entry) => sum + getEntryDeliveryContents(entry).length,
@@ -3653,7 +3697,7 @@ function HistoryPage({ openMember, entries, currentMember }) {
       return [
         entry.date,
         member?.name || entry.memberName,
-        entry.submissionStatus === "submitted" ? "已提交" : "草稿",
+        entryStatusLabel(entry),
         getEntryDeliveryContents(entry).join("；"),
         entry.discovery,
         entry.blockerDescription,
@@ -3718,7 +3762,7 @@ function HistoryPage({ openMember, entries, currentMember }) {
         Number(first.memberId) - Number(second.memberId)
       );
     const submittedCount = weeklyEntries.filter(
-      (entry) => entry.submissionStatus === "submitted"
+      isEntryConfirmed
     ).length;
     const weeklyWorkCount = weeklyEntries.reduce(
       (sum, entry) =>
@@ -3743,8 +3787,7 @@ function HistoryPage({ openMember, entries, currentMember }) {
       const text = String(value ?? "").trim();
       return text ? text.replace(/\r?\n+/g, " / ") : fallback;
     };
-    const recordStatus = (entry) =>
-      entry.submissionStatus === "submitted" ? "已提交" : "草稿";
+    const recordStatus = entryStatusLabel;
     const formatExportTime = (value) => {
       if (!value) return "未记录";
       const date = new Date(value);
@@ -4113,7 +4156,7 @@ function HistoryPage({ openMember, entries, currentMember }) {
                     <strong>当天推进：{getEntryDeliveryContents(entry)[0] || entry.discovery || "未填写"}</strong>
                   </span>
                   <span>{getEntrySocialSummary(entry)}</span>
-                  <span><i className={`status ${entry.submissionStatus === "submitted" ? "green" : "gray"}`}>{entry.submissionStatus === "submitted" ? "已提交" : "草稿"}</i></span>
+                  <span><i className={`status ${statusClass[entryStatusLabel(entry)]}`}>{entryStatusLabel(entry)}</i></span>
                   <ChevronRight size={16} />
                 </button>
               </React.Fragment>
@@ -4178,8 +4221,8 @@ function EntryTemplateModal({ member, onClose, currentMember, onOpenBlocker }) {
             </div>
           </div>
           <div className="entry-template-head-actions">
-            <span className={`status ${entry?.submissionStatus === "submitted" ? "green" : entry ? "gray" : "muted"}`}>
-              {entry?.submissionStatus === "submitted" ? "已提交" : entry ? "草稿" : "未填写"}
+            <span className={`status ${statusClass[entryStatusLabel(entry)]}`}>
+              {entryStatusLabel(entry)}
             </span>
             <button onClick={onClose} aria-label="关闭进度模板"><X size={19} /></button>
           </div>
@@ -4802,7 +4845,7 @@ function App() {
   }, []);
   const allEntries = useMemo(
     () => readAllDailyEntries(),
-    [entryRevision, currentMember?.id, todayKey]
+    [entryRevision, currentMember?.id, todayKey, syncState.status, syncState.pendingCount]
   );
   const todayEntries = useMemo(
     () => allEntries.filter((entry) => entry.date === todayKey),
@@ -4813,7 +4856,7 @@ function App() {
     [allEntries, dashboardDate]
   );
   const submittedCount = todayEntries.filter(
-    (entry) => entry.submissionStatus === "submitted"
+    isEntryConfirmed
   ).length;
   const currentEntry = currentMember
     ? todayEntries.find((entry) => String(entry.memberId) === String(currentMember.id))
@@ -4823,7 +4866,7 @@ function App() {
     return allEntries
       .filter(
         (entry) =>
-          entry.submissionStatus === "submitted" &&
+          isEntryConfirmed(entry) &&
           entry.blockerType === "team" &&
           String(entry.blockerAssigneeId) === String(currentMember.id)
       )
@@ -4908,10 +4951,20 @@ function App() {
   useEffect(() => {
     const unsubscribe = subscribeToSyncState(setSyncState);
     const retry = () => flushSyncQueue();
+    const retryWhenVisible = () => {
+      if (document.visibilityState === "visible") retry();
+    };
+    retry();
     window.addEventListener("online", retry);
+    window.addEventListener("focus", retry);
+    window.addEventListener("pageshow", retry);
+    document.addEventListener("visibilitychange", retryWhenVisible);
     return () => {
       unsubscribe();
       window.removeEventListener("online", retry);
+      window.removeEventListener("focus", retry);
+      window.removeEventListener("pageshow", retry);
+      document.removeEventListener("visibilitychange", retryWhenVisible);
     };
   }, []);
 

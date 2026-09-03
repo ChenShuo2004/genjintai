@@ -158,12 +158,18 @@ export const flushSyncQueue = async () => {
   if (running || !navigator.onLine) return emit();
   running = true;
   emit();
-  let queue = readQueue();
   let lastResult = null;
-  for (const job of queue.filter((item) => item.state !== "conflict")) {
+  const attemptedJobIds = new Set();
+  while (navigator.onLine) {
+    const job = readQueue().find(
+      (item) => item.state !== "conflict" && !attemptedJobIds.has(item.id)
+    );
+    if (!job) break;
+    attemptedJobIds.add(job.id);
     try {
       const result = await execute(job);
       lastResult = result;
+      let queue = readQueue();
       if (result?.status === "conflict" || result?.status === "target_conflict") {
         queue = queue.map((item) =>
           item.id === job.id
@@ -173,8 +179,9 @@ export const flushSyncQueue = async () => {
       } else {
         queue = queue.filter((item) => item.id !== job.id);
       }
+      writeQueue(queue);
     } catch (error) {
-      queue = queue.map((item) =>
+      const queue = readQueue().map((item) =>
         item.id === job.id
           ? {
               ...item,
@@ -184,8 +191,8 @@ export const flushSyncQueue = async () => {
             }
           : item
       );
+      writeQueue(queue);
     }
-    writeQueue(queue);
   }
   running = false;
   return emit({ lastResult });
