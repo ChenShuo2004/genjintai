@@ -1,3 +1,5 @@
+> **English:** A public frontend snapshot of a small-team workspace for daily progress, creator metrics, long-running tasks, and collaboration blockers.
+
 # 跟进台
 
 一个面向小团队的每日进度、自媒体数据、长期事项和协作卡点工作台。
