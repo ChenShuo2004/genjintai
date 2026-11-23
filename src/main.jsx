@@ -22,18 +22,79 @@ import {
   LayoutDashboard,
   Link2,
   Menu,
+  Moon,
   PenLine,
   Plus,
   Search,
   Send,
   Settings,
   RotateCcw,
+  Sun,
   Target,
   Trash2,
   TrendingUp,
   Users,
   X,
 } from "lucide-react";
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardPanel,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Dialog,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogPanel,
+  DialogPopup,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import {
+  Frame,
+  FrameDescription,
+  FrameFooter,
+  FrameHeader,
+  FramePanel,
+  FrameTitle,
+} from "@/components/ui/frame";
+import { Input } from "@/components/ui/input";
+import { Popover, PopoverPopup, PopoverTrigger } from "@/components/ui/popover";
+import { Progress, ProgressIndicator, ProgressTrack } from "@/components/ui/progress";
+import { Separator } from "@/components/ui/separator";
+import {
+  Sheet,
+  SheetDescription,
+  SheetHeader,
+  SheetPanel,
+  SheetPopup,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 import {
   CartesianGrid,
   Legend,
@@ -585,26 +646,40 @@ const buildSocialTrendData = ({ entries, accounts, platformName, endDate }) => {
   };
 };
 
-const statusClass = {
-  进行中: "blue",
-  开发中: "blue",
-  待开发: "amber",
-  已上线: "green",
-  暂停维护: "gray",
-  未标注: "muted",
-  已完成: "green",
-  已提交: "green",
-  等待反馈: "amber",
-  暂停: "gray",
-  草稿: "gray",
-  未填写: "muted",
+const statusBadgeVariant = {
+  进行中: "info",
+  开发中: "info",
+  待开发: "warning",
+  已上线: "success",
+  暂停维护: "secondary",
+  未标注: "outline",
+  已完成: "success",
+  已提交: "success",
+  等待反馈: "warning",
+  暂停: "secondary",
+  草稿: "secondary",
+  未填写: "outline",
 };
 
-function Avatar({ member, small = false }) {
+const statusClass = statusBadgeVariant;
+
+function StatusBadge({ status, size = "default", className }) {
+  return (
+    <Badge variant={statusBadgeVariant[status] || "secondary"} size={size} className={className}>
+      {status}
+    </Badge>
+  );
+}
+
+function Avatar({ member, small = false, className = "" }) {
   return (
     <span
-      className={`avatar ${small ? "avatar-small" : ""}`}
-      style={{ background: member.color || "#64756a" }}
+      className={cn(
+        "inline-grid shrink-0 place-items-center font-semibold text-white shadow-xs ring-1 ring-inset ring-white/20 select-none",
+        small ? "size-7 rounded-lg text-xs" : "size-9 rounded-xl text-sm",
+        className,
+      )}
+      style={{ background: member.color || "#52525b" }}
       aria-label={member.name}
     >
       {member.initials || member.name.slice(0, 1)}
@@ -622,55 +697,106 @@ function Sidebar({ page, setPage, mobileOpen, setMobileOpen, currentMember, onSw
     { id: "history", label: "历史记录", icon: History },
     { id: "recycle", label: "回收站", icon: Trash2 },
   ].filter((item) => !(currentMember.isObserver && item.id === "entry"));
+  const progressPercent = Math.round((submittedCount / members.length) * 100);
+
   return (
     <>
-      {mobileOpen && <button className="mobile-scrim" onClick={() => setMobileOpen(false)} aria-label="关闭导航" />}
-      <aside className={`sidebar ${mobileOpen ? "open" : ""}`}>
-        <div className="brand">
-          <div className="brand-mark">
-            <img className="brand-logo-image" src={teamLogo} alt="" />
+      {mobileOpen && (
+        <button
+          type="button"
+          className="fixed inset-0 z-40 bg-black/32 backdrop-blur-xs lg:hidden"
+          onClick={() => setMobileOpen(false)}
+          aria-label="关闭导航"
+        />
+      )}
+      <aside
+        className={cn(
+          "fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-sidebar-border bg-sidebar px-3.5 py-4 transition-transform duration-200 ease-out lg:z-30 lg:translate-x-0",
+          mobileOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full",
+        )}
+      >
+        <div className="flex items-center gap-2.5 px-1.5 pb-4">
+          <div className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-lg border bg-background p-1 shadow-xs/5">
+            <img className="size-full object-contain" src={teamLogo} alt="" />
           </div>
-          <div>
-            <strong>跟进台</strong>
-            <span>看见每天真实的变化</span>
-          </div>
-          <button className="close-mobile" onClick={() => setMobileOpen(false)}><X size={18} /></button>
+          <strong className="truncate font-heading text-sm font-semibold tracking-tight text-foreground">跟进台</strong>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="ml-auto lg:hidden"
+            onClick={() => setMobileOpen(false)}
+            aria-label="关闭侧边栏"
+          >
+            <X />
+          </Button>
         </div>
 
-        <div className="side-label">每日进度</div>
-        <nav className="nav-list">
+        <nav className="grid gap-0.5" aria-label="主导航">
           {nav.map((item) => {
             const Icon = item.icon;
+            const active = page === item.id;
             return (
               <button
+                type="button"
                 key={item.id}
-                className={page === item.id ? "active" : ""}
                 onClick={() => {
                   setPage(item.id);
                   setMobileOpen(false);
                 }}
+                className={cn(
+                  "flex w-full cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left text-sm font-medium transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  active
+                    ? "border-border bg-background text-foreground shadow-xs/5"
+                    : "border-transparent text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                )}
               >
-                <Icon size={18} />
-                <span>{item.label}</span>
+                <Icon
+                  size={16}
+                  className={cn(
+                    "shrink-0 transition-colors",
+                    active ? "text-foreground" : "text-muted-foreground",
+                  )}
+                />
+                <span className="truncate">{item.label}</span>
               </button>
             );
           })}
         </nav>
 
-        <div className="side-note">
-          <span className="pulse" />
-          <div>
-            <strong>今日 {submittedCount} 人已提交</strong>
-            <span>{submittedCount === members.length ? "今日已全部提交" : `还差 ${members.length - submittedCount} 位成员`}</span>
+        <div className="mt-auto space-y-3 pt-4">
+          <div className="space-y-2 rounded-xl border bg-background px-3 py-2.5 shadow-xs/5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-muted-foreground">今日已提交</span>
+              <span className="font-semibold tabular-nums text-foreground">
+                {submittedCount} / {members.length}
+              </span>
+            </div>
+            <Progress value={progressPercent}>
+              <ProgressTrack>
+                <ProgressIndicator />
+              </ProgressTrack>
+            </Progress>
           </div>
-        </div>
 
-        <div className="user-card">
-          <Avatar member={currentMember} small />
-          <div>
-            <strong>{currentMember.name}</strong>
-            {currentMember.isObserver && <span>查看数据</span>}
-            <button onClick={onSwitchMember}>切换成员</button>
+          <div className="flex items-center gap-2.5 px-1 pt-1">
+            <Avatar member={currentMember} small />
+            <div className="grid min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <strong className="truncate text-sm font-medium text-foreground">
+                  {currentMember.name}
+                </strong>
+                {currentMember.isObserver && (
+                  <Badge variant="info" size="sm">观察</Badge>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={onSwitchMember}
+                className="w-max cursor-pointer text-left text-xs text-muted-foreground transition-colors hover:text-foreground"
+              >
+                切换成员
+              </button>
+            </div>
           </div>
         </div>
       </aside>
@@ -697,7 +823,11 @@ function MobileNavigation({ page, setPage, currentMember }) {
         { id: "history", label: "记录", icon: History },
       ];
   return (
-    <nav className="mobile-bottom-nav" aria-label="手机端主导航">
+    <nav
+      className="fixed inset-x-2.5 bottom-2 z-40 grid grid-cols-6 gap-0.5 rounded-2xl border bg-popover/95 p-1.5 shadow-lg/10 backdrop-blur-md lg:hidden"
+      style={{ bottom: "max(8px, env(safe-area-inset-bottom))" }}
+      aria-label="手机端主导航"
+    >
       {navigation.map((item) => {
         const Icon = item.icon;
         const active = page === item.id;
@@ -705,15 +835,20 @@ function MobileNavigation({ page, setPage, currentMember }) {
           <button
             key={item.id}
             type="button"
-            className={active ? "active" : ""}
+            className={cn(
+              "flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-medium transition-colors",
+              active
+                ? "bg-primary text-primary-foreground shadow-xs"
+                : "text-muted-foreground hover:bg-accent hover:text-foreground",
+            )}
             aria-current={active ? "page" : undefined}
             onClick={() => {
               setPage(item.id);
               window.scrollTo({ top: 0, behavior: "smooth" });
             }}
           >
-            <Icon size={19} />
-            <span>{item.label}</span>
+            <Icon size={17} />
+            <span className="truncate">{item.label}</span>
           </button>
         );
       })}
@@ -729,6 +864,8 @@ function Topbar({
   notifications,
   onOpenNotification,
   syncState,
+  darkMode,
+  onToggleTheme,
 }) {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -745,12 +882,11 @@ function Topbar({
     websiteAnalytics: "网站数据",
     recycle: "回收站",
   };
-  const entryState =
-    currentMember.isObserver
-      ? "数据查看"
-      : currentEntry?.submissionStatus === "submitted"
-        ? "今日已提交"
-        : "今日未提交";
+  const entryState = currentMember.isObserver
+    ? "数据查看"
+    : currentEntry?.submissionStatus === "submitted"
+      ? "今日已提交"
+      : "今日未提交";
   const isSubmitted = currentEntry?.submissionStatus === "submitted";
   const versionNotifications = notifications.filter((notification) => notification.kind === "version");
   const resolutionNotifications = notifications.filter((notification) => notification.kind === "blockerResolved");
@@ -766,165 +902,258 @@ function Topbar({
   const resolvedNotifications = blockerNotifications.filter(
     (notification) => notification.entry.blockerStatus === "resolved"
   );
+  const syncVariant =
+    syncState.status === "synced"
+      ? "success"
+      : syncState.status === "failed" || syncState.status === "conflict"
+        ? "error"
+        : "warning";
+
   return (
-    <header className="topbar">
-      <div className="topbar-left">
-        <button className="menu-button" onClick={() => setMobileOpen(true)}><Menu size={20} /></button>
-        <div>
-          <span className="topbar-eyebrow">每日进度</span>
-          <strong>{titles[page]}</strong>
-        </div>
-      </div>
-      <div className="topbar-right">
-        <button
-          type="button"
-          className={`sync-pill sync-${syncState.status}`}
-          onClick={() => syncState.status !== "synced" && flushSyncQueue()}
-          title={syncState.status === "synced" ? "团队数据已同步" : "点击重新同步"}
+    <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b bg-background/85 px-4 backdrop-blur-md sm:px-7">
+      <div className="flex items-center gap-2.5">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="lg:hidden"
+          onClick={() => setMobileOpen(true)}
+          aria-label="打开导航菜单"
         >
-          {syncState.status === "synced" ? <Cloud size={14} /> : <CloudOff size={14} />}
-          {syncState.status === "syncing"
-            ? "正在同步"
-            : syncState.status === "failed"
-              ? `同步失败 · ${syncState.failedCount}`
-              : syncState.status === "conflict"
-                ? `版本冲突 · ${syncState.conflictCount}`
-                : syncState.status === "pending"
-                  ? `待同步 · ${syncState.pendingCount}`
-                  : "已同步"}
-        </button>
-        <span className="date-pill"><CalendarDays size={15} /> {formatDisplayDate(currentDate)}</span>
-        <span className={`save-state ${!isSubmitted ? "not-started" : ""} ${currentMember.isObserver ? "observer-state" : ""}`}>
-          {currentMember.isObserver ? <Settings size={15} /> : isSubmitted ? <CheckCircle2 size={15} /> : <Clock3 size={15} />} {entryState}
-        </span>
-        <div className="notification-wrap">
+          <Menu />
+        </Button>
+        <strong className="font-heading text-sm font-semibold tracking-tight text-foreground sm:text-base">
+          {titles[page]}
+        </strong>
+      </div>
+
+      <div className="flex items-center gap-2">
+        {syncState.status !== "synced" && (
           <button
-            className={`notification-button ${notificationsOpen ? "active" : ""}`}
-            onClick={() => setNotificationsOpen((current) => !current)}
-            aria-label={`团队通知，${unreadNotificationCount} 条未读`}
-            aria-expanded={notificationsOpen}
+            type="button"
+            onClick={() => flushSyncQueue()}
+            title="点击重新同步"
+            className="cursor-pointer"
           >
-            <Bell size={17} />
-            {unreadNotificationCount > 0 && <i>{unreadNotificationCount}</i>}
+            <Badge variant={syncVariant} size="lg" className="gap-1.5 rounded-full px-2.5">
+              <CloudOff size={13} />
+              <span className="hidden sm:inline">
+                {syncState.status === "syncing"
+                  ? "同步中"
+                  : syncState.status === "failed"
+                    ? `同步失败 · ${syncState.failedCount}`
+                    : syncState.status === "conflict"
+                      ? `版本冲突 · ${syncState.conflictCount}`
+                      : `待同步 · ${syncState.pendingCount}`}
+              </span>
+            </Badge>
           </button>
-          {notificationsOpen && (
-            <div className="notification-panel">
-              <div className="notification-head">
-                <div><strong>团队通知</strong><span>{unreadNotificationCount} 条未读 · {unresolvedNotifications.length} 条卡点未解决</span></div>
-                <button onClick={() => setNotificationsOpen(false)} aria-label="关闭通知"><X size={15} /></button>
+        )}
+
+        <span className="hidden text-xs tabular-nums text-muted-foreground md:inline">
+          {formatDisplayDate(currentDate)}
+        </span>
+
+        {!currentMember.isObserver && (
+          <Badge
+            variant={isSubmitted ? "success" : "outline"}
+            className="hidden sm:inline-flex"
+          >
+            {entryState}
+          </Badge>
+        )}
+
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={onToggleTheme}
+          aria-label={darkMode ? "切换浅色主题" : "切换深色主题"}
+          title={darkMode ? "切换浅色主题" : "切换深色主题"}
+        >
+          {darkMode ? <Sun /> : <Moon />}
+        </Button>
+
+        <Popover open={notificationsOpen} onOpenChange={setNotificationsOpen}>
+          <PopoverTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon"
+                className="relative"
+                aria-label={`团队通知，${unreadNotificationCount} 条未读`}
+              />
+            }
+          >
+            <Bell />
+            {unreadNotificationCount > 0 && (
+              <span className="absolute top-0.5 right-0.5 grid min-w-4 h-4 place-items-center rounded-full bg-destructive px-1 text-[10px] font-semibold text-white ring-2 ring-background tabular-nums">
+                {unreadNotificationCount}
+              </span>
+            )}
+          </PopoverTrigger>
+          <PopoverPopup align="end" sideOffset={8} className="w-[min(370px,calc(100vw-24px))] [&_[data-slot=popover-viewport]]:p-0">
+            <div className="flex items-center justify-between border-b px-4 py-3">
+              <div className="grid gap-0.5">
+                <strong className="text-sm font-semibold text-foreground">团队通知</strong>
+                <span className="text-xs text-muted-foreground">
+                  {unreadNotificationCount} 条未读 · {unresolvedNotifications.length} 条卡点未解决
+                </span>
               </div>
-              {notifications.length ? (
-                <div className="notification-list">
-                  {versionNotifications.length > 0 && <div className="notification-history-label">版本更新</div>}
-                  {versionNotifications.map((notification) => (
-                    <button
-                      className={notification.read ? "resolved" : ""}
-                      key={notification.id}
-                      onClick={() => {
-                        setNotificationsOpen(false);
-                        onOpenNotification(notification);
-                      }}
-                    >
-                      <Avatar member={notification.actor} small />
-                      <span>
-                        <strong>{notification.title}</strong>
-                        <p>{notification.actor.name}：{notification.message}</p>
-                        <small>{new Date(notification.createdAt).toLocaleString("zh-CN")}</small>
-                      </span>
-                      <ChevronRight size={15} />
-                    </button>
-                  ))}
-                  {resolutionNotifications.length > 0 && <div className="notification-history-label">协助结果</div>}
-                  {resolutionNotifications.map((notification) => (
-                    <button
-                      className={notification.read ? "resolved" : ""}
-                      key={notification.id}
-                      onClick={() => {
-                        setNotificationsOpen(false);
-                        onOpenNotification(notification);
-                      }}
-                    >
-                      <Avatar member={notification.actor} small />
-                      <span>
-                        <strong>{notification.title}</strong>
-                        <p>{notification.message}</p>
-                        <small>{new Date(notification.createdAt).toLocaleString("zh-CN")}</small>
-                      </span>
-                      <ChevronRight size={15} />
-                    </button>
-                  ))}
-                  {unresolvedNotifications.length > 0 && <div className="notification-history-label">协助请求</div>}
-                  {unresolvedNotifications.map((notification) => (
-                    <button
-                      key={`${notification.entry.memberId}-${notification.entry.date}`}
-                      onClick={() => {
-                        setNotificationsOpen(false);
-                        onOpenNotification(notification);
-                      }}
-                    >
-                      <Avatar member={notification.requester} small />
-                      <span>
-                        <strong>{notification.requester.name} 需要你协助 · {notification.entry.blockerStatus === "in_progress" ? "处理中" : "待处理"}</strong>
-                        <p>{notification.entry.blockerDescription}</p>
-                        <small>{formatShortDate(notification.entry.date)} · {formatEntryTime(notification.entry.updatedAt)} 提交</small>
-                      </span>
-                      <ChevronRight size={15} />
-                    </button>
-                  ))}
-                  {resolvedNotifications.length > 0 && (
-                    <div className="notification-history-label">已解决历史</div>
-                  )}
-                  {resolvedNotifications.map((notification) => (
-                    <button
-                      className="resolved"
-                      key={`resolved-${notification.entry.memberId}-${notification.entry.date}`}
-                      onClick={() => {
-                        setNotificationsOpen(false);
-                        onOpenNotification(notification);
-                      }}
-                    >
-                      <Avatar member={notification.requester} small />
-                      <span>
-                        <strong>{notification.requester.name} 的请求已解决</strong>
-                        <p>{notification.entry.blockerResolutionNote || notification.entry.blockerDescription}</p>
-                        <small>{formatShortDate(notification.entry.date)}</small>
-                      </span>
-                      <ChevronRight size={15} />
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <div className="notification-empty">
-                  <CheckCircle2 size={21} />
-                  <strong>目前没有团队通知</strong>
-                  <span>版本更新、协助请求或解决回执会出现在这里。</span>
-                </div>
-              )}
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                onClick={() => setNotificationsOpen(false)}
+                aria-label="关闭通知"
+              >
+                <X />
+              </Button>
             </div>
-          )}
-        </div>
-        <Avatar member={currentMember} small />
+            {notifications.length ? (
+              <div className="max-h-96 overflow-y-auto divide-y">
+                {versionNotifications.length > 0 && (
+                  <div className="bg-muted/60 px-4 py-1.5 text-[11px] font-medium text-muted-foreground">
+                    版本更新
+                  </div>
+                )}
+                {versionNotifications.map((notification) => (
+                  <button
+                    type="button"
+                    key={notification.id}
+                    onClick={() => {
+                      setNotificationsOpen(false);
+                      onOpenNotification(notification);
+                    }}
+                    className={cn(
+                      "flex w-full cursor-pointer items-start gap-2.5 px-4 py-3 text-left transition-colors hover:bg-accent",
+                      notification.read && "opacity-65",
+                    )}
+                  >
+                    <Avatar member={notification.actor} small />
+                    <span className="grid min-w-0 flex-1 gap-0.5">
+                      <strong className="truncate text-xs font-semibold text-foreground">{notification.title}</strong>
+                      <p className="m-0 truncate text-xs text-muted-foreground">{notification.actor.name}：{notification.message}</p>
+                      <small className="text-[11px] text-muted-foreground/80">{new Date(notification.createdAt).toLocaleString("zh-CN")}</small>
+                    </span>
+                    <ChevronRight size={14} className="mt-1 shrink-0 text-muted-foreground" />
+                  </button>
+                ))}
+                {resolutionNotifications.length > 0 && (
+                  <div className="bg-muted/60 px-4 py-1.5 text-[11px] font-medium text-muted-foreground">
+                    协助结果
+                  </div>
+                )}
+                {resolutionNotifications.map((notification) => (
+                  <button
+                    type="button"
+                    key={notification.id}
+                    onClick={() => {
+                      setNotificationsOpen(false);
+                      onOpenNotification(notification);
+                    }}
+                    className={cn(
+                      "flex w-full cursor-pointer items-start gap-2.5 px-4 py-3 text-left transition-colors hover:bg-accent",
+                      notification.read && "opacity-65",
+                    )}
+                  >
+                    <Avatar member={notification.actor} small />
+                    <span className="grid min-w-0 flex-1 gap-0.5">
+                      <strong className="truncate text-xs font-semibold text-foreground">{notification.title}</strong>
+                      <p className="m-0 truncate text-xs text-muted-foreground">{notification.message}</p>
+                      <small className="text-[11px] text-muted-foreground/80">{new Date(notification.createdAt).toLocaleString("zh-CN")}</small>
+                    </span>
+                    <ChevronRight size={14} className="mt-1 shrink-0 text-muted-foreground" />
+                  </button>
+                ))}
+                {unresolvedNotifications.length > 0 && (
+                  <div className="bg-muted/60 px-4 py-1.5 text-[11px] font-medium text-muted-foreground">
+                    协助请求
+                  </div>
+                )}
+                {unresolvedNotifications.map((notification) => (
+                  <button
+                    type="button"
+                    key={`${notification.entry.memberId}-${notification.entry.date}`}
+                    onClick={() => {
+                      setNotificationsOpen(false);
+                      onOpenNotification(notification);
+                    }}
+                    className="flex w-full cursor-pointer items-start gap-2.5 px-4 py-3 text-left transition-colors hover:bg-accent"
+                  >
+                    <Avatar member={notification.requester} small />
+                    <span className="grid min-w-0 flex-1 gap-0.5">
+                      <strong className="truncate text-xs font-semibold text-foreground">
+                        {notification.requester.name} 需要你协助 · {notification.entry.blockerStatus === "in_progress" ? "处理中" : "待处理"}
+                      </strong>
+                      <p className="m-0 truncate text-xs text-muted-foreground">{notification.entry.blockerDescription}</p>
+                      <small className="text-[11px] text-muted-foreground/80">
+                        {formatShortDate(notification.entry.date)} · {formatEntryTime(notification.entry.updatedAt)} 提交
+                      </small>
+                    </span>
+                    <ChevronRight size={14} className="mt-1 shrink-0 text-muted-foreground" />
+                  </button>
+                ))}
+                {resolvedNotifications.length > 0 && (
+                  <div className="bg-muted/60 px-4 py-1.5 text-[11px] font-medium text-muted-foreground">
+                    已解决历史
+                  </div>
+                )}
+                {resolvedNotifications.map((notification) => (
+                  <button
+                    type="button"
+                    key={`resolved-${notification.entry.memberId}-${notification.entry.date}`}
+                    onClick={() => {
+                      setNotificationsOpen(false);
+                      onOpenNotification(notification);
+                    }}
+                    className="flex w-full cursor-pointer items-start gap-2.5 px-4 py-3 text-left opacity-65 transition-colors hover:bg-accent"
+                  >
+                    <Avatar member={notification.requester} small />
+                    <span className="grid min-w-0 flex-1 gap-0.5">
+                      <strong className="truncate text-xs font-semibold text-foreground">{notification.requester.name} 的请求已解决</strong>
+                      <p className="m-0 truncate text-xs text-muted-foreground">
+                        {notification.entry.blockerResolutionNote || notification.entry.blockerDescription}
+                      </p>
+                      <small className="text-[11px] text-muted-foreground/80">{formatShortDate(notification.entry.date)}</small>
+                    </span>
+                    <ChevronRight size={14} className="mt-1 shrink-0 text-muted-foreground" />
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <Empty className="py-10 md:py-10">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon" className="mb-3">
+                    <CheckCircle2 />
+                  </EmptyMedia>
+                  <EmptyTitle className="text-sm font-semibold">目前没有团队通知</EmptyTitle>
+                  <EmptyDescription className="text-xs">
+                    版本更新、协助请求或解决回执会出现在这里。
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            )}
+          </PopoverPopup>
+        </Popover>
       </div>
     </header>
   );
 }
 
-function StatCard({ label, value, suffix, note, icon: Icon, accent, onClick, actionText }) {
-  const Card = onClick ? "button" : "article";
+function StatCard({ label, value, suffix, note, accent, onClick }) {
   return (
     <Card
-      className={`stat-card ${accent ? "stat-accent" : ""} ${onClick ? "stat-action" : ""}`}
-      {...(onClick ? { type: "button", onClick } : {})}
+      render={onClick ? <button type="button" onClick={onClick} /> : <article />}
+      className={cn(
+        "gap-1.5 p-4 text-left transition-all",
+        onClick && "cursor-pointer hover:border-foreground/20 hover:shadow-sm",
+        accent && "border-destructive/32 bg-destructive/[0.03]",
+      )}
     >
-      <div className="stat-head">
-        <span>{label}</span>
-        <span className="stat-icon"><Icon size={17} /></span>
+      <span className="truncate text-xs font-medium text-muted-foreground">{label}</span>
+      <div className="flex items-baseline gap-1 font-heading text-2xl font-bold tracking-tight text-foreground tabular-nums">
+        {value}
+        {suffix && <span className="text-xs font-medium text-muted-foreground">{suffix}</span>}
       </div>
-      <div className="stat-value">{value}<small>{suffix}</small></div>
-      <div className="stat-note">
-        <span>{note}</span>
-        {actionText && <span className="stat-link">{actionText} <ChevronRight size={12} /></span>}
-      </div>
+      <span className="truncate text-xs text-muted-foreground">{note}</span>
     </Card>
   );
 }
@@ -935,91 +1164,155 @@ function MemberRow({ member, onOpen, mode = "全部" }) {
   const firstPendingPlan = member.pendingPlans?.[0];
   const firstOpenBlocker = member.openBlockers?.[0];
   return (
-    <button className={`member-row ${member.status === "未填写" ? "unsubmitted" : ""}`} onClick={() => onOpen(member)}>
-      <div className="member-person">
-        <Avatar member={member} />
-        <div>
-          <strong>{member.name}</strong>
-          <span>
-            {member.projectNames?.length
-              ? member.projectNames.join(" · ")
-              : member.status === "已提交"
-                ? "今日记录已提交"
-                : member.status === "草稿"
-                  ? "有一份未提交草稿"
-                  : "今日尚未填写"}
-          </span>
+    <button
+      type="button"
+      onClick={() => onOpen(member)}
+      className={cn(
+        "group grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto_16px] items-center gap-x-3 gap-y-2 border-b px-4 py-3 text-left transition-colors last:border-b-0 hover:bg-accent/60 md:grid-cols-[minmax(148px,1fr)_minmax(240px,2.3fr)_minmax(150px,1.2fr)_110px_16px]",
+        member.status === "未填写" && "opacity-65",
+      )}
+    >
+      <div className="flex min-w-0 items-center gap-2.5">
+        <Avatar member={member} small />
+        <div className="grid min-w-0">
+          <strong className="truncate text-sm font-medium text-foreground">{member.name}</strong>
+          {member.projectNames?.length > 0 && (
+            <span className="truncate text-xs text-muted-foreground">
+              {member.projectNames.join(" · ")}
+            </span>
+          )}
         </div>
       </div>
-      <div className="member-main">
-        <p>
+
+      <div className="col-span-full row-start-2 min-w-0 pl-9.5 md:col-span-1 md:row-start-auto md:pl-0">
+        <p className="m-0 truncate text-sm text-foreground">
           {pendingMode
             ? `${member.pendingPlans.length} 项待办尚未推进`
             : blockerMode
               ? `${member.openBlockers.length} 个卡点尚未解决`
               : member.work}
         </p>
-        <span>
-          {pendingMode ? <Clock3 size={14} /> : blockerMode ? <AlertCircle size={14} /> : <Check size={14} />}
-          {pendingMode
-            ? firstPendingPlan.content
-            : blockerMode
-              ? firstOpenBlocker.blockerDescription || "未填写具体卡点"
-              : member.result}
-        </span>
+        {(pendingMode || blockerMode || (member.result && member.result !== "—")) && (
+          <span
+            className={cn(
+              "mt-0.5 flex items-center gap-1.5 truncate text-xs",
+              blockerMode
+                ? "text-destructive-foreground"
+                : pendingMode
+                  ? "text-warning-foreground"
+                  : "text-muted-foreground",
+            )}
+          >
+            {pendingMode ? (
+              <Clock3 size={12} className="shrink-0" />
+            ) : blockerMode ? (
+              <AlertCircle size={12} className="shrink-0" />
+            ) : (
+              <Check size={12} className="shrink-0 text-success" />
+            )}
+            <span className="truncate">
+              {pendingMode
+                ? firstPendingPlan.content
+                : blockerMode
+                  ? firstOpenBlocker.blockerDescription || "未填写具体卡点"
+                  : member.result}
+            </span>
+          </span>
+        )}
       </div>
-      <div className="member-tomorrow">
-        <span>{pendingMode ? "最早写于" : blockerMode ? "提出日期" : "明日动作"}</span>
-        <p>
+
+      <div className="hidden min-w-0 md:block">
+        <p className="m-0 truncate text-xs text-muted-foreground">
           {pendingMode
-            ? formatShortDate(firstPendingPlan.sourceDate)
+            ? `写于 ${formatShortDate(firstPendingPlan.sourceDate)}`
             : blockerMode
-              ? formatShortDate(firstOpenBlocker.date)
+              ? `提出于 ${formatShortDate(firstOpenBlocker.date)}`
               : member.tomorrow}
         </p>
       </div>
-      <div className="member-state">
-        <span className={`status ${statusClass[member.status]}`}>{member.status}</span>
-        <small>{member.time}</small>
+
+      <div className="flex items-center justify-end gap-2 whitespace-nowrap md:justify-start">
+        <StatusBadge status={member.status} />
+        {member.time !== "—" && (
+          <small className="text-xs text-muted-foreground tabular-nums">{member.time}</small>
+        )}
       </div>
-      <ChevronRight size={17} className="row-chevron" />
+
+      <ChevronRight
+        size={15}
+        className="text-muted-foreground/50 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
+      />
     </button>
   );
 }
 
 function SocialCard({ item, dayLabel = "今天", onOpen }) {
   return (
-    <article
-      className="social-card social-card-clickable"
-      role="button"
-      tabIndex={0}
-      aria-label={`查看${item.name}最近 7 天成员数据趋势`}
-      onClick={() => onOpen(item)}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          onOpen(item);
-        }
-      }}
+    <Card
+      render={
+        <article
+          role="button"
+          tabIndex={0}
+          aria-label={`查看${item.name}最近 7 天成员数据趋势`}
+          onClick={() => onOpen(item)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              onOpen(item);
+            }
+          }}
+        />
+      }
+      className="cursor-pointer p-4 transition-all hover:border-foreground/20 hover:shadow-sm"
     >
-      <div className="social-title">
-        <span className="platform-mark" style={{ color: item.color }}>{item.short}</span>
-        <div><strong>{item.name}</strong><span>{item.posts} 条内容发布</span></div>
-        <span className="account-total">{item.accountCount} 个账户</span>
+      <div className="flex items-center gap-2.5">
+        <span
+          className="grid size-7 shrink-0 place-items-center rounded-lg border bg-muted/70 text-xs font-bold"
+          style={{ color: item.color }}
+        >
+          {item.short}
+        </span>
+        <strong className="truncate text-sm font-semibold text-foreground">{item.name}</strong>
+        <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+          {item.posts} 条 · {item.accountCount} 账户
+        </span>
       </div>
-      <div className="social-metrics">
-        <div><span>曝光 / 播放</span><strong>{item.exposure}</strong></div>
-        <div><span>互动</span><strong>{item.engagement}</strong></div>
-        <div><span>新增粉丝</span><strong>+{item.followers}</strong></div>
-      </div>
-      <div className="social-foot">
-        <div className="mini-avatars">
-          {item.owners.map((owner, index) => <i key={owner} style={{ zIndex: 4 - index }}>{owner}</i>)}
+
+      <div className="my-3.5 grid grid-cols-3 gap-2">
+        <div className="grid gap-0.5">
+          <span className="text-xs text-muted-foreground">曝光</span>
+          <strong className="font-heading text-base font-bold tabular-nums text-foreground">{item.exposure}</strong>
         </div>
-        <span>{item.owners.length ? `${item.owners.length} 位成员已提交` : `${dayLabel}还没有提交数据`}</span>
-        <span className="social-trend-link">查看 7 天趋势 <ChevronRight size={12} /></span>
+        <div className="grid gap-0.5">
+          <span className="text-xs text-muted-foreground">互动</span>
+          <strong className="font-heading text-base font-bold tabular-nums text-foreground">{item.engagement}</strong>
+        </div>
+        <div className="grid gap-0.5">
+          <span className="text-xs text-muted-foreground">涨粉</span>
+          <strong className="font-heading text-base font-bold tabular-nums text-foreground">+{item.followers}</strong>
+        </div>
       </div>
-    </article>
+
+      <div className="flex items-center gap-2 border-t pt-2.5 text-xs text-muted-foreground">
+        {item.owners.length > 0 && (
+          <div className="flex -space-x-1.5">
+            {item.owners.map((owner, index) => (
+              <i
+                key={owner}
+                style={{ zIndex: 4 - index }}
+                className="grid size-5 place-items-center rounded-full bg-primary text-[10px] font-semibold not-italic text-primary-foreground ring-2 ring-card"
+              >
+                {owner}
+              </i>
+            ))}
+          </div>
+        )}
+        <span className="truncate">
+          {item.owners.length ? `${item.owners.length} 人提交` : `${dayLabel}暂无数据`}
+        </span>
+        <ChevronRight size={13} className="ml-auto shrink-0 text-muted-foreground/60" />
+      </div>
+    </Card>
   );
 }
 
@@ -1037,7 +1330,7 @@ function SocialTrendChart({ trend, metric }) {
     maxValue = minValue + 4;
   }
   const valueRange = maxValue - minValue;
-  const gridValues = [0, .25, .5, .75, 1].map(
+  const gridValues = [0, 0.25, 0.5, 0.75, 1].map(
     (ratio) => Math.round((minValue + valueRange * ratio) * 100) / 100
   );
   const xAt = (index) =>
@@ -1045,9 +1338,9 @@ function SocialTrendChart({ trend, metric }) {
   const yAt = (value) => padding.top + plotHeight - ((value - minValue) / valueRange) * plotHeight;
 
   return (
-    <div className="social-trend-chart-wrap">
+    <div className="overflow-x-auto">
       <svg
-        className="social-trend-chart"
+        className="block h-auto w-full min-w-[580px]"
         viewBox={`0 0 ${width} ${height}`}
         role="img"
         aria-label="最近 7 天成员数据折线图"
@@ -1056,8 +1349,8 @@ function SocialTrendChart({ trend, metric }) {
           const y = yAt(value);
           return (
             <g key={`${value}-${index}`}>
-              <line x1={padding.left} y1={y} x2={width - padding.right} y2={y} />
-              <text x={padding.left - 10} y={y + 3} textAnchor="end">
+              <line x1={padding.left} y1={y} x2={width - padding.right} y2={y} stroke="var(--border)" strokeWidth="1" />
+              <text x={padding.left - 10} y={y + 3} textAnchor="end" fill="var(--muted-foreground)" fontSize="11">
                 {value.toLocaleString("zh-CN")}
               </text>
             </g>
@@ -1069,7 +1362,9 @@ function SocialTrendChart({ trend, metric }) {
             x={xAt(index)}
             y={height - 12}
             textAnchor="middle"
-            className="social-trend-date"
+            fill="var(--muted-foreground)"
+            fontSize="11"
+            fontWeight="500"
           >
             {formatShortDate(date).replace("月", "/").replace("日", "")}
           </text>
@@ -1080,14 +1375,16 @@ function SocialTrendChart({ trend, metric }) {
             .join(" ");
           return (
             <g key={record.member.id}>
-              <polyline points={points} style={{ stroke: record.member.color }} />
+              <polyline points={points} fill="none" stroke={record.member.color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
               {record[metric].map((value, index) => (
                 <circle
                   key={`${record.member.id}-${trend.dateKeys[index]}`}
                   cx={xAt(index)}
                   cy={yAt(value)}
                   r="4"
-                  style={{ fill: record.member.color }}
+                  fill={record.member.color}
+                  stroke="var(--background)"
+                  strokeWidth="2"
                 >
                   <title>{`${record.member.name} · ${formatShortDate(trend.dateKeys[index])} · ${value.toLocaleString("zh-CN")}`}</title>
                 </circle>
@@ -1114,82 +1411,105 @@ function SocialTrendModal({ platform, entries, accounts, selectedDate, onClose }
   const dateRange = `${formatShortDate(trend.dateKeys[0])} — ${formatShortDate(trend.dateKeys.at(-1))}`;
 
   return (
-    <div className="modal-layer social-trend-layer" onMouseDown={onClose}>
-      <section
-        className="social-trend-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label={`${platform.name}成员数据趋势`}
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <header className="social-trend-head">
-          <div className="social-trend-heading">
-            <span className="platform-mark" style={{ color: platform.color }}>{platform.short}</span>
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogPopup className="max-w-4xl">
+        <DialogHeader>
+          <div className="flex items-center gap-3">
+            <span
+              className="grid size-10 shrink-0 place-items-center rounded-xl border bg-muted/70 text-sm font-bold"
+              style={{ color: platform.color }}
+            >
+              {platform.short}
+            </span>
             <div>
-              <span>平台数据对比</span>
-              <h2>{platform.name} · 成员趋势</h2>
-              <p>{dateRange}，仅统计正式提交的日报。</p>
+              <DialogTitle>{platform.name} · 成员趋势</DialogTitle>
+              <DialogDescription className="mt-1">
+                {dateRange}，仅统计正式提交的日报。
+              </DialogDescription>
             </div>
           </div>
-          <button className="icon-button" aria-label="关闭趋势窗口" onClick={onClose}><X size={17} /></button>
-        </header>
+        </DialogHeader>
 
-        <div className="social-trend-toolbar">
-          <div className="segmented social-trend-metrics" aria-label="趋势指标">
-            {socialTrendMetrics.map((item) => (
-              <button
-                key={item.key}
-                className={metric === item.key ? "active" : ""}
-                onClick={() => setMetric(item.key)}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-          <span>{trend.series.length} 位成员有数据</span>
-        </div>
-
-        {trend.series.length ? (
-          <>
-            <div className="social-trend-legend">
-              {trend.series.map((record) => (
-                <span key={record.member.id}>
-                  <i style={{ background: record.member.color }} />
-                  {record.member.name}
-                </span>
-              ))}
-            </div>
-            <SocialTrendChart trend={trend} metric={metric} />
-            <div className="social-comparison-wrap">
-              <div className="social-comparison-table social-comparison-head">
-                <span>成员</span><span>账户</span><span>发布</span><span>曝光 / 播放</span><span>互动</span><span>新增粉丝</span>
-              </div>
-              {trend.series
-                .slice()
-                .sort((first, second) => second.totals[metric] - first.totals[metric])
-                .map((record) => (
-                  <div className="social-comparison-table" key={record.member.id}>
-                    <span className="social-comparison-member"><Avatar member={record.member} small /> <strong>{record.member.name}</strong></span>
-                    <span>{record.accountCount}</span>
-                    <span>{record.totals.posts.toLocaleString("zh-CN")}</span>
-                    <span>{record.totals.exposure.toLocaleString("zh-CN")}</span>
-                    <span>{record.totals.engagement.toLocaleString("zh-CN")}</span>
-                    <span className={record.totals.followers >= 0 ? "positive" : "negative"}>
-                      {record.totals.followers >= 0 ? "+" : ""}{record.totals.followers.toLocaleString("zh-CN")}
-                    </span>
-                  </div>
+        <DialogPanel>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <Tabs value={metric} onValueChange={setMetric}>
+              <TabsList>
+                {socialTrendMetrics.map((item) => (
+                  <TabsTab key={item.key} value={item.key}>
+                    {item.label}
+                  </TabsTab>
                 ))}
-            </div>
-          </>
-        ) : (
-          <div className="social-trend-empty">
-            <TrendingUp size={24} />
-            <strong>最近 7 天还没有可比较的数据</strong>
-            <span>成员提交这个平台的账户数据后，会在这里形成折线和对比表。</span>
+              </TabsList>
+            </Tabs>
+            <Badge variant="secondary">{trend.series.length} 位成员有数据</Badge>
           </div>
-        )}
-      </section>
-    </div>
+
+          {trend.series.length ? (
+            <div className="grid gap-5">
+              <div className="flex flex-wrap gap-x-4 gap-y-2">
+                {trend.series.map((record) => (
+                  <span key={record.member.id} className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <i className="size-2.5 rounded-full" style={{ background: record.member.color }} />
+                    {record.member.name}
+                  </span>
+                ))}
+              </div>
+              <SocialTrendChart trend={trend} metric={metric} />
+              <Frame>
+                <FramePanel className="p-0 overflow-hidden">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>成员</TableHead>
+                        <TableHead>账户</TableHead>
+                        <TableHead>发布</TableHead>
+                        <TableHead>曝光 / 播放</TableHead>
+                        <TableHead>互动</TableHead>
+                        <TableHead>新增粉丝</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {trend.series
+                        .slice()
+                        .sort((first, second) => second.totals[metric] - first.totals[metric])
+                        .map((record) => (
+                          <TableRow key={record.member.id}>
+                            <TableCell>
+                              <div className="flex items-center gap-2">
+                                <Avatar member={record.member} small />
+                                <strong className="font-medium text-foreground">{record.member.name}</strong>
+                              </div>
+                            </TableCell>
+                            <TableCell className="tabular-nums">{record.accountCount}</TableCell>
+                            <TableCell className="tabular-nums">{record.totals.posts.toLocaleString("zh-CN")}</TableCell>
+                            <TableCell className="tabular-nums">{record.totals.exposure.toLocaleString("zh-CN")}</TableCell>
+                            <TableCell className="tabular-nums">{record.totals.engagement.toLocaleString("zh-CN")}</TableCell>
+                            <TableCell className={cn("font-semibold tabular-nums", record.totals.followers >= 0 ? "text-success-foreground" : "text-destructive-foreground")}>
+                              {record.totals.followers >= 0 ? "+" : ""}{record.totals.followers.toLocaleString("zh-CN")}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                    </TableBody>
+                  </Table>
+                </FramePanel>
+              </Frame>
+            </div>
+          ) : (
+            <Empty className="py-12">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <TrendingUp />
+                </EmptyMedia>
+                <EmptyTitle className="text-base">最近 7 天还没有可比较的数据</EmptyTitle>
+                <EmptyDescription>
+                  成员提交这个平台的账户数据后，会在这里形成折线和对比表。
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          )}
+        </DialogPanel>
+      </DialogPopup>
+    </Dialog>
   );
 }
 
@@ -1298,144 +1618,166 @@ function Dashboard({
     document.getElementById("today-social-data")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   return (
-    <div className="page dashboard-page">
-      <div className="page-heading">
-        <div>
-          <div className="eyebrow"><span /> {isToday ? "TODAY" : "REVIEW"} · {currentMonth} / {currentDay}</div>
-          <h1>{isToday ? "今天，团队推进到了这里" : `${currentMonth}月${currentDay}日，团队推进到了这里`}</h1>
-          <p>先看结果和卡点，再决定下一步需要谁介入。</p>
-        </div>
-        <div className="dashboard-heading-actions">
-          <label className="dashboard-date-picker">
-            <CalendarDays size={14} />
+    <div className="mx-auto max-w-[1380px] space-y-5 px-4 py-6 pb-24 sm:px-7 lg:pb-14">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <h1 className="m-0 font-heading text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+          {isToday ? "今日团队进度" : `${currentMonth}月${currentDay}日 · 团队进度`}
+        </h1>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative inline-flex items-center">
+            <CalendarDays size={14} className="pointer-events-none absolute left-2.5 text-muted-foreground" />
             <input
               type="date"
+              className="coss-date-input pl-8"
               value={selectedDate}
               max={formatDateKey(new Date())}
               onInput={(event) => onDateChange(event.currentTarget.value)}
               onChange={(event) => onDateChange(event.target.value)}
             />
-          </label>
-          {currentMember.isObserver ? (
-            <span className="observer-badge"><Settings size={16} /> 数据查看视角</span>
-          ) : (
-            <button className="primary-button" onClick={() => setPage("entry")}><PenLine size={17} /> 填写进度</button>
+          </div>
+          {!currentMember.isObserver && (
+            <Button onClick={() => setPage("entry")}>
+              <PenLine /> 填写进度
+            </Button>
           )}
         </div>
       </div>
 
-      <section className="stats-grid">
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5">
         <StatCard
-          label="已提交成员"
+          label="已提交"
           value={submittedEntries.length}
           suffix={`/ ${members.length}`}
-          note={`${submittedPercentage}% 已完成填写`}
-          icon={Users}
+          note={`完成率 ${submittedPercentage}%`}
         />
         <StatCard
-          label="需要处理的卡点"
+          label="未解决卡点"
           value={unresolvedBlockers.length}
           suffix="个"
-          note={teamBlockerCount ? `跨日期累计 · ${teamBlockerCount} 个需要成员协助` : "当前没有未解决卡点"}
-          icon={AlertCircle}
-          accent
+          note={teamBlockerCount ? `${teamBlockerCount} 个待协助` : "暂无卡点"}
+          accent={unresolvedBlockers.length > 0}
           onClick={() => jumpToTeamProgress("有卡点")}
-          actionText="查看卡点"
         />
         <StatCard
-          label={`${isToday ? "今日" : "当天"}总曝光`}
+          label={`${isToday ? "今日" : "当天"}曝光`}
           value={totalExposure.toLocaleString("zh-CN")}
-          suffix="次"
-          note={`${filledSocialAccounts} 个账户已提交数据`}
-          icon={TrendingUp}
+          note={`${filledSocialAccounts} 个账户`}
           onClick={jumpToSocialData}
-          actionText="查看数据"
         />
         <StatCard
-          label={`${isToday ? "今日" : "当天"}事项推进`}
+          label="事项推进"
           value={todayProjectUpdateCount}
           suffix="次"
-          note={todayProjectGroups.length
-            ? `涉及 ${todayProjectGroups.length} 个长期事项`
-            : "今天还没有提交事项推进"}
-          icon={Target}
+          note={todayProjectGroups.length ? `${todayProjectGroups.length} 个事项` : "暂无更新"}
           onClick={() => setPage("longTerm")}
-          actionText="打开长期事项"
         />
-        <button
-          type="button"
-          className="stat-card stat-action website-stat-card"
-          onClick={() => setPage("websiteAnalytics")}
-          aria-label={`${selectedWebsiteMetric ? `${formatShortDate(selectedWebsiteMetric.date)}网站访问` : "网站访问"}：PV ${selectedWebsiteMetric?.pv || 0}，UV ${selectedWebsiteMetric?.uv || 0}。查看网站趋势`}
+        <Card
+          render={
+            <button
+              type="button"
+              onClick={() => setPage("websiteAnalytics")}
+              aria-label={`${selectedWebsiteMetric ? `${formatShortDate(selectedWebsiteMetric.date)}网站访问` : "网站访问"}：PV ${selectedWebsiteMetric?.pv || 0}，UV ${selectedWebsiteMetric?.uv || 0}。查看网站趋势`}
+            />
+          }
+          className="col-span-2 cursor-pointer gap-1.5 p-4 text-left transition-all hover:border-foreground/20 hover:shadow-sm lg:col-span-1"
         >
-          <div className="stat-head">
-            <span>{websiteMetricUsesEarlierDate ? `网站访问 · ${formatShortDate(selectedWebsiteMetric.date)}` : `${isToday ? "今日" : "当天"}网站访问`}</span>
-            <span className="stat-icon"><BarChart3 size={17} /></span>
+          <span className="truncate text-xs font-medium text-muted-foreground">
+            {websiteMetricUsesEarlierDate
+              ? `网站访问 · ${formatShortDate(selectedWebsiteMetric.date)}`
+              : "网站访问"}
+          </span>
+          <div className="flex items-center gap-3">
+            <span className="flex items-baseline gap-1">
+              <strong className="font-heading text-2xl font-bold tabular-nums text-foreground">
+                {formatAnalyticsNumber(selectedWebsiteMetric?.pv)}
+              </strong>
+              <small className="text-[11px] font-medium text-muted-foreground">PV</small>
+            </span>
+            <Separator orientation="vertical" className="h-4" />
+            <span className="flex items-baseline gap-1">
+              <strong className="font-heading text-2xl font-bold tabular-nums text-foreground">
+                {formatAnalyticsNumber(selectedWebsiteMetric?.uv)}
+              </strong>
+              <small className="text-[11px] font-medium text-muted-foreground">UV</small>
+            </span>
           </div>
-          <div className="website-stat-values">
-            <span><strong>{formatAnalyticsNumber(selectedWebsiteMetric?.pv)}</strong><small>PV</small></span>
-            <i />
-            <span><strong>{formatAnalyticsNumber(selectedWebsiteMetric?.uv)}</strong><small>UV</small></span>
-          </div>
-          <div className="stat-note">
-            <span>{selectedWebsiteMetric ? "每日 21:00 更新" : "暂无已同步网站数据"}</span>
-            <span className="stat-link">查看趋势 <ChevronRight size={12} /></span>
-          </div>
-        </button>
+          <span className="truncate text-xs text-muted-foreground">
+            {selectedWebsiteMetric ? "每日 21:00 更新" : "暂无同步数据"}
+          </span>
+        </Card>
       </section>
 
-      <section className="section-card progress-section" id="team-progress">
-        <div className="section-heading">
-          <div><h2>团队{isToday ? "今日" : "当天"}进度</h2><p>结果在前，过程在后。点击成员查看完整记录。</p></div>
-          <div className="segmented">
-            {["未提交", "全部", "有卡点", "待办未完成"].map((name) => (
-              <button key={name} className={filter === name ? "active" : ""} onClick={() => setFilter(name)}>{name}</button>
+      <Frame id="team-progress" className="scroll-mt-20">
+        <FrameHeader className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <FrameTitle>成员进度</FrameTitle>
+          <Tabs value={filter} onValueChange={setFilter}>
+            <TabsList className="max-w-full overflow-x-auto">
+              {[
+                { name: "未提交", count: dashboardMembers.filter((m) => m.status !== "已提交").length },
+                { name: "全部", count: dashboardMembers.length },
+                { name: "有卡点", count: dashboardMembers.filter((m) => m.openBlockers.length).length },
+                { name: "待办未完成", count: dashboardMembers.filter((m) => m.pendingPlans.length).length },
+              ].map(({ name, count }) => (
+                <TabsTab key={name} value={name} className="gap-1.5">
+                  <span>{name}</span>
+                  <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
+                </TabsTab>
+              ))}
+            </TabsList>
+          </Tabs>
+        </FrameHeader>
+        <FramePanel className="p-0 overflow-hidden">
+          <div className="hidden border-b bg-muted/40 px-4 py-2 text-xs font-medium text-muted-foreground md:grid md:grid-cols-[minmax(148px,1fr)_minmax(240px,2.3fr)_minmax(150px,1.2fr)_110px_16px] md:gap-x-3">
+            <span>成员</span>
+            <span>今日推进</span>
+            <span>明日动作</span>
+            <span>状态</span>
+            <span />
+          </div>
+          <div>
+            {filtered.length ? (
+              filtered.map((member) => (
+                <MemberRow key={member.id} member={member} onOpen={openMember} mode={filter} />
+              ))
+            ) : (
+              <Empty className="py-10 md:py-12">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <CheckCircle2 />
+                  </EmptyMedia>
+                  <EmptyTitle className="text-base">
+                    {filter === "有卡点"
+                      ? "没有未解决卡点"
+                      : filter === "待办未完成"
+                        ? "没有未完成待办"
+                        : "当前筛选下没有成员"}
+                  </EmptyTitle>
+                </EmptyHeader>
+              </Empty>
+            )}
+          </div>
+        </FramePanel>
+      </Frame>
+
+      <Frame id="today-social-data" className="scroll-mt-20">
+        <FrameHeader className="py-3">
+          <FrameTitle>{isToday ? "今日" : "当天"}自媒体数据</FrameTitle>
+        </FrameHeader>
+        <FramePanel className="p-3">
+          <div className="grid gap-3 md:grid-cols-3">
+            {socialSummary.map((item) => (
+              <SocialCard
+                key={item.key}
+                item={item}
+                dayLabel={isToday ? "今天" : "当天"}
+                onOpen={setSelectedSocialPlatform}
+              />
             ))}
           </div>
-        </div>
-        <div className="member-labels">
-          <span>成员 / 项目</span><span>今天推进与结果</span><span>明日动作</span><span>状态</span>
-        </div>
-        <div className="member-list">
-          {filtered.length ? (
-            filtered.map((member) => <MemberRow key={member.id} member={member} onOpen={openMember} mode={filter} />)
-          ) : (
-            <div className="member-filter-empty">
-              <CheckCircle2 size={20} />
-              <strong>
-                {filter === "有卡点"
-                  ? "当前没有未解决卡点"
-                  : filter === "待办未完成"
-                    ? "当前没有未完成待办"
-                    : "当前筛选下没有成员"}
-              </strong>
-              <span>
-                {filter === "有卡点"
-                  ? "卡点会跨日期保留，直到成员明确标记已解决。"
-                  : filter === "待办未完成"
-                    ? "成员选择“未推进”的待办会继续留在这里。"
-                    : "可以切换其他筛选条件查看。"}
-              </span>
-            </div>
-          )}
-        </div>
-      </section>
+        </FramePanel>
+      </Frame>
 
-      <section className="section-card" id="today-social-data">
-        <div className="section-heading compact">
-          <div><h2>{isToday ? "今日" : "当天"}自媒体数据</h2><p>只展示所选日期发生的变化</p></div>
-        </div>
-        <div className="social-list">
-          {socialSummary.map((item) => (
-            <SocialCard
-              key={item.key}
-              item={item}
-              dayLabel={isToday ? "今天" : "当天"}
-              onOpen={setSelectedSocialPlatform}
-            />
-          ))}
-        </div>
-      </section>
       {selectedSocialPlatform && (
         <SocialTrendModal
           platform={selectedSocialPlatform}
@@ -1815,10 +2157,10 @@ function EntryForm({
     }
   };
   return (
-    <div className="page entry-page">
+    <div className="mx-auto max-w-[1380px] space-y-5 px-4 py-6 pb-36 sm:px-7 lg:pb-16">
       {(saved || submitted || clearMessage) && (
-        <div className="toast">
-          <CheckCircle2 size={18} />
+        <div className="fixed top-18 right-4 left-4 z-50 flex items-center justify-center gap-2 rounded-xl border bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-lg sm:left-auto sm:right-7">
+          <CheckCircle2 size={16} className="text-emerald-400" />
           {clearMessage
             ? clearMessage
             : submitted
@@ -1826,456 +2168,568 @@ function EntryForm({
               : "草稿已保存"}
         </div>
       )}
-      <div className="page-heading entry-heading">
-        <div>
-          <div className="eyebrow"><span /> DAILY CHECK-IN</div>
-          <h1>{isToday ? "今天实际发生了什么？" : `${selectedDateValue.getMonth() + 1}月${selectedDateValue.getDate()}日实际发生了什么？`}</h1>
-        </div>
-        <label className="entry-date-picker">
-          <span><CalendarDays size={14} /> 填写日期</span>
+
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <h1 className="m-0 font-heading text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+          {isToday ? "填写今日进度" : `补填 ${selectedDateValue.getMonth() + 1}月${selectedDateValue.getDate()}日进度`}
+        </h1>
+        <div className="relative inline-flex w-max items-center">
+          <CalendarDays size={14} className="pointer-events-none absolute left-2.5 text-muted-foreground" />
           <input
             type="date"
+            className="coss-date-input pl-8"
             value={selectedDate}
             max={todayKey}
             onInput={(event) => onDateChange(event.currentTarget.value || todayKey)}
             onChange={(event) => onDateChange(event.currentTarget.value || todayKey)}
           />
-          <small>{isToday ? "默认填写今天" : "正在补填历史记录"}</small>
-        </label>
+        </div>
       </div>
 
       {!isToday && (
-        <div className="historical-entry-note">
-          <Clock3 size={15} />
-          正在填写 {formatShortDate(selectedDate)} 的记录，保存和提交不会覆盖今天的数据。
-        </div>
+        <Alert variant="warning">
+          <Clock3 />
+          <AlertDescription>正在补填 {formatShortDate(selectedDate)} 的记录，不会覆盖今天的数据。</AlertDescription>
+        </Alert>
       )}
 
-      <section className="yesterday-callout">
-        <div className="yesterday-icon"><ArrowRight size={19} /></div>
-        <div className="previous-plan-content">
-          <span>此前计划继续做</span>
-          {pendingPreviousPlans.length ? (
-            <div className="previous-plan-list">
+      {pendingPreviousPlans.length > 0 && (
+        <Frame>
+          <FrameHeader className="flex-row items-center justify-between gap-2 py-3">
+            <FrameTitle>此前待办确认</FrameTitle>
+            <Badge variant="info">{pendingPreviousPlans.length} 项</Badge>
+          </FrameHeader>
+          <FramePanel className="p-3">
+            <div className="grid gap-2">
               {pendingPreviousPlans.map((plan) => {
                 const key = planKey(plan);
                 const status = previousPlanChecks[key] || "";
                 return (
-                  <article key={key}>
-                    <div>
-                      <small>写于 {formatShortDate(plan.sourceDate)}</small>
-                      <strong>{plan.content}</strong>
+                  <article
+                    key={key}
+                    className="flex flex-col gap-3 rounded-xl border bg-muted/25 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="grid min-w-0 gap-0.5">
+                      <small className="text-xs text-muted-foreground">{formatShortDate(plan.sourceDate)}</small>
+                      <strong className="whitespace-pre-line text-sm font-medium text-foreground">{plan.content}</strong>
                     </div>
-                    <div className="previous-plan-actions" role="group" aria-label={`确认${plan.content}是否推进`}>
-                      <button
-                        type="button"
-                        className={status === "done" ? "done active" : "done"}
+                    <div className="flex shrink-0 items-center gap-1.5" role="group" aria-label={`确认${plan.content}是否推进`}>
+                      <Button
+                        size="sm"
+                        variant={status === "done" ? "default" : "outline"}
                         onClick={() => setPreviousPlanChecks((current) => ({ ...current, [key]: "done" }))}
                       >
-                        <Check size={13} /> 已推进
-                      </button>
-                      <button
-                        type="button"
-                        className={status === "pending" ? "pending active" : "pending"}
+                        <Check /> 已推进
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant={status === "pending" ? "destructive-outline" : "outline"}
                         onClick={() => setPreviousPlanChecks((current) => ({ ...current, [key]: "pending" }))}
                       >
-                        <X size={13} /> 未推进
-                      </button>
+                        <X /> 未推进
+                      </Button>
                     </div>
                   </article>
                 );
               })}
             </div>
-          ) : (
-            <strong>{isToday ? "昨天" : "前一天"}没有留下仍待推进的事项。</strong>
-          )}
-        </div>
-      </section>
-
-      {overdueBlockers.length > 0 && (
-        <section className="overdue-blocker-callout" aria-label="三天以上未解决的卡点">
-          <header>
-            <div className="overdue-blocker-icon"><AlertCircle size={18} /></div>
-            <div>
-              <span>持续 3 天以上</span>
-              <strong>这些卡点仍未解决</strong>
-              <small>仅作为提醒，不影响保存或提交今天的进度。</small>
-            </div>
-            <b>{overdueBlockers.length} 个</b>
-          </header>
-          <div className="overdue-blocker-list">
-            {overdueBlockers.map((entry) => {
-              const isAssignedRequest = entry.blockerType === "team";
-              const statusLabel = entry.blockerStatus === "in_progress" ? "处理中" : "待处理";
-              return (
-                <article key={`${entry.memberId}-${entry.date}`}>
-                  <div className="overdue-blocker-copy">
-                    <span>{isAssignedRequest ? `${entry.requester?.name || "团队成员"} 委托给你` : "自己的卡点"}</span>
-                    <strong>{entry.blockerDescription || "未填写卡点内容"}</strong>
-                    <small>写于 {formatShortDate(entry.date)} · 已持续 {entry.ageDays} 天</small>
-                  </div>
-                  <div className="overdue-blocker-actions">
-                    <em className={entry.blockerStatus === "in_progress" ? "in-progress" : ""}>{statusLabel}</em>
-                    {entry.blockerStatus !== "in_progress" && (
-                      <button type="button" onClick={() => onBlockerAction(entry, "in_progress")}>开始处理</button>
-                    )}
-                    <button type="button" className="resolve" onClick={() => onBlockerAction(entry, "resolved")}>解决卡点</button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        </section>
+          </FramePanel>
+        </Frame>
       )}
 
-      <div className="entry-layout">
-        <main className="form-card">
-          <div className="form-title">
-            <span className="step-mark">01</span>
-            <div><h2>工作进展</h2><p>写清楚结果，比罗列动作更重要。</p></div>
-          </div>
-
-          <div className="field work-progress-field">
-            <label>{dayLabel}做了什么 <em>必填</em></label>
-            <small>先直接写{dayLabel}做的事；只有确实属于长期事项时，再主动关联。</small>
-
-            <div className="work-items">
-              {workItems.map((workItem, index) => {
-                const linkedItem = workItem.type === "longTerm"
-                  ? longTermItems.find((item) => String(item.id) === String(workItem.longTermItemId))
-                  : null;
-                const area = linkedItem
-                  ? longTermAreas.find((item) => item.id === linkedItem.areaId)
-                  : null;
-
+      {overdueBlockers.length > 0 && (
+        <Frame aria-label="三天以上未解决的卡点" className="bg-destructive/6">
+          <FrameHeader className="flex-row items-center justify-between gap-2 py-3">
+            <FrameTitle className="text-destructive-foreground">超过 3 天未解决的卡点</FrameTitle>
+            <Badge variant="error">{overdueBlockers.length} 个</Badge>
+          </FrameHeader>
+          <FramePanel className="p-3">
+            <div className="grid gap-2">
+              {overdueBlockers.map((entry) => {
+                const isAssignedRequest = entry.blockerType === "team";
+                const statusLabel = entry.blockerStatus === "in_progress" ? "处理中" : "待处理";
                 return (
-                  <div className={`work-input-row ${linkedItem ? "linked" : ""}`} key={workItem.id}>
-                    <div className="work-input-meta">
-                      <span>{String(index + 1).padStart(2, "0")}</span>
-                      {linkedItem ? (
-                        <em><Target size={12} /> {area?.name} · {linkedItem.title}</em>
-                      ) : (
-                        <em>自由填写</em>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => removeWorkItem(workItem.id)}
-                        aria-label={`删除第 ${index + 1} 条推进`}
-                      >
-                        <X size={14} />
-                      </button>
+                  <article
+                    key={`${entry.memberId}-${entry.date}`}
+                    className="flex flex-col gap-2.5 rounded-xl border bg-muted/25 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="grid min-w-0 gap-0.5">
+                      <strong className="whitespace-pre-line text-sm font-medium text-foreground">
+                        {entry.blockerDescription || "未填写卡点内容"}
+                      </strong>
+                      <small className="text-xs text-muted-foreground">
+                        {isAssignedRequest ? `${entry.requester?.name || "团队成员"}委托` : "自己"} · {formatShortDate(entry.date)} · 已持续 {entry.ageDays} 天
+                      </small>
                     </div>
-                    <textarea
-                      className="short"
-                      value={workItem.content}
-                      onChange={(event) => updateWorkItem(workItem.id, event.target.value)}
-                      placeholder={linkedItem
-                        ? `${dayLabel}在“${linkedItem.title}”上具体推进了什么？`
-                        : `${dayLabel}具体推进或交付了什么？`}
-                    />
-                  </div>
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      <Badge variant={entry.blockerStatus === "in_progress" ? "info" : "warning"}>
+                        {statusLabel}
+                      </Badge>
+                      {entry.blockerStatus !== "in_progress" && (
+                        <Button size="sm" variant="outline" onClick={() => onBlockerAction(entry, "in_progress")}>
+                          开始处理
+                        </Button>
+                      )}
+                      <Button size="sm" variant="destructive-outline" onClick={() => onBlockerAction(entry, "resolved")}>
+                        解决
+                      </Button>
+                    </div>
+                  </article>
                 );
               })}
             </div>
+          </FramePanel>
+        </Frame>
+      )}
 
-            <div className="add-progress-wrap">
-              <button
-                type="button"
-                className="add-row"
-                onClick={() => {
-                  setShowAddMenu((current) => !current);
-                  setShowLongTermPicker(false);
-                }}
-              >
-                <Plus size={14} /> 添加一条今日推进
-              </button>
-              {showAddMenu && (
-                <div className="add-progress-menu">
-                  <button type="button" onClick={addCustomWorkItem}>
-                    <FileText size={16} />
-                    <span><strong>自由填写</strong><small>不关联长期事项</small></span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowLongTermPicker(true);
-                      setShowAddMenu(false);
-                    }}
-                  >
-                    <Target size={16} />
-                    <span><strong>关联长期事项</strong><small>计入项目的今日推进</small></span>
-                  </button>
-                </div>
-              )}
-            </div>
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(360px,0.95fr)]">
+        <Frame>
+          <FrameHeader className="py-3">
+            <FrameTitle>工作进展</FrameTitle>
+          </FrameHeader>
+          <FramePanel className="space-y-5">
+            <div className="space-y-2.5">
+              <label className="block text-sm font-medium text-foreground">
+                {dayLabel}做了什么 <span className="text-destructive">*</span>
+              </label>
 
-            {showLongTermPicker && (
-              <div className="compact-project-picker">
-                <div className="compact-picker-head">
-                  <div><strong>选择一个长期事项</strong><span>选择后再填写{dayLabel}具体做了什么。</span></div>
-                  <button type="button" onClick={() => setShowLongTermPicker(false)}><X size={14} /></button>
-                </div>
-                {selectableLongTermItems.length ? (
-                  <div className="compact-project-groups">
-                    {longTermAreas.map((area) => {
-                      const areaItems = selectableLongTermItems.filter((item) => item.areaId === area.id);
-                      if (!areaItems.length) return null;
-                      return (
-                        <section key={area.id}>
-                          <span>{area.name}</span>
-                          <div>
-                            {areaItems.map((item) => (
-                              <button type="button" key={item.id} onClick={() => addLongTermWorkItem(item.id)}>
-                                {item.title}<Plus size={13} />
-                              </button>
-                            ))}
-                          </div>
-                        </section>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <div className="compact-picker-empty">
-                    <span>还没有可选择的长期事项。</span>
-                    <button type="button" onClick={() => setPage("longTerm")}>前往建立</button>
+              <div className="grid gap-2.5">
+                {workItems.map((workItem, index) => {
+                  const linkedItem = workItem.type === "longTerm"
+                    ? longTermItems.find((item) => String(item.id) === String(workItem.longTermItemId))
+                    : null;
+                  const area = linkedItem
+                    ? longTermAreas.find((item) => item.id === linkedItem.areaId)
+                    : null;
+
+                  return (
+                    <div
+                      key={workItem.id}
+                      className={cn(
+                        "overflow-hidden rounded-xl border bg-background transition-shadow focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/24",
+                        linkedItem && "border-info/35 bg-info/[0.02]",
+                      )}
+                    >
+                      <div
+                        className={cn(
+                          "flex items-center gap-2 border-b px-3 py-1.5 text-xs",
+                          linkedItem ? "bg-info/6 text-info-foreground" : "bg-muted/40 text-muted-foreground",
+                        )}
+                      >
+                        <span className="font-mono">{String(index + 1).padStart(2, "0")}</span>
+                        {linkedItem ? (
+                          <span className="inline-flex min-w-0 items-center gap-1 font-medium">
+                            <Target size={12} className="shrink-0" />
+                            <span className="truncate">{area?.name} · {linkedItem.title}</span>
+                          </span>
+                        ) : (
+                          <span>自由填写</span>
+                        )}
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          className="ml-auto"
+                          onClick={() => removeWorkItem(workItem.id)}
+                          aria-label={`删除第 ${index + 1} 条推进`}
+                        >
+                          <X />
+                        </Button>
+                      </div>
+                      <Textarea
+                        unstyled
+                        className="block w-full"
+                        value={workItem.content}
+                        onChange={(event) => updateWorkItem(workItem.id, event.target.value)}
+                        placeholder={
+                          linkedItem
+                            ? `${dayLabel}在“${linkedItem.title}”上推进了什么？`
+                            : `${dayLabel}推进或交付了什么？`
+                        }
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="relative w-max">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setShowAddMenu((current) => !current);
+                    setShowLongTermPicker(false);
+                  }}
+                >
+                  <Plus /> 添加一条推进
+                </Button>
+                {showAddMenu && (
+                  <div className="absolute top-[calc(100%+6px)] left-0 z-20 w-56 rounded-xl border bg-popover p-1.5 shadow-lg/10">
+                    <button
+                      type="button"
+                      onClick={addCustomWorkItem}
+                      className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg p-2 text-left text-sm font-medium text-foreground transition-colors hover:bg-accent"
+                    >
+                      <FileText size={15} className="shrink-0 text-muted-foreground" />
+                      自由填写
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowLongTermPicker(true);
+                        setShowAddMenu(false);
+                      }}
+                      className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg p-2 text-left text-sm font-medium text-foreground transition-colors hover:bg-accent"
+                    >
+                      <Target size={15} className="shrink-0 text-info" />
+                      关联长期事项
+                    </button>
                   </div>
                 )}
               </div>
-            )}
-          </div>
 
-          <div className="field">
-            <label>{dayLabel}最大的发现 <em>必填</em></label>
-            <textarea
-              value={discovery}
-              onChange={(event) => setDiscovery(event.target.value)}
-              placeholder={`${dayLabel}有什么新的判断、规律或认知？`}
-            />
-          </div>
-
-          <div className="field">
-            <label>{dayLabel}有没有遇到卡点？</label>
-            <div className="choice-grid">
-              {[
-                ["none", "没有卡点", "可以继续推进"],
-                ["self", "有，自己处理中", "暂时不需要协助"],
-                ["team", "有，需要团队协助", "希望有人介入"],
-              ].map(([id, title, desc]) => (
-                <button
-                  key={id}
-                  className={blocker === id ? "selected" : ""}
-                  onClick={() => {
-                    setBlocker(id);
-                    if (id === "none") setBlockerDescription("");
-                    if (id !== "team") setBlockerAssigneeId("");
-                  }}
-                >
-                  <i>{blocker === id && <Check size={12} />}</i><div><strong>{title}</strong><span>{desc}</span></div>
-                </button>
-              ))}
+              {showLongTermPicker && (
+                <Card className="bg-muted/30 p-3.5">
+                  <div className="mb-2.5 flex items-center justify-between gap-2">
+                    <strong className="text-sm font-medium text-foreground">选择长期事项</strong>
+                    <Button variant="ghost" size="icon-xs" onClick={() => setShowLongTermPicker(false)}>
+                      <X />
+                    </Button>
+                  </div>
+                  {selectableLongTermItems.length ? (
+                    <div className="grid gap-2.5">
+                      {longTermAreas.map((area) => {
+                        const areaItems = selectableLongTermItems.filter((item) => item.areaId === area.id);
+                        if (!areaItems.length) return null;
+                        return (
+                          <section key={area.id} className="grid gap-1.5 sm:grid-cols-[84px_1fr] sm:items-start">
+                            <span className="pt-1 text-xs text-muted-foreground">{area.name}</span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {areaItems.map((item) => (
+                                <Button
+                                  key={item.id}
+                                  size="xs"
+                                  variant="outline"
+                                  onClick={() => addLongTermWorkItem(item.id)}
+                                >
+                                  {item.title} <Plus />
+                                </Button>
+                              ))}
+                            </div>
+                          </section>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between gap-3 text-sm">
+                      <span className="text-muted-foreground">暂无可选长期事项</span>
+                      <Button size="xs" variant="outline" onClick={() => setPage("longTerm")}>前往建立</Button>
+                    </div>
+                  )}
+                </Card>
+              )}
             </div>
-          </div>
 
-          {blocker !== "none" && (
-            <div className="field blocker-detail-field">
-              <label>具体卡在哪里？ <em>必填</em></label>
-              <textarea
-                className="short"
-                value={blockerDescription}
-                onChange={(event) => setBlockerDescription(event.target.value)}
-                placeholder={
-                  blocker === "team"
-                    ? "写清楚具体问题，以及希望团队如何协助。"
-                    : "写清楚具体问题，方便后续确认是否已经解决。"
-                }
-                autoFocus
+            <div className="space-y-2">
+              <label className="block text-sm font-medium text-foreground">
+                {dayLabel}最大的发现 <span className="text-destructive">*</span>
+              </label>
+              <Textarea
+                value={discovery}
+                onChange={(event) => setDiscovery(event.target.value)}
+                placeholder={`${dayLabel}有什么新的判断、规律或认知？`}
               />
             </div>
-          )}
 
-          {blocker === "team" && (
-            <div className="field blocker-helper-field">
-              <label>希望谁一起处理？ <em>必填</em></label>
-              <div className="helper-picker">
-                {members.filter((member) => member.id !== currentMember.id).map((member) => {
-                  const selected = String(blockerAssigneeId) === String(member.id);
+            <div className="space-y-2.5">
+              <label className="block text-sm font-medium text-foreground">是否遇到卡点</label>
+              <div className="grid gap-2 sm:grid-cols-3">
+                {[
+                  ["none", "没有卡点"],
+                  ["self", "自己处理中"],
+                  ["team", "需要团队协助"],
+                ].map(([id, title]) => {
+                  const selected = blocker === id;
                   return (
                     <button
-                      key={member.id}
-                      className={selected ? "selected" : ""}
-                      aria-pressed={selected}
-                      onClick={() => setBlockerAssigneeId(selected ? "" : member.id)}
+                      type="button"
+                      key={id}
+                      onClick={() => {
+                        setBlocker(id);
+                        if (id === "none") setBlockerDescription("");
+                        if (id !== "team") setBlockerAssigneeId("");
+                      }}
+                      className={cn(
+                        "flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition-all",
+                        selected
+                          ? "border-primary bg-primary/[0.04] text-foreground ring-1 ring-primary"
+                          : "bg-background text-muted-foreground hover:bg-accent/50 hover:text-foreground",
+                      )}
                     >
-                      <Avatar member={member} small />
-                      <span>{member.name}</span>
-                      {selected && <Check size={13} />}
+                      <span
+                        className={cn(
+                          "grid size-4 shrink-0 place-items-center rounded-full border",
+                          selected
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-input",
+                        )}
+                      >
+                        {selected && <Check size={10} />}
+                      </span>
+                      <span>{title}</span>
                     </button>
                   );
                 })}
               </div>
-              <small>提交后，协助成员会显示在首页卡点旁边。</small>
+
+              {blocker !== "none" && (
+                <div className="space-y-2 rounded-xl border border-destructive/24 bg-destructive/[0.03] p-3.5">
+                  <label className="block text-sm font-medium text-foreground">
+                    具体卡在哪里 <span className="text-destructive">*</span>
+                  </label>
+                  <Textarea
+                    value={blockerDescription}
+                    onChange={(event) => setBlockerDescription(event.target.value)}
+                    placeholder={
+                      blocker === "team"
+                        ? "写清楚具体问题，以及需要团队如何协助"
+                        : "写清楚具体问题，方便后续确认是否解决"
+                    }
+                    autoFocus
+                  />
+                </div>
+              )}
+
+              {blocker === "team" && (
+                <div className="space-y-2 rounded-xl border bg-muted/30 p-3.5">
+                  <label className="block text-sm font-medium text-foreground">
+                    协助成员 <span className="text-destructive">*</span>
+                  </label>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {members.filter((member) => member.id !== currentMember.id).map((member) => {
+                      const selected = String(blockerAssigneeId) === String(member.id);
+                      return (
+                        <button
+                          type="button"
+                          key={member.id}
+                          aria-pressed={selected}
+                          onClick={() => setBlockerAssigneeId(selected ? "" : member.id)}
+                          className={cn(
+                            "flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-all",
+                            selected
+                              ? "border-primary bg-background font-medium text-foreground ring-1 ring-primary"
+                              : "bg-background/80 text-muted-foreground hover:bg-background hover:text-foreground",
+                          )}
+                        >
+                          <Avatar member={member} small className="size-6 rounded-md text-[11px]" />
+                          <span className="flex-1 truncate text-xs">{member.name}</span>
+                          {selected && <Check size={13} className="shrink-0 text-primary" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
-          )}
 
-          <div className="field">
-            <label>明天继续做什么 <em>必填</em></label>
-            <textarea
-              className="short"
-              value={tomorrowPlan}
-              onChange={(event) => setTomorrowPlan(event.target.value)}
-              placeholder="这段内容会在明天填写时出现在页面顶部。"
-            />
-            <small>保存后，明天会自动带到页面顶部，用来确认是否继续推进。</small>
-          </div>
+            <div className="space-y-2">
+              <label className="block text-sm font-medium text-foreground">
+                明天继续做什么 <span className="text-destructive">*</span>
+              </label>
+              <Textarea
+                value={tomorrowPlan}
+                onChange={(event) => setTomorrowPlan(event.target.value)}
+                placeholder="明天填写时会自动带到顶部确认"
+              />
+            </div>
 
-          {validationError && <div className="form-error"><AlertCircle size={15} /> {validationError}</div>}
-        </main>
+            {validationError && (
+              <Alert variant="error">
+                <AlertCircle />
+                <AlertDescription>{validationError}</AlertDescription>
+              </Alert>
+            )}
+          </FramePanel>
+        </Frame>
 
-        <aside className="social-form-card">
-          <div className="form-title social-form-title">
-            <span className="step-mark">02</span>
-            <div><h2>自媒体数据</h2><p>只填{dayLabel}运营的平台。</p></div>
-            <div className="social-clear-actions">
+        <Frame>
+          <FrameHeader className="flex-row items-center justify-between gap-2 py-3">
+            <FrameTitle>自媒体数据</FrameTitle>
+            <div className="flex items-center gap-1.5">
               {confirmSocialClear ? (
                 <>
-                  <span>确认清空？</span>
-                  <button type="button" className="confirm" onClick={clearSocialMetrics}>确认</button>
-                  <button type="button" onClick={() => setConfirmSocialClear(false)}>取消</button>
+                  <Button size="xs" variant="destructive" onClick={clearSocialMetrics}>确认清空</Button>
+                  <Button size="xs" variant="outline" onClick={() => setConfirmSocialClear(false)}>取消</Button>
                 </>
               ) : (
-                <button
-                  type="button"
-                  className="trigger"
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  className="text-muted-foreground"
                   disabled={!hasSocialData}
                   onClick={() => setConfirmSocialClear(true)}
                 >
-                  <Trash2 size={13} /> 清空自媒体数据
-                </button>
+                  <Trash2 /> 清空
+                </Button>
               )}
             </div>
-          </div>
-          <div className="platform-tabs">
-            {socialData.map((item) => (
-              <button key={item.key} className={platform === item.key ? "active" : ""} onClick={() => setPlatform(item.key)}>
-                <span style={{ color: item.color }}>{item.short}</span>
-                {item.name === "X / Twitter" ? "Twitter" : item.name}
-                <small>{platformAccountCount(item.name)}</small>
-              </button>
-            ))}
-          </div>
-          <div className="account-picker-head">
-            <div>
-              <strong>选择{dayLabel}运营的账户</strong>
-              <span>只显示由你负责的 {activePlatform.name} 账户，可多选。</span>
-            </div>
-            {selectedPlatformAccounts.length > 0 && <small>已选 {selectedPlatformAccounts.length} 个</small>}
-          </div>
+          </FrameHeader>
+          <FramePanel className="space-y-4">
+            <Tabs value={platform} onValueChange={setPlatform}>
+              <TabsList className="w-full">
+                {socialData.map((item) => (
+                  <TabsTab key={item.key} value={item.key} className="gap-1.5">
+                    <span className="font-bold" style={{ color: item.color }}>{item.short}</span>
+                    <span>{item.name === "X / Twitter" ? "Twitter" : item.name}</span>
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {platformAccountCount(item.name)}
+                    </span>
+                  </TabsTab>
+                ))}
+              </TabsList>
+            </Tabs>
 
-          {platformAccounts.length > 0 ? (
-            <div className="account-picker">
-              {platformAccounts.map((account) => {
-                const selected = Boolean(socialMetrics[account.id]?.enabled);
+            {platformAccounts.length > 0 ? (
+              <div className="grid gap-2">
+                {platformAccounts.map((account) => {
+                  const selected = Boolean(socialMetrics[account.id]?.enabled);
+                  return (
+                    <button
+                      type="button"
+                      key={account.id}
+                      aria-pressed={selected}
+                      aria-label={`${selected ? "取消选择" : "选择"}账户 ${account.name}`}
+                      onClick={() => toggleSocialAccount(account.id)}
+                      className={cn(
+                        "flex w-full cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-all",
+                        selected
+                          ? "border-primary bg-primary/[0.04] ring-1 ring-primary"
+                          : "bg-muted/20 hover:bg-accent/60",
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "grid size-4.5 shrink-0 place-items-center rounded-md border",
+                          selected ? "border-primary bg-primary text-primary-foreground" : "border-input bg-background",
+                        )}
+                      >
+                        {selected && <Check size={11} />}
+                      </span>
+                      <strong className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{account.name}</strong>
+                      <ChevronDown
+                        size={15}
+                        className={cn("text-muted-foreground transition-transform", selected && "rotate-180 text-foreground")}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <Empty className="rounded-xl border border-dashed py-8 md:py-8">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon" className="mb-3">
+                    <Link2 />
+                  </EmptyMedia>
+                  <EmptyTitle className="text-sm font-semibold">暂无 {activePlatform.name} 账户</EmptyTitle>
+                </EmptyHeader>
+                <EmptyContent>
+                  <Button size="sm" variant="outline" onClick={() => setPage("socialAccounts")}>
+                    添加账户
+                  </Button>
+                </EmptyContent>
+              </Empty>
+            )}
+
+            <div className="grid gap-3">
+              {selectedPlatformAccounts.map((account) => {
+                const metric = socialMetrics[account.id] || {};
                 return (
-                  <button
-                    key={account.id}
-                    className={selected ? "selected" : ""}
-                    aria-pressed={selected}
-                    aria-label={`${selected ? "取消选择" : "选择"}账户 ${account.name}`}
-                    onClick={() => toggleSocialAccount(account.id)}
-                  >
-                    <i>{selected && <Check size={12} />}</i>
-                    <span><strong>{account.name}</strong><small>{account.platform}</small></span>
-                    <ChevronDown size={15} />
-                  </button>
+                  <Card key={account.id} className="overflow-hidden">
+                    <div className="flex items-center justify-between border-b bg-muted/40 px-3.5 py-2">
+                      <strong className="truncate text-sm font-medium text-foreground">{account.name}</strong>
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        onClick={() => toggleSocialAccount(account.id)}
+                        aria-label={`收起账户 ${account.name}`}
+                      >
+                        <X />
+                      </Button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3 p-3.5">
+                      {socialMetricFields.map((field) => (
+                        <label key={field.key} className="grid gap-1">
+                          <span className="text-xs text-muted-foreground">{field.label}</span>
+                          <div className="relative flex items-center">
+                            <Input
+                              type="number"
+                              min="0"
+                              value={metric[field.key] ?? ""}
+                              onChange={(event) => updateSocialMetric(account.id, field.key, event.target.value)}
+                              aria-label={`${account.name} ${field.label}`}
+                              className="pr-8 tabular-nums"
+                            />
+                            <span className="pointer-events-none absolute right-2.5 text-xs text-muted-foreground">
+                              {field.unit}
+                            </span>
+                          </div>
+                        </label>
+                      ))}
+                    </div>
+                    <div className="px-3.5 pb-3.5">
+                      <Textarea
+                        size="sm"
+                        value={metric.note || ""}
+                        onChange={(event) => updateSocialMetric(account.id, "note", event.target.value)}
+                        placeholder="补充说明（选填）"
+                        aria-label={`${account.name} 补充说明`}
+                      />
+                    </div>
+                  </Card>
                 );
               })}
             </div>
-          ) : (
-            <div className="social-account-empty">
-              <Link2 size={20} />
-              <strong>你还没有负责这个平台的账户</strong>
-              <span>先到账户台账中补充平台、账户名称和所属人。</span>
-              <button className="secondary-button" onClick={() => setPage("socialAccounts")}>前往添加账户</button>
-            </div>
-          )}
 
-          <div className="selected-account-forms">
-            {selectedPlatformAccounts.map((account) => {
-              const metric = socialMetrics[account.id] || {};
-              return (
-                <section className="social-account-entry" key={account.id}>
-                  <div className="social-account-entry-head">
-                    <div>
-                      <span style={{ color: activePlatform.color }}>{activePlatform.short}</span>
-                      <div><strong>{account.name}</strong><small>填写这个账户今天的数据</small></div>
-                    </div>
-                    <button onClick={() => toggleSocialAccount(account.id)} aria-label={`收起账户 ${account.name}`}><X size={15} /></button>
-                  </div>
-                  <div className="metric-fields">
-                    {socialMetricFields.map((field) => (
-                      <label key={field.key}>
-                        <span>{field.label}</span>
-                        <div>
-                          <input
-                            type="number"
-                            min="0"
-                            value={metric[field.key] ?? ""}
-                            onChange={(event) => updateSocialMetric(account.id, field.key, event.target.value)}
-                            aria-label={`${account.name} ${field.label}`}
-                          />
-                          <em>{field.unit}</em>
-                        </div>
-                      </label>
-                    ))}
-                  </div>
-                  <div className="field social-note">
-                    <label>补充说明</label>
-                    <textarea
-                      className="short"
-                      value={metric.note || ""}
-                      onChange={(event) => updateSocialMetric(account.id, "note", event.target.value)}
-                      placeholder="这个账户今天有什么值得继续观察？"
-                      aria-label={`${account.name} 补充说明`}
-                    />
-                  </div>
-                </section>
-              );
-            })}
-          </div>
-
-          {selectedPlatformAccounts.length > 0 && (
-            <div className="live-summary">
-              <span><TrendingUp size={15} /> {activePlatform.name} 今日合计</span>
-              <p>
-                {selectedPlatformAccounts.length} 个账户发布 <strong>{summaryValue("posts")}</strong> 条内容，
-                获得 <strong>{summaryValue("exposure").toLocaleString("zh-CN")}</strong> 次曝光，
-                新增 <strong>{summaryValue("newFollowers")}</strong> 位粉丝。
-              </p>
-            </div>
-          )}
-        </aside>
+            {selectedPlatformAccounts.length > 0 && (
+              <div className="rounded-xl border bg-muted/40 px-3.5 py-2.5 text-xs text-muted-foreground">
+                合计：发布 <strong className="text-foreground tabular-nums">{summaryValue("posts")}</strong> 条 ·
+                曝光 <strong className="text-foreground tabular-nums">{summaryValue("exposure").toLocaleString("zh-CN")}</strong> ·
+                涨粉 <strong className="text-foreground tabular-nums">+{summaryValue("newFollowers")}</strong>
+              </div>
+            )}
+          </FramePanel>
+        </Frame>
       </div>
 
-      <div className="action-bar">
-        <div className="clear-entry-actions">
+      <div className="sticky bottom-18 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-popover/95 px-4 py-3 shadow-lg/10 backdrop-blur-md lg:bottom-4">
+        <div className="flex items-center gap-2">
           {confirmClear ? (
             <>
-              <span>{storedTodayEntry ? "清空并删除这天的已保存记录？可在回收站恢复。" : "清空当前页面？"}</span>
-              <button type="button" className="clear-entry-confirm" onClick={clearEntryForm}>确认清空</button>
-              <button type="button" className="clear-entry-cancel" onClick={() => setConfirmClear(false)}>取消</button>
+              <span className="hidden text-xs font-medium text-destructive-foreground sm:inline">
+                {storedTodayEntry ? "清空并删除这天的已保存记录？可在回收站恢复。" : "清空当前页面？"}
+              </span>
+              <Button size="sm" variant="destructive" onClick={clearEntryForm}>确认清空</Button>
+              <Button size="sm" variant="outline" onClick={() => setConfirmClear(false)}>取消</Button>
             </>
           ) : (
-            <button
-              type="button"
-              className="clear-entry-button"
+            <Button
+              size="sm"
+              variant="ghost"
+              className="text-muted-foreground hover:text-destructive-foreground"
               onClick={() => setConfirmClear(true)}
               disabled={!hasEditableContent}
             >
-              <Trash2 size={15} /> 清空内容
-            </button>
+              <Trash2 /> <span className="hidden sm:inline">清空内容</span>
+            </Button>
           )}
         </div>
-        <div><button className="secondary-button" onClick={doSave}>保存草稿</button><button className="primary-button" onClick={doSubmit}><Send size={16} /> {isToday ? "更新今日进度" : "更新这天进度"}</button></div>
+        <div className="flex flex-1 items-center justify-end gap-2 sm:flex-initial">
+          <Button variant="outline" onClick={doSave} className="flex-1 sm:flex-initial">
+            保存草稿
+          </Button>
+          <Button onClick={doSubmit} className="flex-1 sm:flex-initial">
+            <Send /> {isToday ? "更新今日进度" : "更新这天进度"}
+          </Button>
+        </div>
       </div>
     </div>
   );
@@ -2298,86 +2752,121 @@ function MemberLogin({ onLogin }) {
   };
 
   return (
-    <main className="login-page">
-      <section className="login-brand-panel">
-        <div className="login-brand">
-          <div className="brand-mark"><img className="brand-logo-image" src={teamLogo} alt="" /></div>
-          <div><strong>跟进台</strong><span>有温度团队内部使用</span></div>
+    <main className="grid min-h-screen bg-sidebar lg:grid-cols-[minmax(360px,0.88fr)_minmax(460px,1.12fr)]">
+      <section className="relative flex flex-col justify-between bg-neutral-950 px-7 py-9 text-neutral-100 sm:px-12 sm:py-11">
+        <div className="flex items-center gap-3">
+          <div className="grid size-9 place-items-center overflow-hidden rounded-xl bg-white p-1.5">
+            <img className="size-full object-contain" src={teamLogo} alt="" />
+          </div>
+          <strong className="font-heading text-base font-semibold tracking-tight text-white">跟进台</strong>
         </div>
-        <div className="login-thesis">
-          <span>每天只确认一件事</span>
-          <h1>今天，事情向前走了吗？</h1>
-          <p>记录真实推进、可见结果和需要的协作。这里不评价忙不忙，只帮助团队看见变化。</p>
+
+        <div className="my-10 max-w-md space-y-3 lg:my-auto">
+          <h1 className="font-heading text-3xl font-bold tracking-tight text-white sm:text-4xl lg:leading-[1.2]">
+            今天，事情向前走了吗？
+          </h1>
+          <p className="text-sm leading-relaxed text-neutral-400">
+            记录真实推进、可见结果和需要的协作。
+          </p>
         </div>
-        <div className="login-continuity">
-          <span>昨天计划</span><ArrowRight size={15} /><strong>今天结果</strong><ArrowRight size={15} /><span>明天动作</span>
+
+        <div className="hidden items-center gap-2 text-xs text-neutral-500 sm:flex">
+          <span>昨天计划</span>
+          <ArrowRight size={12} />
+          <span className="text-neutral-200">今天结果</span>
+          <ArrowRight size={12} />
+          <span>明天动作</span>
         </div>
       </section>
 
-      <section className="login-form-panel">
-        <form className="login-form" onSubmit={submitName}>
-          <div className="eyebrow"><span /> MEMBER ENTRY</div>
-          <h2>先告诉我你是谁</h2>
-          <p>不需要账号和密码，填写团队里使用的名字即可进入。</p>
-          <label htmlFor="member-name">你的名字</label>
-          <div className={`name-input ${error ? "has-error" : ""}`}>
-            <Users size={18} />
-            <input
-              id="member-name"
-              value={name}
-              onChange={(event) => {
-                setName(event.target.value);
-                if (error) setError("");
-              }}
-              placeholder="例如：火华"
-              autoComplete="off"
-              autoFocus
-            />
+      <section className="grid place-items-center px-5 py-8 sm:px-10 lg:py-12">
+        <form className="w-full max-w-md space-y-5" onSubmit={submitName}>
+          <div className="space-y-1">
+            <h2 className="font-heading text-xl font-semibold tracking-tight text-foreground">选择你的身份</h2>
+            <p className="text-sm text-muted-foreground">输入或点击成员姓名即可进入，无需密码。</p>
           </div>
-          {error && <span className="login-error"><AlertCircle size={14} /> {error}</span>}
-          <button className="primary-button login-button" type="submit">
-            进入我的填写页 <ArrowRight size={16} />
-          </button>
-          <div className="member-hint">
-            <div className="member-choice-head">
-              <strong>直接选择成员</strong>
-              <span>点击姓名后，再进入自己的填写页</span>
+
+          <div className="space-y-2.5">
+            <div className="relative flex items-center">
+              <Users size={15} className="pointer-events-none absolute left-3 z-10 text-muted-foreground" />
+              <Input
+                id="member-name"
+                size="lg"
+                value={name}
+                aria-label="你的名字"
+                aria-invalid={Boolean(error) || undefined}
+                onChange={(event) => {
+                  setName(event.target.value);
+                  if (error) setError("");
+                }}
+                placeholder="输入成员姓名，例如：火华"
+                autoComplete="off"
+                autoFocus
+                className="[&_input]:pl-9"
+              />
             </div>
-            <div className="member-choice-grid">
-              {members.map((member) => (
-                <button
-                  type="button"
-                  key={member.id}
-                  className={name === member.name ? "selected" : ""}
-                  aria-pressed={name === member.name}
-                  onClick={() => {
-                    setName(member.name);
-                    setError("");
-                  }}
-                >
-                  <Avatar member={member} small />
-                  <span className="member-choice-copy">
-                    <strong>{member.name}</strong>
-                    <small>填写每日进度</small>
-                  </span>
-                  {name === member.name && <Check size={13} />}
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              className={`observer-choice ${name === observerMember.name ? "selected" : ""}`}
-              aria-pressed={name === observerMember.name}
-              onClick={() => {
-                setName(observerMember.name);
-                setError("");
-              }}
-            >
-              <Avatar member={observerMember} small />
-              <span className="member-choice-copy"><strong>思考中</strong><small>查看仪表盘与历史记录，不参与每日填写</small></span>
-              {name === observerMember.name ? <Check size={14} /> : <Settings size={14} />}
-            </button>
+            {error && (
+              <p className="flex items-center gap-1.5 text-xs font-medium text-destructive-foreground">
+                <AlertCircle size={14} /> {error}
+              </p>
+            )}
+            <Button size="lg" type="submit" className="w-full">
+              进入 <ArrowRight />
+            </Button>
           </div>
+
+          <Frame>
+            <FramePanel className="space-y-2 p-2.5">
+              <div className="grid grid-cols-2 gap-1.5">
+                {members.map((member) => {
+                  const selected = name === member.name;
+                  return (
+                    <button
+                      type="button"
+                      key={member.id}
+                      aria-pressed={selected}
+                      onClick={() => {
+                        setName(member.name);
+                        setError("");
+                      }}
+                      className={cn(
+                        "flex cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left transition-all",
+                        selected
+                          ? "border-primary bg-primary/[0.04] ring-1 ring-primary"
+                          : "border-transparent bg-muted/30 hover:bg-accent/70",
+                      )}
+                    >
+                      <Avatar member={member} small className="size-7 rounded-lg text-xs" />
+                      <strong className="flex-1 truncate text-sm font-medium text-foreground">{member.name}</strong>
+                      {selected && <Check size={14} className="shrink-0 text-primary" />}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                aria-pressed={name === observerMember.name}
+                onClick={() => {
+                  setName(observerMember.name);
+                  setError("");
+                }}
+                className={cn(
+                  "flex w-full cursor-pointer items-center gap-2.5 rounded-lg border border-dashed px-2.5 py-2 text-left transition-all",
+                  name === observerMember.name
+                    ? "border-solid border-primary bg-primary/[0.04] ring-1 ring-primary"
+                    : "bg-muted/20 hover:bg-accent/60",
+                )}
+              >
+                <Avatar member={observerMember} small className="size-7 rounded-lg text-xs" />
+                <span className="flex min-w-0 flex-1 items-baseline gap-2">
+                  <strong className="text-sm font-medium text-foreground">{observerMember.name}</strong>
+                  <small className="truncate text-xs text-muted-foreground">只读查看</small>
+                </span>
+                {name === observerMember.name && <Check size={14} className="shrink-0 text-primary" />}
+              </button>
+            </FramePanel>
+          </Frame>
         </form>
       </section>
     </main>
@@ -2503,127 +2992,194 @@ function SocialAccountsPage({ accounts, setAccounts, currentMember }) {
   };
 
   return (
-    <div className="page social-accounts-page">
-      <div className="page-heading">
-        <div>
-          <div className="eyebrow"><span /> SOCIAL ACCOUNTS</div>
-          <h1>团队的自媒体账户</h1>
-          <p>把平台、账户、负责人和入口放在同一处，找账号不再依赖临时询问。</p>
+    <div className="mx-auto max-w-[1380px] space-y-5 px-4 py-6 pb-24 sm:px-7 lg:pb-14">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-baseline gap-3">
+          <h1 className="m-0 font-heading text-xl font-semibold tracking-tight text-foreground sm:text-2xl">自媒体账户</h1>
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {accounts.length} 个账户 · {platformCount} 个平台 · {ownerCount} 位负责人
+          </span>
         </div>
-        <button className="primary-button" onClick={showForm ? closeForm : startAddingAccount}>
-          {showForm ? <X size={16} /> : <Plus size={16} />}
-          {showForm ? (editingAccountId ? "取消编辑" : "取消添加") : "添加账户"}
-        </button>
+        <Button variant={showForm ? "outline" : "default"} onClick={showForm ? closeForm : startAddingAccount}>
+          {showForm ? <X /> : <Plus />}
+          {showForm ? (editingAccountId ? "取消编辑" : "取消") : "添加账户"}
+        </Button>
       </div>
 
-      <section className="account-overview">
-        <div><span>账户总数</span><strong>{accounts.length}</strong><small>个账户</small></div>
-        <div><span>覆盖平台</span><strong>{platformCount}</strong><small>个平台</small></div>
-        <div><span>账户负责人</span><strong>{ownerCount}</strong><small>位成员</small></div>
-        <p><Link2 size={17} /> 账户入口统一维护后，成员可以从这里直接前往对应平台。</p>
-      </section>
-
       {showForm && (
-        <form className="account-form section-card" onSubmit={saveAccount}>
-          <div className="account-form-head">
-            <div>
-              <strong>{editingAccountId ? "编辑自媒体账户" : "添加一个自媒体账户"}</strong>
-              <span>{editingAccountId ? "保存后会更新原账户，并保留已有数据关联。" : "保存后会同步到团队共享数据库。"}</span>
-            </div>
-          </div>
-          <div className="account-form-fields">
-            <label>
-              <span>平台</span>
-              <select value={form.platform} onChange={(event) => setForm({ ...form, platform: event.target.value })}>
-                {socialAccountPlatforms.map((platform) => <option key={platform}>{platform}</option>)}
-              </select>
-            </label>
-            <label>
-              <span>账户名称</span>
-              <input
-                value={form.name}
-                onChange={(event) => setForm({ ...form, name: event.target.value })}
-                placeholder="填写平台上的账户名称"
-              />
-            </label>
-            <label>
-              <span>所属人</span>
-              <select value={form.owner} onChange={(event) => setForm({ ...form, owner: event.target.value })}>
-                {members.map((member) => <option key={member.id}>{member.name}</option>)}
-              </select>
-            </label>
-            <label>
-              <span>账户链接</span>
-              <input
-                value={form.url}
-                onChange={(event) => setForm({ ...form, url: event.target.value })}
-                placeholder="https://"
-              />
-            </label>
-          </div>
-          <div className="account-form-actions">
-            {formError && <span className="account-form-error"><AlertCircle size={14} /> {formError}</span>}
-            <button className="primary-button" type="submit">{editingAccountId ? "保存修改" : "保存账户"}</button>
-          </div>
-        </form>
+        <Frame>
+          <FrameHeader className="py-3">
+            <FrameTitle>{editingAccountId ? "编辑账户" : "添加账户"}</FrameTitle>
+          </FrameHeader>
+          <FramePanel>
+            <form onSubmit={saveAccount} className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[160px_1.2fr_160px_1.5fr]">
+                <label className="grid gap-1.5">
+                  <span className="text-xs font-medium text-muted-foreground">平台</span>
+                  <div className="relative">
+                    <select className="coss-select" value={form.platform} onChange={(event) => setForm({ ...form, platform: event.target.value })}>
+                      {socialAccountPlatforms.map((platform) => <option key={platform}>{platform}</option>)}
+                    </select>
+                    <ChevronDown size={14} className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground" />
+                  </div>
+                </label>
+                <label className="grid gap-1.5">
+                  <span className="text-xs font-medium text-muted-foreground">账户名称</span>
+                  <Input
+                    value={form.name}
+                    onChange={(event) => setForm({ ...form, name: event.target.value })}
+                    placeholder="填写平台上的账户名称"
+                  />
+                </label>
+                <label className="grid gap-1.5">
+                  <span className="text-xs font-medium text-muted-foreground">所属人</span>
+                  <div className="relative">
+                    <select className="coss-select" value={form.owner} onChange={(event) => setForm({ ...form, owner: event.target.value })}>
+                      {members.map((member) => <option key={member.id}>{member.name}</option>)}
+                    </select>
+                    <ChevronDown size={14} className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground" />
+                  </div>
+                </label>
+                <label className="grid gap-1.5">
+                  <span className="text-xs font-medium text-muted-foreground">账户链接</span>
+                  <Input
+                    value={form.url}
+                    onChange={(event) => setForm({ ...form, url: event.target.value })}
+                    placeholder="https://"
+                  />
+                </label>
+              </div>
+              <div className="flex flex-wrap items-center justify-end gap-3">
+                {formError && (
+                  <span className="mr-auto inline-flex items-center gap-1.5 text-xs font-medium text-destructive-foreground">
+                    <AlertCircle size={14} /> {formError}
+                  </span>
+                )}
+                <Button type="submit">{editingAccountId ? "保存修改" : "保存账户"}</Button>
+              </div>
+            </form>
+          </FramePanel>
+        </Frame>
       )}
 
-      <section className="section-card account-directory">
-        <div className="account-tools">
-          <div className="search-box">
-            <Search size={16} />
-            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索账户、平台或负责人" />
+      <Frame>
+        <FrameHeader className="flex flex-col gap-2.5 py-3 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <Search size={15} className="pointer-events-none absolute top-1/2 left-3 z-10 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="搜索账户、平台或负责人"
+              className="[&_input]:pl-8.5"
+            />
           </div>
-          <label>
-            <select value={platformFilter} onChange={(event) => setPlatformFilter(event.target.value)}>
-              <option>全部平台</option>
-              {socialAccountPlatforms.map((platform) => <option key={platform}>{platform}</option>)}
-            </select>
-            <ChevronDown size={14} />
-          </label>
-          <label>
-            <select value={ownerFilter} onChange={(event) => setOwnerFilter(event.target.value)}>
-              <option>全部成员</option>
-              {members.map((member) => <option key={member.id}>{member.name}</option>)}
-            </select>
-            <ChevronDown size={14} />
-          </label>
-        </div>
-
-        <div className="account-table">
-          <div className="account-head">
-            <span>平台</span><span>账户名称</span><span>所属人</span><span>账户链接</span><span>操作</span>
-          </div>
-          {filteredAccounts.length > 0 ? filteredAccounts.map((account) => {
-            const owner = members.find((member) => member.name === account.owner) || members[0];
-            return (
-              <div className="account-row" key={account.id}>
-                <span><i className={`account-platform platform-${account.platform.replace(/[^a-zA-Z]/g, "").toLowerCase() || "cn"}`}>{account.platform === "X / Twitter" ? "𝕏" : account.platform.slice(0, 1)}</i>{account.platform}</span>
-                <strong className="account-name">{account.name}</strong>
-                <span className="account-owner"><Avatar member={owner} small />{account.owner}</span>
-                <a href={account.url} target="_blank" rel="noreferrer">
-                  <span>{account.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}</span>
-                  <ExternalLink size={14} />
-                </a>
-                <div className="account-actions">
-                  <button className="account-edit" onClick={() => startEditingAccount(account)} aria-label={`编辑${account.name}`}>
-                    <PenLine size={14} />
-                  </button>
-                  <button className="account-delete" onClick={() => removeAccount(account)} aria-label={`删除${account.name}`}>
-                    <Trash2 size={15} />
-                  </button>
-                </div>
-              </div>
-            );
-          }) : (
-            <div className="account-empty">
-              <Search size={22} />
-              <strong>没有找到符合条件的账户</strong>
-              <span>调整搜索词或筛选条件后再试。</span>
+          <div className="grid grid-cols-2 gap-2 sm:flex">
+            <div className="relative sm:min-w-32">
+              <select className="coss-select" value={platformFilter} onChange={(event) => setPlatformFilter(event.target.value)}>
+                <option>全部平台</option>
+                {socialAccountPlatforms.map((platform) => <option key={platform}>{platform}</option>)}
+              </select>
+              <ChevronDown size={14} className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground" />
             </div>
+            <div className="relative sm:min-w-32">
+              <select className="coss-select" value={ownerFilter} onChange={(event) => setOwnerFilter(event.target.value)}>
+                <option>全部成员</option>
+                {members.map((member) => <option key={member.id}>{member.name}</option>)}
+              </select>
+              <ChevronDown size={14} className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground" />
+            </div>
+          </div>
+        </FrameHeader>
+        <FramePanel className="p-0 overflow-hidden">
+          {filteredAccounts.length > 0 ? (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="pl-4">平台</TableHead>
+                  <TableHead>账户名称</TableHead>
+                  <TableHead>所属人</TableHead>
+                  <TableHead>账户链接</TableHead>
+                  <TableHead className="pr-4 text-right">操作</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredAccounts.map((account) => {
+                  const owner = members.find((member) => member.name === account.owner) || members[0];
+                  const isX = account.platform === "X / Twitter";
+                  return (
+                    <TableRow key={account.id}>
+                      <TableCell className="pl-4">
+                        <div className="flex items-center gap-2.5">
+                          <span
+                            className={cn(
+                              "grid size-7 shrink-0 place-items-center rounded-lg text-xs font-bold",
+                              isX
+                                ? "bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900"
+                                : "bg-muted text-foreground",
+                            )}
+                          >
+                            {isX ? "𝕏" : account.platform.slice(0, 1)}
+                          </span>
+                          <span className="font-medium text-foreground">{account.platform}</span>
+                        </div>
+                      </TableCell>
+                      <TableCell className="font-semibold text-foreground">{account.name}</TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <Avatar member={owner} small className="size-6 rounded-md text-[11px]" />
+                          <span className="text-foreground/80">{account.owner}</span>
+                        </div>
+                      </TableCell>
+                      <TableCell className="max-w-xs">
+                        <a
+                          href={account.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex max-w-full items-center gap-1.5 text-info-foreground hover:underline"
+                        >
+                          <span className="truncate">{account.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}</span>
+                          <ExternalLink size={13} className="shrink-0" />
+                        </a>
+                      </TableCell>
+                      <TableCell className="pr-4 text-right">
+                        <div className="inline-flex items-center gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            onClick={() => startEditingAccount(account)}
+                            aria-label={`编辑${account.name}`}
+                          >
+                            <PenLine />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            className="text-muted-foreground hover:text-destructive-foreground"
+                            onClick={() => removeAccount(account)}
+                            aria-label={`删除${account.name}`}
+                          >
+                            <Trash2 />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          ) : (
+            <Empty className="py-12 md:py-14">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <Search />
+                </EmptyMedia>
+                <EmptyTitle className="text-base">没有找到符合条件的账户</EmptyTitle>
+                <EmptyDescription>调整搜索词或筛选条件后再试，或点击右上角添加账户。</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
           )}
-        </div>
-      </section>
+        </FramePanel>
+      </Frame>
     </div>
   );
 }
@@ -2650,39 +3206,89 @@ function LongTermDetail({ item, entries, currentMember, onClose }) {
   const contributors = [...new Map(activity.filter((record) => record.member).map((record) => [record.member.id, record.member])).values()];
   const area = longTermAreas.find((record) => record.id === item.areaId);
   return (
-    <div className="modal-layer">
-      <aside className="long-term-detail">
-        <header>
-          <div><span>{area?.name || "长期事项"}</span><h2>{item.title}</h2></div>
-          <button onClick={onClose} aria-label="关闭事项详情"><X size={18} /></button>
-        </header>
-        <section className="long-term-detail-summary">
-          <div><span>当前版本</span><strong>{item.currentVersion || "未标注"}</strong></div>
-          <div><span>版本状态</span><strong>{item.versionStatus || "未标注"}</strong></div>
-          <div><span>参与成员</span><strong>{contributors.length} 人</strong></div>
-        </section>
-        <section className="detail-focus"><span>当前重点</span><p>{item.currentFocus || "尚未填写当前重点。"}</p></section>
-        <section className="project-timeline">
-          <div className="detail-section-head"><strong>成员推进时间线</strong><span>{activity.length} 次推进</span></div>
-          {activity.length ? activity.map((record, index) => (
-            <article key={`${record.date}-${record.id}-${index}`}>
-              <Avatar member={record.member || observerMember} small />
-              <div><strong>{record.member?.name || "未知成员"} · {formatShortDate(record.date)}</strong><p>{record.content}</p></div>
-            </article>
-          )) : <p className="drawer-empty-text">还没有成员关联推进。</p>}
-        </section>
-        <section className="project-change-history">
-          <div className="detail-section-head"><strong>版本变更</strong><span>{auditHistory.length} 条</span></div>
-          {auditHistory.length ? auditHistory.map((event) => (
-            <article key={event.id}>
-              <strong>{loginProfiles.find((record) => String(record.id) === String(event.actor_member_id))?.name || "团队成员"}</strong>
-              <span>{event.changed_fields?.join("、") || "保存事项"}</span>
-              <small>{new Date(event.created_at).toLocaleString("zh-CN")}</small>
-            </article>
-          )) : <p className="drawer-empty-text">暂无变更记录。</p>}
-        </section>
-      </aside>
-    </div>
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogPopup className="max-w-2xl">
+        <DialogHeader>
+          <Badge variant="info" className="w-max">{area?.name || "长期事项"}</Badge>
+          <DialogTitle className="mt-1">{item.title}</DialogTitle>
+        </DialogHeader>
+        <DialogPanel className="space-y-5">
+          <Frame>
+            <FramePanel className="grid grid-cols-3 divide-x p-0">
+              <div className="grid gap-1 px-4 py-3">
+                <span className="text-xs text-muted-foreground">当前版本</span>
+                <strong className="text-sm font-semibold">{item.currentVersion || "未标注"}</strong>
+              </div>
+              <div className="grid gap-1 px-4 py-3">
+                <span className="text-xs text-muted-foreground">版本状态</span>
+                <div><StatusBadge status={item.versionStatus || "未标注"} /></div>
+              </div>
+              <div className="grid gap-1 px-4 py-3">
+                <span className="text-xs text-muted-foreground">参与成员</span>
+                <strong className="text-sm font-semibold tabular-nums">{contributors.length} 人</strong>
+              </div>
+            </FramePanel>
+          </Frame>
+
+          <div className="space-y-1.5">
+            <span className="text-xs font-medium text-muted-foreground">当前重点</span>
+            <p className="m-0 text-sm leading-relaxed text-foreground">
+              {item.currentFocus || "尚未填写当前重点。"}
+            </p>
+          </div>
+
+          <Separator />
+
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <strong className="text-sm font-semibold text-foreground">成员推进时间线</strong>
+              <Badge variant="secondary">{activity.length} 次推进</Badge>
+            </div>
+            {activity.length ? (
+              <div className="grid gap-3">
+                {activity.map((record, index) => (
+                  <article key={`${record.date}-${record.id}-${index}`} className="flex items-start gap-2.5 rounded-xl border bg-muted/20 p-3">
+                    <Avatar member={record.member || observerMember} small />
+                    <div className="grid gap-1">
+                      <strong className="text-xs font-semibold text-foreground">
+                        {record.member?.name || "未知成员"} · {formatShortDate(record.date)}
+                      </strong>
+                      <p className="m-0 text-sm leading-relaxed text-foreground/85">{record.content}</p>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">还没有成员关联推进。</p>
+            )}
+          </div>
+
+          <Separator />
+
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <strong className="text-sm font-semibold text-foreground">版本变更</strong>
+              <Badge variant="secondary">{auditHistory.length} 条</Badge>
+            </div>
+            {auditHistory.length ? (
+              <div className="divide-y rounded-xl border">
+                {auditHistory.map((event) => (
+                  <article key={event.id} className="grid gap-1 px-3.5 py-2.5 text-xs sm:grid-cols-[96px_1fr_auto] sm:items-center">
+                    <strong className="font-medium text-foreground">
+                      {loginProfiles.find((record) => String(record.id) === String(event.actor_member_id))?.name || "团队成员"}
+                    </strong>
+                    <span className="text-muted-foreground">{event.changed_fields?.join("、") || "保存事项"}</span>
+                    <small className="text-muted-foreground tabular-nums">{new Date(event.created_at).toLocaleString("zh-CN")}</small>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">暂无变更记录。</p>
+            )}
+          </div>
+        </DialogPanel>
+      </DialogPopup>
+    </Dialog>
   );
 }
 
@@ -2823,120 +3429,167 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
       )
       .sort((first, second) => String(second.updatedAt).localeCompare(String(first.updatedAt)));
 
+  const areaAccentStyles = {
+    "ai-tools": "bg-info/10 text-info-foreground",
+    "reading-room": "bg-success/10 text-success-foreground",
+    "knowledge-map": "bg-purple-500/10 text-purple-700 dark:text-purple-400",
+    "daily-work": "bg-warning/10 text-warning-foreground",
+  };
+
   return (
-    <div className="page long-term-page">
-      <div className="page-heading">
-        <div>
-          <div className="eyebrow"><span /> FOUR WORK DOMAINS</div>
-          <h1>所有日常推进，都回到一件长期的事</h1>
-          <p>四大板块固定，具体事项由团队补充；每个人的每日记录共同推动同一事项向前。</p>
-        </div>
-        <button className="primary-button" onClick={toggleAddForm}>
-          {showForm ? <X size={16} /> : <Plus size={16} />}
-          {showForm ? "取消添加" : "添加具体事项"}
-        </button>
+    <div className="mx-auto max-w-[1380px] space-y-5 px-4 py-6 pb-24 sm:px-7 lg:pb-14">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <h1 className="m-0 font-heading text-xl font-semibold tracking-tight text-foreground sm:text-2xl">长期事项</h1>
+        <Button variant={showForm ? "outline" : "default"} onClick={toggleAddForm}>
+          {showForm ? <X /> : <Plus />}
+          {showForm ? "取消" : "添加事项"}
+        </Button>
       </div>
 
-      <section className={`work-domain-grid ${selectedAreaId !== "all" ? "has-domain-filter" : ""}`}>
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {longTermAreas.map((area) => {
           const areaItems = items.filter((item) => item.areaId === area.id);
           const developingCount = areaItems.filter((item) => item.versionStatus === "开发中").length;
           const isSelected = selectedAreaId === area.id;
           return (
-            <button
-              type="button"
+            <Card
               key={area.id}
-              className={`work-domain-card domain-${area.id} ${isSelected ? "selected" : ""}`}
-              aria-pressed={isSelected}
-              aria-label={`${isSelected ? "取消筛选" : "只看"}${area.name}事项`}
-              onClick={() => setSelectedAreaId((current) => current === area.id ? "all" : area.id)}
+              render={
+                <button
+                  type="button"
+                  aria-pressed={isSelected}
+                  aria-label={`${isSelected ? "取消筛选" : "只看"}${area.name}事项`}
+                  onClick={() => setSelectedAreaId((current) => (current === area.id ? "all" : area.id))}
+                />
+              }
+              className={cn(
+                "cursor-pointer justify-between gap-3 p-4 text-left transition-all hover:border-foreground/20 hover:shadow-sm",
+                selectedAreaId !== "all" && !isSelected && "opacity-55",
+                isSelected && "border-primary ring-1 ring-primary",
+              )}
             >
-              <i>{area.mark}</i>
-              <div><span>{area.description}</span><h2>{area.name}</h2></div>
-              <strong>{developingCount}<small> / {areaItems.length} 项开发中</small></strong>
-              <em>{isSelected ? <><Check size={12} /> 正在查看</> : "查看事项"}</em>
-            </button>
+              <div className="flex items-center gap-2.5">
+                <i
+                  className={cn(
+                    "grid size-8 shrink-0 place-items-center rounded-lg text-xs font-bold not-italic",
+                    areaAccentStyles[area.id] || "bg-muted text-foreground",
+                  )}
+                >
+                  {area.mark}
+                </i>
+                <h2 className="m-0 truncate font-heading text-sm font-semibold text-foreground">{area.name}</h2>
+              </div>
+              <strong className="font-heading text-xl font-bold tabular-nums text-foreground">
+                {developingCount}
+                <small className="ml-1 text-xs font-normal text-muted-foreground">/ {areaItems.length} 开发中</small>
+              </strong>
+            </Card>
           );
         })}
       </section>
 
       {showForm && (
-        <form className="long-term-form section-card" onSubmit={addItem}>
-          <div className="long-term-form-head">
-            <div><strong>在四大板块下添加具体事项</strong><span>例如掼蛋、冥想与心理、日常更新；事项建立后，所有成员都可以在日报中选择。</span></div>
-          </div>
-          <div className="long-term-form-grid">
-            <label>
-              <span>所属板块</span>
-              <select value={form.areaId} onChange={(event) => setForm({ ...form, areaId: event.target.value })}>
-                {longTermAreas.map((area) => <option key={area.id} value={area.id}>{area.name}</option>)}
-              </select>
-            </label>
-            <label className="wide">
-              <span>具体事项名称</span>
-              <input
-                value={form.title}
-                onChange={(event) => setForm({ ...form, title: event.target.value })}
-                placeholder="例如：掼蛋、整体框架重构、冥想与心理"
-              />
-            </label>
-            <label>
-              <span>版本状态</span>
-              <select value={form.versionStatus} onChange={(event) => setForm({ ...form, versionStatus: event.target.value })}>
-                {longTermVersionStatuses.map((status) => <option key={status}>{status}</option>)}
-              </select>
-            </label>
-            <label>
-              <span>当前版本</span>
-              <input
-                value={form.currentVersion}
-                onChange={(event) => setForm({ ...form, currentVersion: event.target.value })}
-                placeholder="例如：尚未发布、v0.2"
-              />
-            </label>
-            <label>
-              <span>开始日期</span>
-              <input type="date" value={form.startDate} onChange={(event) => setForm({ ...form, startDate: event.target.value })} />
-            </label>
-            <label>
-              <span>目标日期</span>
-              <input type="date" value={form.targetDate} onChange={(event) => setForm({ ...form, targetDate: event.target.value })} />
-            </label>
-            <label className="wide">
-              <span>当前重点</span>
-              <input
-                value={form.currentFocus}
-                onChange={(event) => setForm({ ...form, currentFocus: event.target.value })}
-                placeholder="这件事现在最需要推动什么"
-              />
-            </label>
-          </div>
-          <div className="long-term-form-actions">
-            {formError && <span><AlertCircle size={14} /> {formError}</span>}
-            <button className="primary-button" type="submit">保存具体事项</button>
-          </div>
-        </form>
+        <Frame>
+          <FrameHeader className="py-3">
+            <FrameTitle>添加长期事项</FrameTitle>
+          </FrameHeader>
+          <FramePanel>
+            <form onSubmit={addItem} className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <label className="grid gap-1.5">
+                  <span className="text-xs font-medium text-muted-foreground">所属板块</span>
+                  <div className="relative">
+                    <select className="coss-select" value={form.areaId} onChange={(event) => setForm({ ...form, areaId: event.target.value })}>
+                      {longTermAreas.map((area) => <option key={area.id} value={area.id}>{area.name}</option>)}
+                    </select>
+                    <ChevronDown size={14} className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground" />
+                  </div>
+                </label>
+                <label className="grid gap-1.5 sm:col-span-2">
+                  <span className="text-xs font-medium text-muted-foreground">具体事项名称</span>
+                  <Input
+                    value={form.title}
+                    onChange={(event) => setForm({ ...form, title: event.target.value })}
+                    placeholder="例如：掼蛋、整体框架重构、冥想与心理"
+                  />
+                </label>
+                <label className="grid gap-1.5">
+                  <span className="text-xs font-medium text-muted-foreground">版本状态</span>
+                  <div className="relative">
+                    <select className="coss-select" value={form.versionStatus} onChange={(event) => setForm({ ...form, versionStatus: event.target.value })}>
+                      {longTermVersionStatuses.map((status) => <option key={status}>{status}</option>)}
+                    </select>
+                    <ChevronDown size={14} className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground" />
+                  </div>
+                </label>
+                <label className="grid gap-1.5">
+                  <span className="text-xs font-medium text-muted-foreground">当前版本</span>
+                  <Input
+                    value={form.currentVersion}
+                    onChange={(event) => setForm({ ...form, currentVersion: event.target.value })}
+                    placeholder="例如：尚未发布、v0.2"
+                  />
+                </label>
+                <label className="grid gap-1.5">
+                  <span className="text-xs font-medium text-muted-foreground">开始日期</span>
+                  <input type="date" className="coss-date-input w-full" value={form.startDate} onChange={(event) => setForm({ ...form, startDate: event.target.value })} />
+                </label>
+                <label className="grid gap-1.5">
+                  <span className="text-xs font-medium text-muted-foreground">目标日期</span>
+                  <input type="date" className="coss-date-input w-full" value={form.targetDate} onChange={(event) => setForm({ ...form, targetDate: event.target.value })} />
+                </label>
+                <label className="grid gap-1.5 sm:col-span-2 lg:col-span-4">
+                  <span className="text-xs font-medium text-muted-foreground">当前重点</span>
+                  <Input
+                    value={form.currentFocus}
+                    onChange={(event) => setForm({ ...form, currentFocus: event.target.value })}
+                    placeholder="这件事现在最需要推动什么"
+                  />
+                </label>
+              </div>
+              <div className="flex flex-wrap items-center justify-end gap-3">
+                {formError && (
+                  <span className="mr-auto inline-flex items-center gap-1.5 text-xs font-medium text-destructive-foreground">
+                    <AlertCircle size={14} /> {formError}
+                  </span>
+                )}
+                <Button type="submit">保存具体事项</Button>
+              </div>
+            </form>
+          </FramePanel>
+        </Frame>
       )}
 
-      <div className="work-domain-sections">
+      <div className="grid gap-5">
         {visibleAreas.map((area) => {
           const areaItems = items.filter((item) => item.areaId === area.id);
           return (
-            <section className="work-domain-section section-card" key={area.id}>
-              <div className="work-domain-heading">
-                <div><i>{area.mark}</i><span><strong>{area.name}</strong><small>{area.description}</small></span></div>
-                <button
-                  className="secondary-button"
+            <Frame key={area.id}>
+              <FrameHeader className="flex-row items-center justify-between gap-3 py-3">
+                <div className="flex items-center gap-2.5">
+                  <i
+                    className={cn(
+                      "grid size-7 shrink-0 place-items-center rounded-lg text-xs font-bold not-italic",
+                      areaAccentStyles[area.id] || "bg-muted text-foreground",
+                    )}
+                  >
+                    {area.mark}
+                  </i>
+                  <FrameTitle>{area.name}</FrameTitle>
+                </div>
+                <Button
+                  size="xs"
+                  variant="outline"
                   onClick={() => {
                     setForm({ ...makeEmptyForm(), areaId: area.id });
                     setShowForm(true);
                     window.scrollTo({ top: 0, behavior: "smooth" });
                   }}
                 >
-                  <Plus size={14} /> 添加事项
-                </button>
-              </div>
-              <div className="domain-item-list">
+                  <Plus /> 添加
+                </Button>
+              </FrameHeader>
+              <FramePanel className="divide-y p-0">
                 {areaItems.length ? areaItems.map((item) => {
                   const activity = getItemActivity(item.id);
                   const contributors = [...new Map(activity.filter((record) => record.member).map((record) => [record.member.id, record.member])).values()];
@@ -2953,41 +3606,73 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
                     versionDraft.currentVersion.trim() !== (item.currentVersion || "").trim() ||
                     versionDraft.versionStatus !== versionStatus;
                   const isOverdue = item.targetDate && item.targetDate < todayKey && versionStatus !== "已上线";
+
                   return (
-                    <article className="domain-item" key={item.id}>
-                      <div className="domain-item-copy">
-                        <div className="domain-item-kicker">
-                          <span className={`status ${statusClass[versionStatus] || "gray"}`}>{versionStatus}</span>
-                          <small>{item.currentVersion?.trim() || "版本未标注"}</small>
+                    <article key={item.id} className="grid gap-5 p-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(290px,0.85fr)]">
+                      <div className="min-w-0 space-y-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <StatusBadge status={versionStatus} />
+                          <Badge variant="outline" className="font-mono text-xs">
+                            {item.currentVersion?.trim() || "版本未标注"}
+                          </Badge>
                         </div>
-                        <button className="domain-item-title" onClick={() => setSelectedItem(item)}>
-                          <h3>{item.title}</h3><ChevronRight size={15} />
+
+                        <button
+                          type="button"
+                          onClick={() => setSelectedItem(item)}
+                          className="group inline-flex cursor-pointer items-center gap-1.5 text-left"
+                        >
+                          <h3 className="m-0 font-heading text-base font-semibold text-foreground transition-colors group-hover:text-info-foreground">
+                            {item.title}
+                          </h3>
+                          <ChevronRight size={15} className="text-muted-foreground transition-transform group-hover:translate-x-0.5" />
                         </button>
-                        <p>{latest ? `${latest.member?.name || "成员"}：${latest.content}` : item.currentFocus || "还没有成员提交推进记录。"}</p>
-                        <div className="domain-item-meta">
-                          <span className={isOverdue ? "overdue" : ""}><CalendarDays size={13} /> {item.targetDate ? `${formatShortDate(item.targetDate)} 目标` : "未设目标日期"}</span>
+
+                        <p className="m-0 truncate text-sm text-muted-foreground">
+                          {latest ? `${latest.member?.name || "成员"}：${latest.content}` : item.currentFocus || "还没有成员提交推进记录。"}
+                        </p>
+
+                        <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                          <span className={cn("inline-flex items-center gap-1", isOverdue && "font-medium text-destructive-foreground")}>
+                            <CalendarDays size={13} /> {item.targetDate ? `${formatShortDate(item.targetDate)} 目标` : "未设目标日期"}
+                          </span>
                           <span>{contributors.length} 位成员有推进记录</span>
-                          <div>{contributors.slice(0, 4).map((member) => <Avatar key={member.id} member={member} small />)}</div>
+                          {contributors.length > 0 && (
+                            <div className="flex -space-x-1.5">
+                              {contributors.slice(0, 4).map((member) => (
+                                <Avatar key={member.id} member={member} small className="size-5.5 rounded-full text-[10px] ring-2 ring-background" />
+                              ))}
+                            </div>
+                          )}
                         </div>
-                        <div className="today-item-progress">
-                          <div><strong>今日推进</strong><span>{todayActivity.length} 条</span></div>
-                          {todayActivity.length ? todayActivity.map((record, index) => (
-                            <article key={`${record.member?.id || "member"}-${record.id}-${index}`}>
-                              <Avatar member={record.member || observerMember} small />
-                              <p><strong>{record.member?.name || "成员"}</strong>{record.content}</p>
-                            </article>
-                          )) : <p className="today-item-empty">今天还没有成员推进这个事项。</p>}
-                        </div>
+
+                        {todayActivity.length > 0 && (
+                          <div className="rounded-xl border bg-muted/30 p-3">
+                            <div className="mb-1.5 flex items-center justify-between text-xs">
+                              <strong className="font-medium text-foreground">今日推进</strong>
+                              <span className="text-muted-foreground tabular-nums">{todayActivity.length} 条</span>
+                            </div>
+                            <div className="divide-y">
+                              {todayActivity.map((record, index) => (
+                                <article key={`${record.member?.id || "member"}-${record.id}-${index}`} className="flex items-start gap-2 py-2 first:pt-1 last:pb-0">
+                                  <Avatar member={record.member || observerMember} small className="size-5.5 rounded-md text-[10px]" />
+                                  <p className="m-0 grid gap-0.5 text-xs leading-relaxed text-foreground/85">
+                                    <strong className="font-semibold text-foreground">{record.member?.name || "成员"}</strong>
+                                    {record.content}
+                                  </p>
+                                </article>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </div>
-                      <div className="version-editor">
-                        <div className="version-editor-heading">
-                          <div><strong>版本更新</strong><span>仅在版本发生变化时保存</span></div>
-                          <span className={`status ${statusClass[versionStatus] || "gray"}`}>{versionStatus}</span>
-                        </div>
-                        <div className="long-term-controls">
-                          <label>
-                            <span>当前版本</span>
-                            <input
+
+                      <Card className="h-max bg-muted/25 p-3.5 shadow-none">
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <label className="grid gap-1.5">
+                            <span className="text-xs font-medium text-muted-foreground">当前版本</span>
+                            <Input
+                              size="sm"
                               value={versionDraft.currentVersion}
                               onChange={(event) => setVersionDrafts((current) => ({
                                 ...current,
@@ -2996,56 +3681,80 @@ function LongTermPage({ items, setItems, currentMember, entries }) {
                               placeholder="尚未发布 / v0.2"
                             />
                           </label>
-                          <label>
-                            <span>版本状态</span>
-                            <select
-                              value={versionDraft.versionStatus}
-                              onChange={(event) => setVersionDrafts((current) => ({
-                                ...current,
-                                [item.id]: { ...versionDraft, itemId: item.id, versionStatus: event.target.value },
-                              }))}
-                            >
-                              {longTermVersionStatuses.map((status) => <option key={status}>{status}</option>)}
-                            </select>
-                          </label>
-                          <div className="version-editor-actions">
-                            <label className="version-broadcast">
-                              <input
-                                type="checkbox"
-                                checked={versionDraft.broadcast}
+                          <label className="grid gap-1.5">
+                            <span className="text-xs font-medium text-muted-foreground">版本状态</span>
+                            <div className="relative">
+                              <select
+                                className="coss-select h-7.5 sm:h-7 text-xs"
+                                value={versionDraft.versionStatus}
                                 onChange={(event) => setVersionDrafts((current) => ({
                                   ...current,
-                                  [item.id]: { ...versionDraft, itemId: item.id, broadcast: event.target.checked },
+                                  [item.id]: { ...versionDraft, itemId: item.id, versionStatus: event.target.value },
                                 }))}
-                              />
-                              <span><Send size={12} /> 通知所有人</span>
-                            </label>
-                            <div>
-                              <button
-                                type="button"
-                                className="save-version-button"
-                                disabled={!versionChanged}
-                                onClick={() => saveVersion(item)}
                               >
-                                保存版本
-                              </button>
-                              <button className="account-delete" onClick={() => removeItem(item)} aria-label={`删除${item.title}`}>
-                                <Trash2 size={15} />
-                              </button>
+                                {longTermVersionStatuses.map((status) => <option key={status}>{status}</option>)}
+                              </select>
+                              <ChevronDown size={13} className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground" />
                             </div>
+                          </label>
+                        </div>
+
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+                          <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+                            <input
+                              type="checkbox"
+                              className="size-3.5 rounded accent-primary"
+                              checked={versionDraft.broadcast}
+                              onChange={(event) => setVersionDrafts((current) => ({
+                                ...current,
+                                [item.id]: { ...versionDraft, itemId: item.id, broadcast: event.target.checked },
+                              }))}
+                            />
+                            <span className="inline-flex items-center gap-1"><Send size={11} /> 通知所有人</span>
+                          </label>
+                          <div className="flex items-center gap-1.5">
+                            <Button
+                              size="sm"
+                              disabled={!versionChanged}
+                              onClick={() => saveVersion(item)}
+                            >
+                              保存版本
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              className="text-muted-foreground hover:text-destructive-foreground"
+                              onClick={() => removeItem(item)}
+                              aria-label={`删除${item.title}`}
+                            >
+                              <Trash2 />
+                            </Button>
                           </div>
                         </div>
-                      </div>
+                      </Card>
                     </article>
                   );
                 }) : (
-                  <div className="domain-empty"><span>这个板块还没有具体事项。</span><button onClick={() => { setForm({ ...makeEmptyForm(), areaId: area.id }); setShowForm(true); }}>添加第一项</button></div>
+                  <div className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
+                    <span>这个板块还没有具体事项。</span>
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      onClick={() => {
+                        setForm({ ...makeEmptyForm(), areaId: area.id });
+                        setShowForm(true);
+                      }}
+                    >
+                      添加第一项
+                    </Button>
+                  </div>
                 )}
-              </div>
-            </section>
+              </FramePanel>
+            </Frame>
           );
         })}
       </div>
+
       {selectedItem && (
         <LongTermDetail
           item={items.find((item) => item.id === selectedItem.id) || selectedItem}
@@ -3186,17 +3895,17 @@ function WebsiteAnalyticsPage() {
   const latest = metrics.at(-1);
   const chartDefinitions = {
     traffic: [
-      { key: "pv", label: "浏览量 PV", color: "#3f5547", axis: "left" },
-      { key: "uv", label: "访客数 UV", color: "#d36c47", axis: "left" },
-      { key: "ipCount", label: "IP 数", color: "#6b7f9f", axis: "left" },
+      { key: "pv", label: "浏览量 PV", color: "#2563eb", axis: "left" },
+      { key: "uv", label: "访客数 UV", color: "#10b981", axis: "left" },
+      { key: "ipCount", label: "IP 数", color: "#f59e0b", axis: "left" },
     ],
     quality: [
-      { key: "bounceRatePercent", label: "跳出率", color: "#d36c47", axis: "left", unit: "%" },
-      { key: "avgDurationMinutes", label: "平均访问分钟", color: "#3f5547", axis: "right", unit: " 分" },
+      { key: "bounceRatePercent", label: "跳出率", color: "#ea580c", axis: "left", unit: "%" },
+      { key: "avgDurationMinutes", label: "平均访问分钟", color: "#2563eb", axis: "right", unit: " 分" },
     ],
     conversion: [
-      { key: "registrationCount", label: "注册人数", color: "#3f5547", axis: "left" },
-      { key: "conversionCount", label: "转化次数", color: "#d36c47", axis: "left" },
+      { key: "registrationCount", label: "注册人数", color: "#2563eb", axis: "left" },
+      { key: "conversionCount", label: "转化次数", color: "#10b981", axis: "left" },
     ],
   };
   const activeLines = chartDefinitions[chartMode];
@@ -3204,216 +3913,282 @@ function WebsiteAnalyticsPage() {
   const renderContent = () => {
     if (loadState === "loading") {
       return (
-        <div className="website-loading" aria-live="polite">
-          <div className="website-loading-row" />
-          <div className="website-loading-chart" />
+        <div className="grid gap-4" aria-live="polite">
+          <div className="h-32 animate-pulse rounded-2xl border bg-muted/60" />
+          <div className="h-96 animate-pulse rounded-2xl border bg-muted/60" />
         </div>
       );
     }
     if (loadState === "error" && !metrics.length) {
       return (
-        <section className="website-state-card" role="alert">
-          <AlertCircle size={22} />
-          <div>
-            <strong>暂时无法读取网站数据</strong>
-            <p>{errorMessage}</p>
-          </div>
-          <button type="button" onClick={() => loadMetrics()}><RotateCcw size={16} />重新读取</button>
-        </section>
+        <Frame>
+          <FramePanel>
+            <Empty className="py-12 md:py-14" role="alert">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <AlertCircle className="text-destructive" />
+                </EmptyMedia>
+                <EmptyTitle className="text-base">暂时无法读取网站数据</EmptyTitle>
+                <EmptyDescription>{errorMessage}</EmptyDescription>
+              </EmptyHeader>
+              <EmptyContent>
+                <Button variant="outline" onClick={() => loadMetrics()}>
+                  <RotateCcw /> 重新读取
+                </Button>
+              </EmptyContent>
+            </Empty>
+          </FramePanel>
+        </Frame>
       );
     }
     if (!metrics.length) {
       return (
-        <section className="website-state-card">
-          <BarChart3 size={22} />
-          <div>
-            <strong>还没有网站日指标</strong>
-            <p>服务端完成第一次同步后，这里会自动出现趋势和每日明细。</p>
-          </div>
-        </section>
+        <Frame>
+          <FramePanel>
+            <Empty className="py-12 md:py-14">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <BarChart3 />
+                </EmptyMedia>
+                <EmptyTitle className="text-base">还没有网站日指标</EmptyTitle>
+                <EmptyDescription>服务端完成第一次同步后，这里会自动出现趋势和每日明细。</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          </FramePanel>
+        </Frame>
       );
     }
 
     return (
       <>
-        <section className="website-primary-metrics" aria-label={`${rangeLabel}网站指标`}>
+        <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label={`${rangeLabel}网站指标`}>
           {[
-            { label: isSingleDayRange ? `${rangeLabel}浏览量 PV` : `${rangeLabel}累计 PV`, value: formatAnalyticsNumber(rangeSummary.pv), note: "页面被浏览的总次数" },
-            { label: isSingleDayRange ? `${rangeLabel}访客数 UV` : `${rangeLabel}日均 UV`, value: formatAnalyticsNumber(rangeSummary.uv), note: isSingleDayRange ? "当天去重访问人数" : "按天观察访客规模" },
-            { label: `${rangeLabel}注册人数`, value: formatAnalyticsNumber(rangeSummary.registrationCount), note: "所选范围完成注册的人数" },
-            { label: `${rangeLabel}转化次数`, value: formatAnalyticsNumber(rangeSummary.conversionCount), note: "所选范围的兼容转化次数" },
+            { label: isSingleDayRange ? `${rangeLabel} PV` : `${rangeLabel}累计 PV`, value: formatAnalyticsNumber(rangeSummary.pv) },
+            { label: isSingleDayRange ? `${rangeLabel} UV` : `${rangeLabel}日均 UV`, value: formatAnalyticsNumber(rangeSummary.uv) },
+            { label: `${rangeLabel}注册`, value: formatAnalyticsNumber(rangeSummary.registrationCount) },
+            { label: `${rangeLabel}转化`, value: formatAnalyticsNumber(rangeSummary.conversionCount) },
           ].map((item) => (
-            <article key={item.label}>
-              <span>{item.label}</span>
-              <strong>{item.value}</strong>
-              <p>{item.note}</p>
-            </article>
+            <Card key={item.label} className="gap-1.5 p-4">
+              <span className="text-xs font-medium text-muted-foreground">{item.label}</span>
+              <strong className="font-heading text-2xl font-bold tracking-tight tabular-nums text-foreground sm:text-3xl">{item.value}</strong>
+            </Card>
           ))}
         </section>
 
-        <section className="website-secondary-metrics section-card">
-          <div><span>{isSingleDayRange ? "IP 数" : "日均 IP"}</span><strong>{formatAnalyticsNumber(rangeSummary.ipCount)}</strong></div>
-          <div><span>{isSingleDayRange ? "会话数" : "会话总数"}</span><strong>{formatAnalyticsNumber(rangeSummary.sessionCount)}</strong></div>
-          <div><span>平均跳出率</span><strong>{(rangeSummary.bounceRate * 100).toFixed(1)}%</strong></div>
-          <div><span>平均访问时长</span><strong>{formatAnalyticsDuration(rangeSummary.avgDurationSeconds)}</strong></div>
-        </section>
-
-        <section className="website-chart-card section-card">
-          <div className="website-chart-heading">
-            <div>
-              <h2>指标趋势</h2>
-              <p>按北京自然日汇总，可切换观察访问、质量和转化。</p>
+        <Frame>
+          <FramePanel className="grid grid-cols-2 divide-y p-0 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+            <div className="grid gap-1 px-5 py-4 border-r sm:border-r-0">
+              <span className="text-xs text-muted-foreground">{isSingleDayRange ? "IP 数" : "日均 IP"}</span>
+              <strong className="font-heading text-lg font-bold tabular-nums text-foreground">{formatAnalyticsNumber(rangeSummary.ipCount)}</strong>
             </div>
-            <div className="website-chart-actions">
-              <div className="segmented" aria-label="趋势指标">
+            <div className="grid gap-1 px-5 py-4">
+              <span className="text-xs text-muted-foreground">{isSingleDayRange ? "会话数" : "会话总数"}</span>
+              <strong className="font-heading text-lg font-bold tabular-nums text-foreground">{formatAnalyticsNumber(rangeSummary.sessionCount)}</strong>
+            </div>
+            <div className="grid gap-1 px-5 py-4 border-r sm:border-r-0">
+              <span className="text-xs text-muted-foreground">平均跳出率</span>
+              <strong className="font-heading text-lg font-bold tabular-nums text-foreground">{(rangeSummary.bounceRate * 100).toFixed(1)}%</strong>
+            </div>
+            <div className="grid gap-1 px-5 py-4">
+              <span className="text-xs text-muted-foreground">平均访问时长</span>
+              <strong className="font-heading text-lg font-bold tabular-nums text-foreground">{formatAnalyticsDuration(rangeSummary.avgDurationSeconds)}</strong>
+            </div>
+          </FramePanel>
+        </Frame>
+
+        <Frame>
+          <FrameHeader className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <FrameTitle>指标趋势</FrameTitle>
+            <Tabs value={chartMode} onValueChange={setChartMode}>
+              <TabsList aria-label="趋势指标">
                 {[
                   ["traffic", "访问"],
                   ["quality", "质量"],
                   ["conversion", "转化"],
                 ].map(([key, label]) => (
-                  <button key={key} type="button" className={chartMode === key ? "active" : ""} onClick={() => setChartMode(key)}>{label}</button>
+                  <TabsTab key={key} value={key}>{label}</TabsTab>
                 ))}
-              </div>
-            </div>
-          </div>
-          <div className="website-chart" role="img" aria-label={`${rangeLabel}网站数据折线图`}>
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={chartData} margin={{ top: 14, right: 12, left: 0, bottom: 0 }}>
-                <CartesianGrid stroke="#e2e5df" vertical={false} />
-                <XAxis dataKey="label" tick={{ fill: "#727a73", fontSize: 12 }} tickLine={false} axisLine={false} />
-                <YAxis yAxisId="left" tick={{ fill: "#727a73", fontSize: 12 }} tickLine={false} axisLine={false} width={48} />
-                {activeLines.some((line) => line.axis === "right") && (
-                  <YAxis yAxisId="right" orientation="right" tick={{ fill: "#727a73", fontSize: 12 }} tickLine={false} axisLine={false} width={48} />
-                )}
-                <Tooltip
-                  contentStyle={{ border: "1px solid #d9ddd7", borderRadius: 10, boxShadow: "0 12px 30px rgba(47, 57, 50, .1)" }}
-                  labelStyle={{ color: "#263129", fontWeight: 700, marginBottom: 6 }}
-                  formatter={(value, name) => {
-                    const suffix = name === "跳出率" ? "%" : name === "平均访问分钟" ? " 分" : "";
-                    return [`${formatAnalyticsNumber(value)}${suffix}`, name];
-                  }}
-                />
-                <Legend iconType="line" wrapperStyle={{ fontSize: 12, paddingTop: 10 }} />
-                {activeLines.map((line) => (
-                  <Line
-                    key={line.key}
-                    yAxisId={line.axis}
-                    type="monotone"
-                    dataKey={line.key}
-                    name={line.label}
-                    stroke={line.color}
-                    strokeWidth={2.5}
-                    dot={{ r: 2.5, fill: line.color, strokeWidth: 0 }}
-                    activeDot={{ r: 5, strokeWidth: 2, stroke: "#fff" }}
+              </TabsList>
+            </Tabs>
+          </FrameHeader>
+          <FramePanel>
+            <div className="h-80 w-full sm:h-88" role="img" aria-label={`${rangeLabel}网站数据折线图`}>
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={chartData} margin={{ top: 14, right: 12, left: 0, bottom: 0 }}>
+                  <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
+                  <XAxis dataKey="label" tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} tickLine={false} axisLine={false} />
+                  <YAxis yAxisId="left" tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} tickLine={false} axisLine={false} width={48} />
+                  {activeLines.some((line) => line.axis === "right") && (
+                    <YAxis yAxisId="right" orientation="right" tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} tickLine={false} axisLine={false} width={48} />
+                  )}
+                  <Tooltip
+                    contentStyle={{
+                      background: "var(--popover)",
+                      color: "var(--popover-foreground)",
+                      border: "1px solid var(--border)",
+                      borderRadius: 12,
+                      boxShadow: "0 12px 32px rgba(0,0,0,0.12)",
+                    }}
+                    labelStyle={{ color: "var(--foreground)", fontWeight: 600, marginBottom: 6 }}
+                    formatter={(value, name) => {
+                      const suffix = name === "跳出率" ? "%" : name === "平均访问分钟" ? " 分" : "";
+                      return [`${formatAnalyticsNumber(value)}${suffix}`, name];
+                    }}
                   />
-                ))}
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </section>
-
-        <div className="website-insights-grid">
-          <section className="website-product-card section-card">
-            <div className="section-heading compact">
-              <div>
-                <h2>产品数值排行</h2>
-                <p>按{rangeLabel}产品漏斗完成量排序。</p>
-              </div>
-            </div>
-            {productRankings.length ? (
-              <div className="website-product-ranking">
-                {productRankings.map((item, index) => (
-                  <article key={item.key}>
-                    <span className="product-rank-number">{String(index + 1).padStart(2, "0")}</span>
-                    <div className="product-rank-copy">
-                      <div><strong>{item.name}</strong><span>{item.conversionRate.toFixed(1)}%</span></div>
-                      <div className="product-rank-track"><i style={{ width: `${Math.max(4, ((item.completed || item.entered) / productRankMax) * 100)}%` }} /></div>
-                      <p>进入 {formatAnalyticsNumber(item.entered)} · 完成 {formatAnalyticsNumber(item.completed)}</p>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            ) : (
-              <div className="website-product-empty">
-                <Target size={22} />
-                <strong>所选范围暂无产品漏斗数据</strong>
-                <span>产品产生访问或完成记录后，会按真实数值出现在这里。</span>
-              </div>
-            )}
-          </section>
-
-          <section className="website-table-card section-card">
-            <div className="section-heading compact website-detail-heading">
-              <div>
-                <h2>每日明细</h2>
-                <p>默认最近 15 天，可单独切换查看范围。</p>
-              </div>
-              <div className="segmented" aria-label="每日明细范围">
-                {[7, 15, 30].map((days) => (
-                  <button key={days} type="button" className={detailDays === days ? "active" : ""} onClick={() => setDetailDays(days)}>{days} 天</button>
-                ))}
-              </div>
-            </div>
-            <div className="website-table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>日期</th><th>访问</th><th>质量</th><th>增长</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {[...detailMetrics].reverse().map((row) => (
-                    <tr key={row.date}>
-                      <td>{formatShortDate(row.date)}</td>
-                      <td><strong>PV {formatAnalyticsNumber(row.pv)}</strong><span>UV {formatAnalyticsNumber(row.uv)} · IP {formatAnalyticsNumber(row.ipCount)}</span></td>
-                      <td><strong>{(row.bounceRate * 100).toFixed(1)}%</strong><span>{formatAnalyticsDuration(row.avgDurationSeconds)}</span></td>
-                      <td><strong>注册 {formatAnalyticsNumber(row.registrationCount)}</strong><span>转化 {formatAnalyticsNumber(row.conversionCount)}</span></td>
-                    </tr>
+                  <Legend iconType="line" wrapperStyle={{ fontSize: 12, paddingTop: 10 }} />
+                  {activeLines.map((line) => (
+                    <Line
+                      key={line.key}
+                      yAxisId={line.axis}
+                      type="monotone"
+                      dataKey={line.key}
+                      name={line.label}
+                      stroke={line.color}
+                      strokeWidth={2.5}
+                      dot={{ r: 2.5, fill: line.color, strokeWidth: 0 }}
+                      activeDot={{ r: 5, strokeWidth: 2, stroke: "var(--background)" }}
+                    />
                   ))}
-                </tbody>
-              </table>
+                </LineChart>
+              </ResponsiveContainer>
             </div>
-          </section>
+          </FramePanel>
+        </Frame>
+
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(300px,0.82fr)_minmax(480px,1.35fr)]">
+          <Frame>
+            <FrameHeader className="py-3">
+              <FrameTitle>产品排行</FrameTitle>
+            </FrameHeader>
+            <FramePanel className="p-4">
+              {productRankings.length ? (
+                <div className="divide-y">
+                  {productRankings.map((item, index) => {
+                    const ratio = Math.max(4, ((item.completed || item.entered) / productRankMax) * 100);
+                    return (
+                      <article key={item.key} className="grid grid-cols-[26px_1fr] gap-2.5 py-3 first:pt-0 last:pb-0">
+                        <span className="pt-0.5 font-mono text-xs font-semibold text-muted-foreground">
+                          {String(index + 1).padStart(2, "0")}
+                        </span>
+                        <div className="grid min-w-0 gap-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <strong className="truncate text-sm font-medium text-foreground">{item.name}</strong>
+                            <Badge variant="info" size="sm" className="tabular-nums">{item.conversionRate.toFixed(1)}%</Badge>
+                          </div>
+                          <Progress value={ratio}>
+                            <ProgressTrack>
+                              <ProgressIndicator />
+                            </ProgressTrack>
+                          </Progress>
+                          <p className="m-0 text-xs text-muted-foreground tabular-nums">
+                            进入 {formatAnalyticsNumber(item.entered)} · 完成 {formatAnalyticsNumber(item.completed)}
+                          </p>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              ) : (
+                <Empty className="py-10 md:py-10">
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon" className="mb-3">
+                      <Target />
+                    </EmptyMedia>
+                    <EmptyTitle className="text-sm font-semibold">所选范围暂无产品漏斗数据</EmptyTitle>
+                    <EmptyDescription className="text-xs">
+                      产品产生访问或完成记录后，会按真实数值出现在这里。
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              )}
+            </FramePanel>
+          </Frame>
+
+          <Frame>
+            <FrameHeader className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <FrameTitle>每日明细</FrameTitle>
+              <Tabs value={String(detailDays)} onValueChange={(v) => setDetailDays(Number(v))}>
+                <TabsList aria-label="每日明细范围">
+                  {[7, 15, 30].map((days) => (
+                    <TabsTab key={days} value={String(days)}>{days} 天</TabsTab>
+                  ))}
+                </TabsList>
+              </Tabs>
+            </FrameHeader>
+            <FramePanel className="p-0 overflow-hidden">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="pl-4">日期</TableHead>
+                    <TableHead className="text-right">访问</TableHead>
+                    <TableHead className="text-right">质量</TableHead>
+                    <TableHead className="pr-4 text-right">增长</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {[...detailMetrics].reverse().map((row) => (
+                    <TableRow key={row.date}>
+                      <TableCell className="pl-4 font-medium tabular-nums">{formatShortDate(row.date)}</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        <div className="font-semibold text-foreground">PV {formatAnalyticsNumber(row.pv)}</div>
+                        <div className="mt-0.5 text-xs text-muted-foreground">UV {formatAnalyticsNumber(row.uv)} · IP {formatAnalyticsNumber(row.ipCount)}</div>
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        <div className="font-semibold text-foreground">{(row.bounceRate * 100).toFixed(1)}%</div>
+                        <div className="mt-0.5 text-xs text-muted-foreground">{formatAnalyticsDuration(row.avgDurationSeconds)}</div>
+                      </TableCell>
+                      <TableCell className="pr-4 text-right tabular-nums">
+                        <div className="font-semibold text-foreground">注册 {formatAnalyticsNumber(row.registrationCount)}</div>
+                        <div className="mt-0.5 text-xs text-muted-foreground">转化 {formatAnalyticsNumber(row.conversionCount)}</div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </FramePanel>
+          </Frame>
         </div>
       </>
     );
   };
 
   return (
-    <div className="page website-analytics-page">
-      <div className="page-heading website-page-heading">
-        <div>
-          <div className="eyebrow"><span /> WEBSITE ANALYTICS</div>
-          <h1>网站数据</h1>
-          <p>查看访问、质量和转化的真实变化。</p>
+    <div className="mx-auto max-w-[1380px] space-y-5 px-4 py-6 pb-24 sm:px-7 lg:pb-14">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-baseline gap-3">
+          <h1 className="m-0 font-heading text-xl font-semibold tracking-tight text-foreground sm:text-2xl">网站数据</h1>
+          {latest && (
+            <span className="text-xs text-muted-foreground tabular-nums">
+              更新至 {formatShortDate(latest.date)}
+            </span>
+          )}
         </div>
-        {latest && (
-          <div className="website-sync-meta">
-            <Cloud size={16} />
-            <div>
-              <strong>数据日期 {formatShortDate(latest.date)}</strong>
-              <span>最近同步 {new Date(latest.syncedAt).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false })}</span>
-            </div>
-          </div>
-        )}
+        <Tabs value={rangeMode} onValueChange={setRangeMode}>
+          <TabsList aria-label="网站数据查看范围">
+            {[
+              ["today", "今天"],
+              ["yesterday", "昨天"],
+              ["7", "7 天"],
+              ["30", "30 天"],
+            ].map(([key, label]) => (
+              <TabsTab key={key} value={key}>{label}</TabsTab>
+            ))}
+          </TabsList>
+        </Tabs>
       </div>
-      <div className="website-range-toolbar" aria-label="网站数据查看范围">
-        <span>查看范围</span>
-        <div className="segmented">
-          {[
-            ["today", "今天"],
-            ["yesterday", "昨天"],
-            ["7", "最近 7 天"],
-            ["30", "最近 30 天"],
-          ].map(([key, label]) => (
-            <button key={key} type="button" className={rangeMode === key ? "active" : ""} onClick={() => setRangeMode(key)}>{label}</button>
-          ))}
-        </div>
-      </div>
+
       {rangeMode === "today" && !visibleMetrics.length && loadState === "ready" && (
-        <div className="website-range-notice"><Clock3 size={15} /> 今天数据将在 21:00 同步，完成后页面会自动更新。</div>
+        <Alert variant="info">
+          <Clock3 />
+          <AlertDescription>今天数据将在 21:00 同步，完成后页面会自动更新。</AlertDescription>
+        </Alert>
       )}
-      {errorMessage && metrics.length > 0 && <div className="website-inline-warning">{errorMessage}</div>}
+      {errorMessage && metrics.length > 0 && (
+        <Alert variant="warning">
+          <AlertCircle />
+          <AlertDescription>{errorMessage}</AlertDescription>
+        </Alert>
+      )}
       {renderContent()}
     </div>
   );
@@ -3853,135 +4628,189 @@ function HistoryPage({ openMember, entries, currentMember }) {
   };
 
   return (
-    <div className="page history-page">
-      <div className="page-heading">
-        <div>
-          <div className="eyebrow"><span /> HISTORY</div>
-          <h1>回看真实发生过的变化</h1>
+    <div className="mx-auto max-w-[1380px] space-y-5 px-4 py-6 pb-24 sm:px-7 lg:pb-14">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-baseline gap-3">
+          <h1 className="m-0 font-heading text-xl font-semibold tracking-tight text-foreground sm:text-2xl">历史记录</h1>
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {filteredEntries.length} 条记录 · {filteredSubmittedEntries.length} 条已提交 · {filteredDeliveryCount} 项推进
+            {filteredBlockerCount > 0 ? ` · ${filteredBlockerCount} 个卡点` : ""}
+          </span>
         </div>
-        <div className="history-export-actions">
-          <button className="secondary-button" onClick={exportHistory} disabled={!filteredEntries.length}>
-            <FileText size={16} /> 导出当前结果 CSV
-          </button>
-          <div className="markdown-export-wrap">
-            <button
-              className={`weekly-export-button ${markdownExportOpen ? "active" : ""}`}
-              onClick={() => setMarkdownExportOpen((open) => !open)}
-              aria-expanded={markdownExportOpen}
-              aria-haspopup="menu"
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" onClick={exportHistory} disabled={!filteredEntries.length}>
+            <FileText /> 导出 CSV
+          </Button>
+          <Popover open={markdownExportOpen} onOpenChange={setMarkdownExportOpen}>
+            <PopoverTrigger
+              render={<Button />}
             >
-              <Download size={16} />
-              <span><strong>导出 MD 格式</strong><small>选择时间范围</small></span>
-              <ChevronDown size={14} />
-            </button>
-            {markdownExportOpen && (
-              <div className="markdown-export-menu" role="menu" aria-label="选择 Markdown 导出时间范围">
-                <button type="button" role="menuitem" onClick={() => exportMarkdown(1)}>
-                  <strong>今天</strong>
-                  <small>全部成员 · 当天记录</small>
+              <Download /> 导出 MD <ChevronDown />
+            </PopoverTrigger>
+            <PopoverPopup align="end" sideOffset={6} className="w-52 [&_[data-slot=popover-viewport]]:p-1.5">
+              <div className="grid gap-0.5" role="menu" aria-label="选择 Markdown 导出时间范围">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => exportMarkdown(1)}
+                  className="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-sm font-medium text-foreground transition-colors hover:bg-accent"
+                >
+                  今天
                 </button>
-                <button type="button" role="menuitem" onClick={() => exportMarkdown(7)}>
-                  <strong>过去 7 天</strong>
-                  <small>全部成员 · 按成员与事项</small>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => exportMarkdown(7)}
+                  className="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-sm font-medium text-foreground transition-colors hover:bg-accent"
+                >
+                  过去 7 天
                 </button>
-                <button type="button" role="menuitem" onClick={() => exportMarkdown(30)}>
-                  <strong>过去 30 天</strong>
-                  <small>全部成员 · 按成员与事项</small>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => exportMarkdown(30)}
+                  className="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-sm font-medium text-foreground transition-colors hover:bg-accent"
+                >
+                  过去 30 天
                 </button>
+              </div>
+            </PopoverPopup>
+          </Popover>
+        </div>
+      </div>
+
+      <Frame>
+        <FrameHeader className="flex flex-col gap-2.5 py-3 lg:flex-row lg:items-center">
+          <div className="relative flex-1">
+            <Search size={15} className="pointer-events-none absolute top-1/2 left-3 z-10 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="搜索交付、发现、卡点或成员"
+              className="[&_input]:pl-8.5"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:flex">
+            <div className="relative lg:min-w-32">
+              <select className="coss-select" value={dateRange} onChange={(event) => setDateRange(event.target.value)}>
+                <option value="1">今天</option>
+                <option value="7">最近 7 天</option>
+                <option value="30">最近 30 天</option>
+                <option value="all">全部日期</option>
+              </select>
+              <ChevronDown size={14} className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground" />
+            </div>
+            <div className="relative lg:min-w-36">
+              <select className="coss-select" value={memberFilter} onChange={(event) => setMemberFilter(event.target.value)}>
+                <option value="all">{currentMember.isObserver ? "全部成员（默认）" : "全部成员"}</option>
+                {members.map((member) => (
+                  <option key={member.id} value={String(member.id)}>
+                    {!currentMember.isObserver && member.id === currentMember.id
+                      ? `我的记录（${member.name}）`
+                      : member.name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={14} className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground" />
+            </div>
+            <div className="relative col-span-2 sm:col-span-1 lg:min-w-32">
+              <select className="coss-select" value={platformFilter} onChange={(event) => setPlatformFilter(event.target.value)}>
+                <option value="all">全部平台</option>
+                {socialData.map((platform) => <option key={platform.key} value={platform.name}>{platform.name}</option>)}
+              </select>
+              <ChevronDown size={14} className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground" />
+            </div>
+          </div>
+        </FrameHeader>
+        <FramePanel className="p-0 overflow-hidden">
+          <div className="hidden border-b bg-muted/40 px-4 py-2.5 text-xs font-medium text-muted-foreground md:grid md:grid-cols-[96px_156px_minmax(220px,1.6fr)_minmax(160px,1fr)_84px_18px] md:gap-3">
+            <span>日期</span>
+            <span>成员</span>
+            <span>当天记录</span>
+            <span>自媒体数据</span>
+            <span>状态</span>
+            <span />
+          </div>
+          <div>
+            {visibleEntries.map((entry, index) => {
+              const member = members.find((item) => String(item.id) === String(entry.memberId)) || members[0];
+              const detailMember = buildDashboardMembers([entry]).find((item) => item.id === member.id);
+              const previousDate = new Date(`${entry.date}T12:00:00`);
+              previousDate.setDate(previousDate.getDate() - 1);
+              const previousEntry = entries.find(
+                (record) =>
+                  String(record.memberId) === String(entry.memberId) &&
+                  record.date === formatDateKey(previousDate)
+              );
+              const showDateGroup = index === 0 || visibleEntries[index - 1]?.date !== entry.date;
+              return (
+                <React.Fragment key={`${entry.memberId}-${entry.date}`}>
+                  {showDateGroup && (
+                    <div className="flex items-center gap-1.5 border-y bg-muted/40 px-4 py-2 text-xs font-semibold text-foreground first:border-t-0">
+                      <CalendarDays size={13} className="text-muted-foreground" />
+                      {formatShortDate(entry.date)}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => openMember(detailMember)}
+                    className="group grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-b px-4 py-3.5 text-left transition-colors last:border-b-0 hover:bg-accent/60 md:grid-cols-[96px_156px_minmax(220px,1.6fr)_minmax(160px,1fr)_84px_18px]"
+                  >
+                    <span className="hidden text-xs text-muted-foreground tabular-nums md:block">
+                      {formatShortDate(entry.date)}
+                    </span>
+                    <span className="flex items-center gap-2.5">
+                      <Avatar member={member} small />
+                      <span className="grid min-w-0">
+                        <strong className="truncate text-sm font-medium text-foreground">{member.name}</strong>
+                        <small className="text-xs text-muted-foreground tabular-nums">{formatEntryTime(entry.updatedAt)} 更新</small>
+                      </span>
+                    </span>
+                    <span className="col-span-full grid min-w-0 gap-0.5 rounded-lg bg-muted/35 p-2.5 md:col-span-1 md:rounded-none md:bg-transparent md:p-0">
+                      <small className="truncate text-xs text-muted-foreground">
+                        前一天计划：{previousEntry?.tomorrowPlan || "未记录"}
+                      </small>
+                      <strong className="truncate text-sm font-medium text-foreground">
+                        当天推进：{getEntryDeliveryContents(entry)[0] || entry.discovery || "未填写"}
+                      </strong>
+                    </span>
+                    <span className="col-span-full truncate text-xs text-muted-foreground md:col-span-1">
+                      {getEntrySocialSummary(entry)}
+                    </span>
+                    <span className="col-start-2 row-start-1 justify-self-end md:col-start-auto md:row-start-auto md:justify-self-start">
+                      <StatusBadge status={entry.submissionStatus === "submitted" ? "已提交" : "草稿"} />
+                    </span>
+                    <ChevronRight
+                      size={15}
+                      className="hidden text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground md:block"
+                    />
+                  </button>
+                </React.Fragment>
+              );
+            })}
+            {!filteredEntries.length && (
+              <Empty className="py-12 md:py-14">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <History />
+                  </EmptyMedia>
+                  <EmptyTitle className="text-base">没有符合条件的记录</EmptyTitle>
+                  <EmptyDescription>
+                    {entries.length ? "调整搜索或筛选条件后再试。" : "保存草稿或提交今日进度后，记录会出现在这里。"}
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            )}
+            {visibleEntries.length < filteredEntries.length && (
+              <div className="border-t p-3 text-center">
+                <Button variant="outline" size="sm" onClick={() => setVisibleCount((count) => count + 50)}>
+                  再加载 50 条 · 还有 {filteredEntries.length - visibleEntries.length} 条
+                </Button>
               </div>
             )}
           </div>
-        </div>
-      </div>
-      <section className="history-summary">
-        <div><span>当前结果</span><strong>{filteredEntries.length}</strong><small>条</small></div>
-        <div><span>正式提交</span><strong>{filteredSubmittedEntries.length}</strong><small>条</small></div>
-        <div><span>推进事项</span><strong>{filteredDeliveryCount}</strong><small>项</small></div>
-        <p>当前筛选的已提交记录中共有 <strong>{filteredBlockerCount} 个卡点</strong>。草稿会保留在列表中，但不会进入首页统计。</p>
-      </section>
-      <section className="section-card history-card">
-        <div className="history-tools">
-          <div className="search-box">
-            <Search size={16} />
-            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索交付、发现、卡点或成员" />
-          </div>
-          <label>
-            <select value={dateRange} onChange={(event) => setDateRange(event.target.value)}>
-              <option value="1">今天</option>
-              <option value="7">最近 7 天</option>
-              <option value="30">最近 30 天</option>
-              <option value="all">全部日期</option>
-            </select>
-            <ChevronDown size={14} />
-          </label>
-          <label>
-            <select value={memberFilter} onChange={(event) => setMemberFilter(event.target.value)}>
-              <option value="all">{currentMember.isObserver ? "全部成员（默认）" : "全部成员"}</option>
-              {members.map((member) => (
-                <option key={member.id} value={String(member.id)}>
-                  {!currentMember.isObserver && member.id === currentMember.id
-                    ? `我的记录（${member.name}）`
-                    : member.name}
-                </option>
-              ))}
-            </select>
-            <ChevronDown size={14} />
-          </label>
-          <label>
-            <select value={platformFilter} onChange={(event) => setPlatformFilter(event.target.value)}>
-              <option value="all">全部平台</option>
-              {socialData.map((platform) => <option key={platform.key} value={platform.name}>{platform.name}</option>)}
-            </select>
-            <ChevronDown size={14} />
-          </label>
-        </div>
-        <div className="history-table">
-          <div className="history-head"><span>日期</span><span>成员</span><span>当天记录</span><span>自媒体数据</span><span>状态</span><span /></div>
-          {visibleEntries.map((entry, index) => {
-            const member = members.find((item) => String(item.id) === String(entry.memberId)) || members[0];
-            const detailMember = buildDashboardMembers([entry]).find((item) => item.id === member.id);
-            const previousDate = new Date(`${entry.date}T12:00:00`);
-            previousDate.setDate(previousDate.getDate() - 1);
-            const previousEntry = entries.find(
-              (record) =>
-                String(record.memberId) === String(entry.memberId) &&
-                record.date === formatDateKey(previousDate)
-            );
-            const showDateGroup = index === 0 || visibleEntries[index - 1]?.date !== entry.date;
-            return (
-              <React.Fragment key={`${entry.memberId}-${entry.date}`}>
-                {showDateGroup && <div className="history-date-group"><CalendarDays size={13} /> {formatShortDate(entry.date)}</div>}
-                <button className="history-row" onClick={() => openMember(detailMember)}>
-                  <span>{formatShortDate(entry.date)}</span>
-                  <span className="history-person">
-                    <Avatar member={member} small />
-                    <i><strong>{member.name}</strong><small>{formatEntryTime(entry.updatedAt)} 更新</small></i>
-                  </span>
-                  <span className="history-continuity">
-                    <small>前一天计划：{previousEntry?.tomorrowPlan || "未记录"}</small>
-                    <strong>当天推进：{getEntryDeliveryContents(entry)[0] || entry.discovery || "未填写"}</strong>
-                  </span>
-                  <span>{getEntrySocialSummary(entry)}</span>
-                  <span><i className={`status ${entry.submissionStatus === "submitted" ? "green" : "gray"}`}>{entry.submissionStatus === "submitted" ? "已提交" : "草稿"}</i></span>
-                  <ChevronRight size={16} />
-                </button>
-              </React.Fragment>
-            );
-          })}
-          {!filteredEntries.length && (
-            <div className="history-empty">
-              <History size={22} />
-              <strong>没有符合条件的记录</strong>
-              <span>{entries.length ? "调整搜索或筛选条件后再试。" : "保存草稿或提交今日进度后，记录会出现在这里。"}</span>
-            </div>
-          )}
-          {visibleEntries.length < filteredEntries.length && (
-            <button className="history-load-more" onClick={() => setVisibleCount((count) => count + 50)}>
-              再加载 50 条 · 还有 {filteredEntries.length - visibleEntries.length} 条
-            </button>
-          )}
-        </div>
-      </section>
+        </FramePanel>
+      </Frame>
     </div>
   );
 }
@@ -4010,63 +4839,55 @@ function EntryTemplateModal({ member, onClose, currentMember, onOpenBlocker }) {
   const blankText = "这部分还没有填写";
 
   return (
-    <div className="entry-template-layer" role="presentation" onMouseDown={onClose}>
-      <article
-        className="entry-template-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label={`${member.name}的进度记录`}
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <header className="entry-template-head">
-          <div className="entry-template-identity">
-            <Avatar member={member} />
-            <div>
-              <span>DAILY PROGRESS · {formatShortDate(entry?.date || formatDateKey(new Date()))}</span>
-              <h2>{member.name}的{entry ? "进度记录" : "今日进度"}</h2>
-            </div>
-          </div>
-          <div className="entry-template-head-actions">
-            <span className={`status ${entry?.submissionStatus === "submitted" ? "green" : entry ? "gray" : "muted"}`}>
-              {entry?.submissionStatus === "submitted" ? "已提交" : entry ? "草稿" : "未填写"}
-            </span>
-            <button onClick={onClose} aria-label="关闭进度模板"><X size={19} /></button>
-          </div>
-        </header>
-
-        <div className="entry-template-date">
-          <CalendarDays size={14} />
-          {formatDisplayDate(recordDate)}
-          {entry?.updatedAt && <span>最后更新 {formatEntryTime(entry.updatedAt)}</span>}
-        </div>
-
-        <div className="entry-template-sheet">
-          {Boolean(member.pendingPlans?.length) && (
-            <section className="template-context-block template-pending-plans">
-              <div className="template-context-title">
-                <Clock3 size={15} />
-                <strong>待办未完成</strong>
-                <span>{member.pendingPlans.length} 项</span>
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogPopup className="max-w-3xl">
+        <DialogHeader className="border-b pb-4">
+          <div className="flex items-center justify-between gap-3 pr-8">
+            <div className="flex items-center gap-3">
+              <Avatar member={member} small />
+              <div className="grid gap-0.5">
+                <DialogTitle className="text-lg">{member.name}</DialogTitle>
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {formatDisplayDate(recordDate)}
+                  {entry?.updatedAt ? ` · ${formatEntryTime(entry.updatedAt)} 更新` : ""}
+                </span>
               </div>
-              <div className="template-context-list">
+            </div>
+            <StatusBadge status={entry?.submissionStatus === "submitted" ? "已提交" : entry ? "草稿" : "未填写"} />
+          </div>
+        </DialogHeader>
+
+        <DialogPanel className="space-y-5 pt-4">
+          {Boolean(member.pendingPlans?.length) && (
+            <Frame>
+              <FrameHeader className="flex-row items-center justify-between py-2.5">
+                <div className="flex items-center gap-1.5 text-info-foreground">
+                  <Clock3 size={14} />
+                  <FrameTitle>待办未完成</FrameTitle>
+                </div>
+                <Badge variant="info" size="sm">{member.pendingPlans.length} 项</Badge>
+              </FrameHeader>
+              <FramePanel className="grid gap-2 p-3">
                 {member.pendingPlans.map((plan) => (
-                  <article key={planKey(plan)}>
-                    <small>写于 {formatShortDate(plan.sourceDate)}</small>
-                    <p>{plan.content}</p>
+                  <article key={planKey(plan)} className="rounded-lg border bg-muted/20 px-3 py-2">
+                    <small className="block text-xs text-muted-foreground">写于 {formatShortDate(plan.sourceDate)}</small>
+                    <p className="m-0 mt-0.5 whitespace-pre-wrap text-sm text-foreground">{plan.content}</p>
                   </article>
                 ))}
-              </div>
-            </section>
+              </FramePanel>
+            </Frame>
           )}
 
           {Boolean(member.openBlockers?.length) && (
-            <section className="template-context-block template-open-blockers">
-              <div className="template-context-title">
-                <AlertCircle size={15} />
-                <strong>未解决卡点</strong>
-                <span>{member.openBlockers.length} 个</span>
-              </div>
-              <div className="template-context-list">
+            <Frame className="bg-destructive/6">
+              <FrameHeader className="flex-row items-center justify-between py-2.5">
+                <div className="flex items-center gap-1.5 text-destructive-foreground">
+                  <AlertCircle size={14} />
+                  <FrameTitle>未解决卡点</FrameTitle>
+                </div>
+                <Badge variant="error" size="sm">{member.openBlockers.length} 个</Badge>
+              </FrameHeader>
+              <FramePanel className="grid gap-2 p-3">
                 {member.openBlockers.map((blockerEntry) => {
                   const assignee = members.find(
                     (item) => String(item.id) === String(blockerEntry.blockerAssigneeId)
@@ -4077,116 +4898,149 @@ function EntryTemplateModal({ member, onClose, currentMember, onOpenBlocker }) {
                     String(currentMember?.id) === String(blockerEntry.blockerAssigneeId);
                   return (
                     <article
-                      className="template-blocker-item"
                       key={`${blockerEntry.memberId}:${blockerEntry.date}`}
+                      className="flex flex-col gap-2.5 rounded-lg border bg-muted/20 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between"
                     >
-                      <div>
-                        <small>
+                      <div className="min-w-0 flex-1">
+                        <small className="block text-xs text-muted-foreground">
                           提出于 {formatShortDate(blockerEntry.date)}
                           {assignee ? ` · 需要 ${assignee.name} 协助` : " · 自己处理中"}
                         </small>
-                        <p>{blockerEntry.blockerDescription || "未填写具体卡点"}</p>
+                        <p className="m-0 mt-0.5 whitespace-pre-wrap text-sm text-foreground">
+                          {blockerEntry.blockerDescription || "未填写具体卡点"}
+                        </p>
                       </div>
                       {canManageBlocker && onOpenBlocker && (
-                        <button type="button" onClick={() => onOpenBlocker(blockerEntry)}>
-                          处理卡点
-                          <ChevronRight size={14} />
-                        </button>
+                        <Button size="sm" variant="destructive-outline" onClick={() => onOpenBlocker(blockerEntry)}>
+                          处理卡点 <ChevronRight />
+                        </Button>
                       )}
                     </article>
                   );
                 })}
-              </div>
-            </section>
+              </FramePanel>
+            </Frame>
           )}
 
-          <section className="template-field template-field-primary">
-            <i>01</i>
-            <div>
-              <label>今天做了什么</label>
-              {workItems.length ? (
-                <div className="template-work-list">
-                  {workItems.map((workItem) => {
-                    const longTermItem = workItem.type === "longTerm"
-                      ? longTermItems.find((item) => item.id === workItem.longTermItemId)
-                      : null;
-                    const area = longTermAreas.find((item) => item.id === longTermItem?.areaId);
-                    return (
-                      <article key={workItem.id}>
-                        <span>{longTermItem ? `${area?.name || "长期事项"} · ${longTermItem.title}` : "自由推进"}</span>
-                        <p><LinkifiedText>{workItem.content}</LinkifiedText></p>
-                      </article>
-                    );
-                  })}
-                </div>
-              ) : <p className="template-empty">{blankText}</p>}
-            </div>
-          </section>
-
-          <section className="template-field">
-            <i>02</i>
-            <div>
-              <label>今天最大的发现</label>
-              <p className={!entry?.discovery ? "template-empty" : ""}>{entry?.discovery || blankText}</p>
-            </div>
-          </section>
-
-          <section className={`template-field ${entry?.blockerType !== "none" && entry ? "template-blocker" : ""}`}>
-            <i>03</i>
-            <div>
-              <label>今天有没有遇到卡点</label>
-              {entry ? (
-                entry.blockerType === "none" ? (
-                  <p>没有卡点</p>
+          <div className="divide-y">
+            <section className="grid grid-cols-[34px_1fr] gap-3 py-4 first:pt-1">
+              <Badge variant="secondary" className="mt-0.5 font-mono">01</Badge>
+              <div className="min-w-0 space-y-2">
+                <label className="block text-xs font-semibold text-muted-foreground">今天做了什么</label>
+                {workItems.length ? (
+                  <div className="grid gap-2">
+                    {workItems.map((workItem) => {
+                      const longTermItem = workItem.type === "longTerm"
+                        ? longTermItems.find((item) => item.id === workItem.longTermItemId)
+                        : null;
+                      const area = longTermAreas.find((item) => item.id === longTermItem?.areaId);
+                      return (
+                        <article key={workItem.id} className="rounded-xl border bg-muted/25 px-3.5 py-2.5">
+                          <span className="block text-xs font-medium text-info-foreground">
+                            {longTermItem ? `${area?.name || "长期事项"} · ${longTermItem.title}` : "自由推进"}
+                          </span>
+                          <p className="m-0 mt-1 whitespace-pre-wrap text-sm leading-relaxed text-foreground">
+                            <LinkifiedText>{workItem.content}</LinkifiedText>
+                          </p>
+                        </article>
+                      );
+                    })}
+                  </div>
                 ) : (
-                  <>
-                    <p>{entry.blockerDescription || blankText}</p>
-                    <small>
-                      {entry.blockerType === "team"
-                        ? helper ? `需要 ${helper.name} 协助` : "需要团队协助"
-                        : "自己处理中"}
-                      {" · "}
-                      {entry.blockerStatus === "resolved" ? "已解决" : entry.blockerStatus === "in_progress" ? "处理中" : "待处理"}
-                    </small>
-                    {entry.blockerResolutionNote && <blockquote>{entry.blockerResolutionNote}</blockquote>}
-                  </>
-                )
-              ) : <p className="template-empty">{blankText}</p>}
-            </div>
-          </section>
+                  <p className="m-0 text-sm text-muted-foreground">{blankText}</p>
+                )}
+              </div>
+            </section>
 
-          <section className="template-field">
-            <i>04</i>
-            <div>
-              <label>明天继续做什么</label>
-              <p className={!entry?.tomorrowPlan ? "template-empty" : ""}>{entry?.tomorrowPlan || blankText}</p>
-            </div>
-          </section>
+            <section className="grid grid-cols-[34px_1fr] gap-3 py-4">
+              <Badge variant="secondary" className="mt-0.5 font-mono">02</Badge>
+              <div className="min-w-0 space-y-1.5">
+                <label className="block text-xs font-semibold text-muted-foreground">今天最大的发现</label>
+                <p className={cn("m-0 whitespace-pre-wrap text-sm leading-relaxed", entry?.discovery ? "text-foreground" : "text-muted-foreground")}>
+                  {entry?.discovery || blankText}
+                </p>
+              </div>
+            </section>
 
-          <section className="template-field template-social-field">
-            <i>05</i>
-            <div>
-              <label>自媒体数据</label>
-              {socialRecords.length ? (
-                <div className="template-social-list">
-                  {socialRecords.map(({ account, metric }) => (
-                    <article key={account.id}>
-                      <span><strong>{account.name}</strong><small>{account.platform}</small></span>
-                      <p>
-                        发布 {numberValue(metric.posts)} ·
-                        曝光 {numberValue(metric.exposure).toLocaleString("zh-CN")} ·
-                        互动 {(numberValue(metric.likes) + numberValue(metric.comments) + numberValue(metric.saves)).toLocaleString("zh-CN")} ·
-                        涨粉 {numberValue(metric.newFollowers)}
+            <section
+              className={cn(
+                "grid grid-cols-[34px_1fr] gap-3 py-4",
+                entry?.blockerType !== "none" && entry && "rounded-xl bg-destructive/[0.04] px-3 -mx-3",
+              )}
+            >
+              <Badge variant={entry?.blockerType !== "none" && entry ? "error" : "secondary"} className="mt-0.5 font-mono">03</Badge>
+              <div className="min-w-0 space-y-1.5">
+                <label className="block text-xs font-semibold text-muted-foreground">今天有没有遇到卡点</label>
+                {entry ? (
+                  entry.blockerType === "none" ? (
+                    <p className="m-0 text-sm text-foreground">没有卡点</p>
+                  ) : (
+                    <>
+                      <p className="m-0 whitespace-pre-wrap text-sm leading-relaxed text-foreground">
+                        {entry.blockerDescription || blankText}
                       </p>
-                    </article>
-                  ))}
-                </div>
-              ) : <p className="template-empty">{entry ? "当天没有填写自媒体数据" : blankText}</p>}
-            </div>
-          </section>
-        </div>
-      </article>
-    </div>
+                      <small className="block text-xs font-medium text-destructive-foreground">
+                        {entry.blockerType === "team"
+                          ? helper ? `需要 ${helper.name} 协助` : "需要团队协助"
+                          : "自己处理中"}
+                        {" · "}
+                        {entry.blockerStatus === "resolved" ? "已解决" : entry.blockerStatus === "in_progress" ? "处理中" : "待处理"}
+                      </small>
+                      {entry.blockerResolutionNote && (
+                        <blockquote className="m-0 mt-2 rounded-lg border-l-2 border-success bg-success/6 px-3 py-2 text-xs leading-relaxed text-foreground">
+                          {entry.blockerResolutionNote}
+                        </blockquote>
+                      )}
+                    </>
+                  )
+                ) : (
+                  <p className="m-0 text-sm text-muted-foreground">{blankText}</p>
+                )}
+              </div>
+            </section>
+
+            <section className="grid grid-cols-[34px_1fr] gap-3 py-4">
+              <Badge variant="secondary" className="mt-0.5 font-mono">04</Badge>
+              <div className="min-w-0 space-y-1.5">
+                <label className="block text-xs font-semibold text-muted-foreground">明天继续做什么</label>
+                <p className={cn("m-0 whitespace-pre-wrap text-sm leading-relaxed", entry?.tomorrowPlan ? "text-foreground" : "text-muted-foreground")}>
+                  {entry?.tomorrowPlan || blankText}
+                </p>
+              </div>
+            </section>
+
+            <section className="grid grid-cols-[34px_1fr] gap-3 py-4 pb-1">
+              <Badge variant="secondary" className="mt-0.5 font-mono">05</Badge>
+              <div className="min-w-0 space-y-2">
+                <label className="block text-xs font-semibold text-muted-foreground">自媒体数据</label>
+                {socialRecords.length ? (
+                  <div className="grid gap-2">
+                    {socialRecords.map(({ account, metric }) => (
+                      <article key={account.id} className="flex flex-col justify-between gap-1.5 rounded-xl border bg-muted/25 px-3.5 py-2.5 sm:flex-row sm:items-center">
+                        <span className="grid">
+                          <strong className="text-sm font-medium text-foreground">{account.name}</strong>
+                          <small className="text-xs text-muted-foreground">{account.platform}</small>
+                        </span>
+                        <p className="m-0 text-xs tabular-nums text-muted-foreground sm:text-right">
+                          发布 {numberValue(metric.posts)} ·
+                          曝光 {numberValue(metric.exposure).toLocaleString("zh-CN")} ·
+                          互动 {(numberValue(metric.likes) + numberValue(metric.comments) + numberValue(metric.saves)).toLocaleString("zh-CN")} ·
+                          涨粉 {numberValue(metric.newFollowers)}
+                        </p>
+                      </article>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="m-0 text-sm text-muted-foreground">
+                    {entry ? "当天没有填写自媒体数据" : blankText}
+                  </p>
+                )}
+              </div>
+            </section>
+          </div>
+        </DialogPanel>
+      </DialogPopup>
+    </Dialog>
   );
 }
 
@@ -4232,150 +5086,189 @@ function MemberDrawer({ member, onClose, currentMember, onEdit, onBlockerAction 
     : null;
 
   return (
-    <>
-      <button className="drawer-scrim" onClick={onClose} aria-label="关闭详情" />
-      <aside className="drawer">
-        <div className="drawer-head">
-          <span>进度记录详情</span>
-          <button onClick={onClose}><X size={19} /></button>
-        </div>
-        <div className="drawer-person">
-          <Avatar member={member} />
-          <div><h2>{member.name}</h2><p>{entry ? "成员每日记录" : "当天暂无记录"}</p></div>
-          <span className={`status ${statusClass[member.status]}`}>{member.status}</span>
-        </div>
-        {entry && currentMember?.isObserver && (
-          <button className="drawer-edit-button" onClick={() => onEdit(entry)}>
-            <PenLine size={15} /> 编辑这条记录
-          </button>
-        )}
-        {entry ? (
-          <>
-            <div className="drawer-meta">
-              <span><CalendarDays size={14} /> {formatDisplayDate(entryDate)}</span>
-              <span><Clock3 size={14} /> {formatEntryTime(entry.updatedAt)} 更新</span>
-            </div>
-            <div className="drawer-section">
-              <label>今天做了什么</label>
-              {workItems.length ? (
-                <div className="drawer-project-updates">
-                  {workItems.map((workItem) => {
-                    const item = workItem.type === "longTerm"
-                      ? longTermItems.find((record) => record.id === workItem.longTermItemId)
-                      : null;
-                    const area = longTermAreas.find((record) => record.id === item?.areaId);
-                    return (
-                      <article key={workItem.id}>
-                        <span>{item ? area?.name || "长期事项" : "自由推进"}</span>
-                        {item && <strong>{item.title}</strong>}
-                        {workItem.type === "longTerm" && !item && <strong>已删除的事项</strong>}
-                        <p><LinkifiedText>{workItem.content}</LinkifiedText></p>
-                      </article>
-                    );
-                  })}
-                </div>
-              ) : (
-                <p className="drawer-empty-text">这条记录没有填写当天推进。</p>
-              )}
-            </div>
-            <div className="drawer-section result">
-              <label><CheckCircle2 size={14} /> 今天最大的发现</label>
-              <p>{entry.discovery || "未填写"}</p>
-            </div>
-            {entry.blockerType !== "none" && (
-              <div className="drawer-section blocker">
-                <label><AlertCircle size={14} /> 今天遇到的卡点</label>
-                <p>{entry.blockerDescription || "未填写具体内容"}</p>
-                <span>
-                  {entry.blockerType === "team"
-                    ? helper
-                      ? `需要 ${helper.name} 协助处理`
-                      : "需要团队协助，尚未指定成员"
-                    : "由本人继续处理"}
+    <Sheet open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <SheetPopup side="right" variant="inset" className="max-w-md">
+        <SheetHeader className="border-b pb-4">
+          <div className="flex items-center gap-3 pr-8">
+            <Avatar member={member} small />
+            <SheetTitle className="truncate text-lg">{member.name}</SheetTitle>
+            <StatusBadge status={member.status} className="ml-auto" />
+          </div>
+          {entry && currentMember?.isObserver && (
+            <Button variant="outline" size="sm" className="mt-2 w-full" onClick={() => onEdit(entry)}>
+              <PenLine /> 编辑这条记录
+            </Button>
+          )}
+        </SheetHeader>
+
+        <SheetPanel className="space-y-4 pt-4">
+          {entry ? (
+            <>
+              <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
+                <span className="inline-flex items-center gap-1.5">
+                  <CalendarDays size={13} /> {formatDisplayDate(entryDate)}
                 </span>
-                <div className="blocker-state-actions">
-                  <span className={`status ${entry.blockerStatus === "resolved" ? "green" : entry.blockerStatus === "in_progress" ? "blue" : "amber"}`}>
-                    {entry.blockerStatus === "resolved" ? "已解决" : entry.blockerStatus === "in_progress" ? "处理中" : "待处理"}
-                  </span>
-                  {entry.blockerStatus !== "resolved" && onBlockerAction && (
-                    <>
-                      <button onClick={() => onBlockerAction(entry, "in_progress")}>标记处理中</button>
-                      <button onClick={() => onBlockerAction(entry, "resolved")}>标记已解决</button>
-                    </>
-                  )}
-                </div>
-                {entry.blockerResolutionNote && (
-                  <div className="resolution-note">
-                    <strong>解决说明</strong>
-                    <p>{entry.blockerResolutionNote}</p>
-                    <small>
-                      {entry.blockerResolvedBy
-                        ? `${loginProfiles.find((record) => String(record.id) === String(entry.blockerResolvedBy))?.name || "团队成员"} 解决`
-                        : ""}
-                      {entry.blockerResolvedAt ? ` · ${new Date(entry.blockerResolvedAt).toLocaleString("zh-CN")}` : ""}
-                    </small>
+                <span className="inline-flex items-center gap-1.5 tabular-nums">
+                  <Clock3 size={13} /> {formatEntryTime(entry.updatedAt)} 更新
+                </span>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-semibold text-muted-foreground">今天做了什么</label>
+                {workItems.length ? (
+                  <div className="grid gap-2">
+                    {workItems.map((workItem) => {
+                      const item = workItem.type === "longTerm"
+                        ? longTermItems.find((record) => record.id === workItem.longTermItemId)
+                        : null;
+                      const area = longTermAreas.find((record) => record.id === item?.areaId);
+                      return (
+                        <article key={workItem.id} className="rounded-xl border bg-muted/25 p-3">
+                          <span className="block text-xs font-medium text-info-foreground">
+                            {item ? area?.name || "长期事项" : "自由推进"}
+                          </span>
+                          {item && <strong className="mt-0.5 block text-sm font-semibold text-foreground">{item.title}</strong>}
+                          {workItem.type === "longTerm" && !item && <strong className="mt-0.5 block text-sm font-semibold text-muted-foreground">已删除的事项</strong>}
+                          <p className="m-0 mt-1 text-sm leading-relaxed text-foreground/85">
+                            <LinkifiedText>{workItem.content}</LinkifiedText>
+                          </p>
+                        </article>
+                      );
+                    })}
                   </div>
+                ) : (
+                  <p className="m-0 text-sm text-muted-foreground">这条记录没有填写当天推进。</p>
                 )}
               </div>
-            )}
-            <div className="drawer-section tomorrow">
-              <label><ArrowRight size={14} /> 明天继续做什么</label>
-              <p>{entry.tomorrowPlan || "未填写"}</p>
-            </div>
-            <div className="drawer-section">
-              <label>自媒体数据</label>
-              {socialRecords.length ? (
-                <div className="drawer-social-list">
-                  {socialRecords.map(({ account, metric }) => (
-                    <article key={account.id}>
-                      <div>
-                        <strong>{account.name}</strong>
-                        <span>{account.platform}</span>
-                      </div>
-                      <p>
-                        发布 {numberValue(metric.posts)} 条 ·
-                        曝光 {numberValue(metric.exposure).toLocaleString("zh-CN")} 次 ·
-                        新增粉丝 {numberValue(metric.newFollowers)} 人
-                      </p>
-                    </article>
-                  ))}
+
+              <div className="space-y-1 rounded-xl border bg-info/[0.04] p-3.5">
+                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-info-foreground">
+                  <CheckCircle2 size={13} /> 今天最大的发现
+                </label>
+                <p className="m-0 text-sm leading-relaxed text-foreground">{entry.discovery || "未填写"}</p>
+              </div>
+
+              {entry.blockerType !== "none" && (
+                <div className="space-y-2 rounded-xl border border-destructive/28 bg-destructive/[0.04] p-3.5">
+                  <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-destructive-foreground">
+                    <AlertCircle size={13} /> 今天遇到的卡点
+                  </label>
+                  <p className="m-0 text-sm leading-relaxed text-foreground">{entry.blockerDescription || "未填写具体内容"}</p>
+                  <span className="block text-xs font-medium text-destructive-foreground">
+                    {entry.blockerType === "team"
+                      ? helper
+                        ? `需要 ${helper.name} 协助处理`
+                        : "需要团队协助，尚未指定成员"
+                      : "由本人继续处理"}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <Badge variant={entry.blockerStatus === "resolved" ? "success" : entry.blockerStatus === "in_progress" ? "info" : "warning"}>
+                      {entry.blockerStatus === "resolved" ? "已解决" : entry.blockerStatus === "in_progress" ? "处理中" : "待处理"}
+                    </Badge>
+                    {entry.blockerStatus !== "resolved" && onBlockerAction && (
+                      <>
+                        <Button size="xs" variant="outline" onClick={() => onBlockerAction(entry, "in_progress")}>
+                          标记处理中
+                        </Button>
+                        <Button size="xs" variant="destructive-outline" onClick={() => onBlockerAction(entry, "resolved")}>
+                          标记已解决
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                  {entry.blockerResolutionNote && (
+                    <div className="rounded-lg border border-success/25 bg-background p-3">
+                      <strong className="text-xs font-semibold text-success-foreground">解决说明</strong>
+                      <p className="m-0 my-1 text-sm text-foreground">{entry.blockerResolutionNote}</p>
+                      <small className="text-xs text-muted-foreground">
+                        {entry.blockerResolvedBy
+                          ? `${loginProfiles.find((record) => String(record.id) === String(entry.blockerResolvedBy))?.name || "团队成员"} 解决`
+                          : ""}
+                        {entry.blockerResolvedAt ? ` · ${new Date(entry.blockerResolvedAt).toLocaleString("zh-CN")}` : ""}
+                      </small>
+                    </div>
+                  )}
                 </div>
-              ) : (
-                <p className="drawer-empty-text">这条记录没有填写自媒体数据。</p>
               )}
-            </div>
-            {(currentMember?.isObserver || String(currentMember?.id) === String(entry.memberId)) && (
-              <div className="drawer-section audit-section">
-                <label><History size={14} /> 修改历史</label>
-                {auditHistory.length ? (
-                  <div className="audit-list">
-                    {auditHistory.map((event) => (
-                      <article key={event.id}>
-                        <strong>
-                          {loginProfiles.find((record) => String(record.id) === String(event.actor_member_id))?.name || "团队成员"}
-                          {" · "}
-                          {event.action === "force_overwrite" ? "确认覆盖" : event.action === "move" ? "移动记录" : event.action === "delete" ? "删除" : event.action === "restore" ? "恢复" : "修改"}
-                        </strong>
-                        <span>{event.changed_fields?.length ? `变更：${event.changed_fields.join("、")}` : "保存记录"}</span>
-                        <small>{new Date(event.created_at).toLocaleString("zh-CN")}</small>
+
+              <div className="space-y-1 rounded-xl border bg-muted/30 p-3.5">
+                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+                  <ArrowRight size={13} /> 明天继续做什么
+                </label>
+                <p className="m-0 text-sm leading-relaxed text-foreground">{entry.tomorrowPlan || "未填写"}</p>
+              </div>
+
+              <Separator />
+
+              <div className="space-y-2">
+                <label className="text-xs font-semibold text-muted-foreground">自媒体数据</label>
+                {socialRecords.length ? (
+                  <div className="grid gap-2">
+                    {socialRecords.map(({ account, metric }) => (
+                      <article key={account.id} className="rounded-xl border bg-muted/20 p-3">
+                        <div className="mb-1 flex items-center justify-between gap-2">
+                          <strong className="text-sm font-medium text-foreground">{account.name}</strong>
+                          <Badge variant="secondary" size="sm">{account.platform}</Badge>
+                        </div>
+                        <p className="m-0 text-xs tabular-nums text-muted-foreground">
+                          发布 {numberValue(metric.posts)} 条 ·
+                          曝光 {numberValue(metric.exposure).toLocaleString("zh-CN")} 次 ·
+                          新增粉丝 {numberValue(metric.newFollowers)} 人
+                        </p>
                       </article>
                     ))}
                   </div>
                 ) : (
-                  <p className="drawer-empty-text">尚无可见的修改记录。</p>
+                  <p className="m-0 text-sm text-muted-foreground">这条记录没有填写自媒体数据。</p>
                 )}
               </div>
-            )}
-          </>
-        ) : (
-          <div className="drawer-empty">
-            <History size={24} />
-            <strong>当天没有保存或提交记录</strong>
-            <span>成员保存草稿或提交进度后，完整内容会显示在这里。</span>
-          </div>
-        )}
-      </aside>
-    </>
+
+              {(currentMember?.isObserver || String(currentMember?.id) === String(entry.memberId)) && (
+                <>
+                  <Separator />
+                  <div className="space-y-2">
+                    <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+                      <History size={13} /> 修改历史
+                    </label>
+                    {auditHistory.length ? (
+                      <div className="grid gap-2.5">
+                        {auditHistory.map((event) => (
+                          <article key={event.id} className="grid gap-0.5 border-l-2 pl-3">
+                            <strong className="text-xs font-semibold text-foreground">
+                              {loginProfiles.find((record) => String(record.id) === String(event.actor_member_id))?.name || "团队成员"}
+                              {" · "}
+                              {event.action === "force_overwrite" ? "确认覆盖" : event.action === "move" ? "移动记录" : event.action === "delete" ? "删除" : event.action === "restore" ? "恢复" : "修改"}
+                            </strong>
+                            <span className="text-xs text-muted-foreground">
+                              {event.changed_fields?.length ? `变更：${event.changed_fields.join("、")}` : "保存记录"}
+                            </span>
+                            <small className="text-[11px] text-muted-foreground/80 tabular-nums">
+                              {new Date(event.created_at).toLocaleString("zh-CN")}
+                            </small>
+                          </article>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="m-0 text-sm text-muted-foreground">尚无可见的修改记录。</p>
+                    )}
+                  </div>
+                </>
+              )}
+            </>
+          ) : (
+            <Empty className="py-12">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <History />
+                </EmptyMedia>
+                <EmptyTitle className="text-base">当天没有保存或提交记录</EmptyTitle>
+                <EmptyDescription>成员保存草稿或提交进度后，完整内容会显示在这里。</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          )}
+        </SheetPanel>
+      </SheetPopup>
+    </Sheet>
   );
 }
 
@@ -4433,31 +5326,97 @@ function ObserverEntryEditor({ entry, onClose, onSaved, currentMember }) {
     onSaved(updated, entry);
   };
   return (
-    <div className="modal-layer">
-      <form className="observer-editor" onSubmit={save}>
-        <header>
-          <div><span>查看与维护</span><strong>编辑成员日报</strong></div>
-          <button type="button" onClick={onClose} aria-label="关闭编辑"><X size={18} /></button>
-        </header>
-        <div className="observer-editor-grid">
-          <label><span>成员</span><select value={String(form.memberId)} onChange={(event) => setForm({ ...form, memberId: event.target.value })}>{members.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</select></label>
-          <label><span>日期</span><input type="date" value={form.date} max={formatDateKey(new Date())} onChange={(event) => setForm({ ...form, date: event.target.value })} /></label>
-          <label><span>提交状态</span><select value={form.submissionStatus || "draft"} onChange={(event) => setForm({ ...form, submissionStatus: event.target.value })}><option value="draft">草稿</option><option value="submitted">已提交</option></select></label>
-          <label><span>卡点方式</span><select value={form.blockerType || "none"} onChange={(event) => setForm({ ...form, blockerType: event.target.value })}><option value="none">没有卡点</option><option value="self">自己处理中</option><option value="team">需要团队协助</option></select></label>
-          <label className="wide"><span>今日推进（每行一条）</span><textarea value={workText} onChange={(event) => setWorkText(event.target.value)} /></label>
-          <label className="wide"><span>今天最大的发现</span><textarea value={form.discovery || ""} onChange={(event) => setForm({ ...form, discovery: event.target.value })} /></label>
-          {form.blockerType !== "none" && <label className="wide"><span>具体卡点</span><textarea value={form.blockerDescription || ""} onChange={(event) => setForm({ ...form, blockerDescription: event.target.value })} /></label>}
-          {form.blockerType === "team" && <label><span>协助成员</span><select value={String(form.blockerAssigneeId || "")} onChange={(event) => setForm({ ...form, blockerAssigneeId: event.target.value })}><option value="">请选择</option>{members.filter((member) => String(member.id) !== String(form.memberId)).map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</select></label>}
-          <label className="wide"><span>明天继续做什么</span><textarea value={form.tomorrowPlan || ""} onChange={(event) => setForm({ ...form, tomorrowPlan: event.target.value })} /></label>
-          <label className="wide"><span>自媒体数据（JSON）</span><textarea className="code-field" value={socialJson} onChange={(event) => setSocialJson(event.target.value)} /></label>
-        </div>
-        <footer>
-          {error && <span className="account-form-error"><AlertCircle size={14} /> {error}</span>}
-          <button type="button" className="secondary-button" onClick={onClose}>取消</button>
-          <button type="submit" className="primary-button">保存修改并留痕</button>
-        </footer>
-      </form>
-    </div>
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogPopup className="max-w-3xl">
+        <form onSubmit={save} className="flex min-h-0 flex-1 flex-col">
+          <DialogHeader>
+            <Badge variant="info" className="w-max">查看与维护</Badge>
+            <DialogTitle className="mt-1">编辑成员日报</DialogTitle>
+          </DialogHeader>
+          <DialogPanel>
+            <div className="grid gap-3.5 sm:grid-cols-2">
+              <label className="grid gap-1.5">
+                <span className="text-xs font-medium text-muted-foreground">成员</span>
+                <div className="relative">
+                  <select className="coss-select" value={String(form.memberId)} onChange={(event) => setForm({ ...form, memberId: event.target.value })}>
+                    {members.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
+                  </select>
+                  <ChevronDown size={14} className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground" />
+                </div>
+              </label>
+              <label className="grid gap-1.5">
+                <span className="text-xs font-medium text-muted-foreground">日期</span>
+                <input type="date" className="coss-date-input w-full" value={form.date} max={formatDateKey(new Date())} onChange={(event) => setForm({ ...form, date: event.target.value })} />
+              </label>
+              <label className="grid gap-1.5">
+                <span className="text-xs font-medium text-muted-foreground">提交状态</span>
+                <div className="relative">
+                  <select className="coss-select" value={form.submissionStatus || "draft"} onChange={(event) => setForm({ ...form, submissionStatus: event.target.value })}>
+                    <option value="draft">草稿</option>
+                    <option value="submitted">已提交</option>
+                  </select>
+                  <ChevronDown size={14} className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground" />
+                </div>
+              </label>
+              <label className="grid gap-1.5">
+                <span className="text-xs font-medium text-muted-foreground">卡点方式</span>
+                <div className="relative">
+                  <select className="coss-select" value={form.blockerType || "none"} onChange={(event) => setForm({ ...form, blockerType: event.target.value })}>
+                    <option value="none">没有卡点</option>
+                    <option value="self">自己处理中</option>
+                    <option value="team">需要团队协助</option>
+                  </select>
+                  <ChevronDown size={14} className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground" />
+                </div>
+              </label>
+              <label className="grid gap-1.5 sm:col-span-2">
+                <span className="text-xs font-medium text-muted-foreground">今日推进（每行一条）</span>
+                <Textarea value={workText} onChange={(event) => setWorkText(event.target.value)} />
+              </label>
+              <label className="grid gap-1.5 sm:col-span-2">
+                <span className="text-xs font-medium text-muted-foreground">今天最大的发现</span>
+                <Textarea value={form.discovery || ""} onChange={(event) => setForm({ ...form, discovery: event.target.value })} />
+              </label>
+              {form.blockerType !== "none" && (
+                <label className="grid gap-1.5 sm:col-span-2">
+                  <span className="text-xs font-medium text-muted-foreground">具体卡点</span>
+                  <Textarea value={form.blockerDescription || ""} onChange={(event) => setForm({ ...form, blockerDescription: event.target.value })} />
+                </label>
+              )}
+              {form.blockerType === "team" && (
+                <label className="grid gap-1.5">
+                  <span className="text-xs font-medium text-muted-foreground">协助成员</span>
+                  <div className="relative">
+                    <select className="coss-select" value={String(form.blockerAssigneeId || "")} onChange={(event) => setForm({ ...form, blockerAssigneeId: event.target.value })}>
+                      <option value="">请选择</option>
+                      {members.filter((member) => String(member.id) !== String(form.memberId)).map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
+                    </select>
+                    <ChevronDown size={14} className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground" />
+                  </div>
+                </label>
+              )}
+              <label className="grid gap-1.5 sm:col-span-2">
+                <span className="text-xs font-medium text-muted-foreground">明天继续做什么</span>
+                <Textarea value={form.tomorrowPlan || ""} onChange={(event) => setForm({ ...form, tomorrowPlan: event.target.value })} />
+              </label>
+              <label className="grid gap-1.5 sm:col-span-2">
+                <span className="text-xs font-medium text-muted-foreground">自媒体数据（JSON）</span>
+                <Textarea className="font-mono text-xs" value={socialJson} onChange={(event) => setSocialJson(event.target.value)} />
+              </label>
+            </div>
+          </DialogPanel>
+          <DialogFooter className="items-center">
+            {error && (
+              <span className="mr-auto inline-flex items-center gap-1.5 text-xs font-medium text-destructive-foreground">
+                <AlertCircle size={14} /> {error}
+              </span>
+            )}
+            <Button variant="outline" onClick={onClose}>取消</Button>
+            <Button type="submit">保存修改并留痕</Button>
+          </DialogFooter>
+        </form>
+      </DialogPopup>
+    </Dialog>
   );
 }
 
@@ -4465,34 +5424,48 @@ function BlockerResolutionDialog({ entry, onClose, onConfirm }) {
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   return (
-    <div className="modal-layer">
-      <form
-        className="blocker-resolution-dialog"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!note.trim()) {
-            setError("标记已解决前，需要写下解决说明。");
-            return;
-          }
-          onConfirm(note.trim());
-        }}
-      >
-        <header>
-          <div><span>卡点闭环</span><strong>这件事是怎么解决的？</strong></div>
-          <button type="button" onClick={onClose} aria-label="关闭"><X size={17} /></button>
-        </header>
-        <blockquote>{entry.blockerDescription}</blockquote>
-        <label>
-          <span>解决说明</span>
-          <textarea value={note} onChange={(event) => setNote(event.target.value)} placeholder="写清处理结果、关键决定或后续注意事项" autoFocus />
-        </label>
-        <footer>
-          {error && <span className="account-form-error"><AlertCircle size={14} /> {error}</span>}
-          <button type="button" className="secondary-button" onClick={onClose}>取消</button>
-          <button type="submit" className="primary-button">标记已解决</button>
-        </footer>
-      </form>
-    </div>
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogPopup className="max-w-lg">
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!note.trim()) {
+              setError("标记已解决前，需要写下解决说明。");
+              return;
+            }
+            onConfirm(note.trim());
+          }}
+        >
+          <DialogHeader>
+            <Badge variant="error" className="w-max">卡点闭环</Badge>
+            <DialogTitle className="mt-1">这件事是怎么解决的？</DialogTitle>
+          </DialogHeader>
+          <DialogPanel className="space-y-4">
+            <blockquote className="m-0 rounded-xl border-l-2 border-destructive bg-destructive/[0.04] px-3.5 py-2.5 text-sm leading-relaxed text-foreground">
+              {entry.blockerDescription}
+            </blockquote>
+            <label className="grid gap-1.5">
+              <span className="text-xs font-semibold text-muted-foreground">解决说明</span>
+              <Textarea
+                value={note}
+                onChange={(event) => setNote(event.target.value)}
+                placeholder="写清处理结果、关键决定或后续注意事项"
+                autoFocus
+              />
+            </label>
+          </DialogPanel>
+          <DialogFooter className="items-center">
+            {error && (
+              <span className="mr-auto inline-flex items-center gap-1.5 text-xs font-medium text-destructive-foreground">
+                <AlertCircle size={14} /> {error}
+              </span>
+            )}
+            <Button variant="outline" onClick={onClose}>取消</Button>
+            <Button type="submit">标记已解决</Button>
+          </DialogFooter>
+        </form>
+      </DialogPopup>
+    </Dialog>
   );
 }
 
@@ -4511,44 +5484,51 @@ function RecycleBinPage({ deletedEntities, currentMember, onRestored }) {
     onRestored(entity);
   };
   return (
-    <div className="page recycle-page">
-      <div className="page-heading">
-        <div>
-          <div className="eyebrow"><span /> RECYCLE BIN</div>
-          <h1>回收站</h1>
-          <p>删除内容保留 30 天。团队任意成员都可以恢复，恢复动作会留下记录。</p>
-        </div>
+    <div className="mx-auto max-w-[1380px] space-y-5 px-4 py-6 pb-24 sm:px-7 lg:pb-14">
+      <div className="flex flex-wrap items-baseline gap-3">
+        <h1 className="m-0 font-heading text-xl font-semibold tracking-tight text-foreground sm:text-2xl">回收站</h1>
+        <span className="text-xs text-muted-foreground">删除记录保留 30 天</span>
       </div>
-      <section className="section-card recycle-card">
-        {deletedEntities.length ? (
-          <div className="recycle-list">
-            {deletedEntities.map((entity) => (
-              <article key={`${entity.entityType}:${entity.entityKey}`}>
-                <span className="recycle-type">{typeLabels[entity.entityType]}</span>
-                <div>
-                  <strong>{entity.title}</strong>
-                  <p>{entity.summary}</p>
-                  <small>
-                    {entity.deletedAt ? new Date(entity.deletedAt).toLocaleString("zh-CN") : "删除时间未知"}
-                    {entity.deletedByMemberId
-                      ? ` · 由 ${loginProfiles.find((member) => String(member.id) === String(entity.deletedByMemberId))?.name || "团队成员"} 删除`
-                      : ""}
-                  </small>
+
+      <Frame>
+        <FramePanel className={cn(deletedEntities.length ? "divide-y p-0" : "p-6")}>
+          {deletedEntities.length ? (
+            deletedEntities.map((entity) => (
+              <article
+                key={`${entity.entityType}:${entity.entityKey}`}
+                className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="flex items-start gap-3 min-w-0">
+                  <Badge variant="info" className="mt-0.5 shrink-0">{typeLabels[entity.entityType]}</Badge>
+                  <div className="grid min-w-0 gap-0.5">
+                    <strong className="truncate text-sm font-semibold text-foreground">{entity.title}</strong>
+                    <p className="m-0 text-sm text-muted-foreground">{entity.summary}</p>
+                    <small className="text-xs text-muted-foreground/80">
+                      {entity.deletedAt ? new Date(entity.deletedAt).toLocaleString("zh-CN") : "删除时间未知"}
+                      {entity.deletedByMemberId
+                        ? ` · 由 ${loginProfiles.find((member) => String(member.id) === String(entity.deletedByMemberId))?.name || "团队成员"} 删除`
+                        : ""}
+                    </small>
+                  </div>
                 </div>
-                <button className="secondary-button" onClick={() => restore(entity)}>
-                  <RotateCcw size={15} /> 恢复
-                </button>
+                <Button variant="outline" size="sm" onClick={() => restore(entity)} className="w-max shrink-0">
+                  <RotateCcw /> 恢复
+                </Button>
               </article>
-            ))}
-          </div>
-        ) : (
-          <div className="recycle-empty">
-            <Trash2 size={24} />
-            <strong>回收站是空的</strong>
-            <span>被删除的日报、长期事项和自媒体账户会在这里保留 30 天。</span>
-          </div>
-        )}
-      </section>
+            ))
+          ) : (
+            <Empty className="py-12 md:py-16">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <Trash2 />
+                </EmptyMedia>
+                <EmptyTitle className="text-base">回收站是空的</EmptyTitle>
+                <EmptyDescription>被删除的日报、长期事项和自媒体账户会在这里保留 30 天。</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          )}
+        </FramePanel>
+      </Frame>
     </div>
   );
 }
@@ -4565,29 +5545,47 @@ function SyncConflictDialog({ job, onResolve }) {
   const localText = JSON.stringify(job.payload, null, 2);
   const cloudText = JSON.stringify(job.conflict?.cloudPayload || {}, null, 2);
   return (
-    <div className="modal-layer">
-      <div className="sync-conflict-dialog" role="dialog" aria-modal="true" aria-label="版本冲突">
-        <div className="conflict-head">
-          <AlertCircle size={20} />
-          <div>
-            <strong>{labels[job.type] || "记录"}已在其他设备更新</strong>
-            <span>系统已停止自动重试，需要你确认保留哪一版。</span>
+    <Dialog open>
+      <DialogPopup showCloseButton={false} className="max-w-4xl">
+        <DialogHeader>
+          <div className="flex items-start gap-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-destructive/10 text-destructive-foreground">
+              <AlertCircle size={18} />
+            </span>
+            <div>
+              <DialogTitle>{labels[job.type] || "记录"}已在其他设备更新</DialogTitle>
+              <DialogDescription className="mt-1">
+                系统已停止自动重试，需要你确认保留哪一版。
+              </DialogDescription>
+            </div>
           </div>
-        </div>
-        <div className="conflict-columns">
-          <section><span>你当前的版本</span><pre>{localText}</pre></section>
-          <section><span>云端最新版本</span><pre>{cloudText}</pre></section>
-        </div>
-        <div className="conflict-actions">
-          <button className="secondary-button" onClick={() => onResolve(job.id, "cloud")}>
+        </DialogHeader>
+        <DialogPanel>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <section className="min-w-0 space-y-1.5">
+              <span className="block text-xs font-semibold text-muted-foreground">你当前的版本</span>
+              <pre className="m-0 max-h-80 overflow-auto rounded-xl border bg-muted/40 p-3.5 text-xs leading-relaxed whitespace-pre-wrap break-all">
+                {localText}
+              </pre>
+            </section>
+            <section className="min-w-0 space-y-1.5">
+              <span className="block text-xs font-semibold text-muted-foreground">云端最新版本</span>
+              <pre className="m-0 max-h-80 overflow-auto rounded-xl border bg-muted/40 p-3.5 text-xs leading-relaxed whitespace-pre-wrap break-all">
+                {cloudText}
+              </pre>
+            </section>
+          </div>
+        </DialogPanel>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onResolve(job.id, "cloud")}>
             {isDeleteConflict ? "保留云端记录" : "加载云端版本"}
-          </button>
-          <button className="primary-button danger-confirm" onClick={() => onResolve(job.id, "overwrite")}>
+          </Button>
+          <Button variant="destructive" onClick={() => onResolve(job.id, "overwrite")}>
             {isDeleteConflict ? "确认删除云端记录" : "确认覆盖并留痕"}
-          </button>
-        </div>
-      </div>
-    </div>
+          </Button>
+        </DialogFooter>
+      </DialogPopup>
+    </Dialog>
   );
 }
 
@@ -4603,6 +5601,19 @@ function App() {
   const [observerEditingEntry, setObserverEditingEntry] = useState(null);
   const [resolvingBlockerEntry, setResolvingBlockerEntry] = useState(null);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [darkMode, setDarkMode] = useState(() => document.documentElement.classList.contains("dark"));
+  const toggleTheme = () => {
+    setDarkMode((current) => {
+      const next = !current;
+      document.documentElement.classList.toggle("dark", next);
+      try {
+        window.localStorage.setItem("genjintai-theme", next ? "dark" : "light");
+      } catch {
+        // ignore storage failures
+      }
+      return next;
+    });
+  };
   const [entryRevision, setEntryRevision] = useState(0);
   const [longTermItems, setLongTermItems] = useState(readLongTermItems);
   const [socialAccounts, setSocialAccounts] = useState(readSocialAccounts);
@@ -5038,12 +6049,29 @@ function App() {
     setDrawerMember(null);
   };
 
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      if (event.key !== "Escape") return;
+      if (resolvingBlockerEntry) {
+        setResolvingBlockerEntry(null);
+      } else if (observerEditingEntry) {
+        setObserverEditingEntry(null);
+      } else if (templateMember) {
+        setTemplateMember(null);
+      } else if (drawerMember) {
+        setDrawerMember(null);
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [resolvingBlockerEntry, observerEditingEntry, templateMember, drawerMember]);
+
   if (!currentMember) {
     return <MemberLogin onLogin={loginAsMember} />;
   }
 
   return (
-    <div className="app-shell">
+    <div className="min-h-screen bg-sidebar text-foreground">
       <Sidebar
         page={page}
         setPage={setPage}
@@ -5053,7 +6081,7 @@ function App() {
         onSwitchMember={switchMember}
         submittedCount={submittedCount}
       />
-      <div className="main-shell">
+      <div className="min-w-0 lg:pl-64">
         <Topbar
           page={page}
           setMobileOpen={setMobileOpen}
@@ -5062,6 +6090,8 @@ function App() {
           notifications={notifications}
           onOpenNotification={openNotification}
           syncState={syncState}
+          darkMode={darkMode}
+          onToggleTheme={toggleTheme}
         />
         {page === "dashboard" && (
           <Dashboard
