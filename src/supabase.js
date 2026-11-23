@@ -15,37 +15,6 @@ export const supabase = isSupabaseConfigured
     })
   : null;
 
-const sharedAccessEndpoint = supabaseUrl
-  ? `${supabaseUrl.replace(/\/$/, "")}/functions/v1/shared-access`
-  : "";
-
-const requestSharedAccess = async (payload) => {
-  if (!sharedAccessEndpoint) throw new Error("访问验证服务尚未配置");
-  let response;
-  try {
-    response = await fetch(sharedAccessEndpoint, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-  } catch {
-    throw new Error("暂时无法连接验证服务，请检查网络后重试");
-  }
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const error = new Error(result.error || "访问验证失败");
-    error.status = response.status;
-    throw error;
-  }
-  return result;
-};
-
-export const authenticateSharedAccess = (password) =>
-  requestSharedAccess({ action: "login", password });
-
-export const validateSharedAccess = (token) =>
-  requestSharedAccess({ action: "validate", token });
-
 const unwrap = ({ data, error }) => {
   if (error) throw error;
   return data;

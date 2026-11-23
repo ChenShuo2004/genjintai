@@ -9,5 +9,3 @@ verify_jwt = false
 verify_jwt = false
 
 # The shared access gate performs its own password and signed-session checks.
-[functions.shared-access]
-verify_jwt = false
