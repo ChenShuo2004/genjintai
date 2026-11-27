@@ -192,6 +192,7 @@ const buildCard = ({
   unsubmitted,
   links,
   blockers,
+  orders,
   memberProgress,
   projectGroups,
   social,
@@ -204,6 +205,7 @@ const buildCard = ({
   unsubmitted: Member[];
   links: Link[];
   blockers: Array<{ memberName: string; description: string; assigneeName: string }>;
+  orders: Array<{ memberName: string; count: number; summary: string }>;
   memberProgress: Array<{ memberName: string; updates: string[] }>;
   projectGroups: Array<{ title: string; count: number; members: string[] }>;
   social: { posts: number; exposure: number; engagement: number; followers: number };
@@ -224,6 +226,16 @@ const buildCard = ({
         `• **${escapeMarkdown(item.title)}**：${item.count} 次推进 · ${item.members.map(escapeMarkdown).join("、")}`
       ).join("\n")
     : "今日暂无长期事项推进";
+  const orderElements = orders.length
+    ? [{
+        tag: "markdown",
+        content: `**今日出单**\n${orders.map((item) =>
+          `• **${escapeMarkdown(item.memberName)}**：${item.count} 单 · ${escapeMarkdown(item.summary)}`
+        ).join("\n")}`,
+        text_size: "normal_v2",
+        margin: "0px 0px 14px 0px",
+      }]
+    : [];
   if (!isFill) {
     const progressRows = memberProgress.length
       ? memberProgress.map((member) => ({
@@ -288,6 +300,7 @@ const buildCard = ({
       body: {
         direction: "vertical",
         elements: [
+          ...orderElements,
           {
             tag: "markdown",
             content: `**今日提交　${submitted} / ${participants}**`,
@@ -499,11 +512,19 @@ Deno.serve(async (request) => {
   });
 
   const projects = new Map<string, { title: string; count: number; members: Set<string> }>();
+  const orders: Array<{ memberId: string; memberName: string; count: number; summary: string }> = [];
   const memberProgress: Array<{ memberId: string; memberName: string; updates: string[] }> = [];
   const social = { posts: 0, exposure: 0, engagement: 0, followers: 0 };
   for (const row of submittedEntries) {
     const payload = row.payload || {};
     const memberName = memberNameById.get(String(row.member_id)) || payload.memberName || "成员";
+    if (payload.orderStatus === "yes") {
+      const count = Math.max(0, Math.trunc(numberValue(payload.orderCount)));
+      const summary = String(payload.orderSummary || "").trim();
+      if (count > 0 && summary) {
+        orders.push({ memberId: String(row.member_id), memberName, count, summary });
+      }
+    }
     const progressSource = Array.isArray(payload.workItems) && payload.workItems.length
       ? payload.workItems
       : Array.isArray(payload.deliveries) && payload.deliveries.length
@@ -547,6 +568,10 @@ Deno.serve(async (request) => {
     (memberOrder.get(left.memberId) ?? Number.MAX_SAFE_INTEGER) -
     (memberOrder.get(right.memberId) ?? Number.MAX_SAFE_INTEGER)
   );
+  orders.sort((left, right) =>
+    (memberOrder.get(left.memberId) ?? Number.MAX_SAFE_INTEGER) -
+    (memberOrder.get(right.memberId) ?? Number.MAX_SAFE_INTEGER)
+  );
 
   let links: Link[] = [];
   let groupMemberNames: string[] = [];
@@ -579,6 +604,7 @@ Deno.serve(async (request) => {
     unsubmitted: unsubmitted.map((member) => member.name),
     blockers: blockers.length,
     projectUpdates: projectGroups.reduce((sum, item) => sum + item.count, 0),
+    orders: orders.map(({ memberName, count, summary }) => ({ memberName, count, summary })),
     social,
     linkedMembers: links.length,
     syncWarning: syncWarning || null,
@@ -592,6 +618,7 @@ Deno.serve(async (request) => {
     unsubmitted,
     links,
     blockers,
+    orders,
     memberProgress,
     projectGroups,
     social,

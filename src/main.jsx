@@ -1933,6 +1933,11 @@ function EntryForm({
   const [confirmClear, setConfirmClear] = useState(false);
   const [confirmSocialClear, setConfirmSocialClear] = useState(false);
   const [validationError, setValidationError] = useState("");
+  const [orderStatus, setOrderStatus] = useState(initialEntry?.orderStatus || "");
+  const [orderCount, setOrderCount] = useState(
+    initialEntry?.orderCount ? String(initialEntry.orderCount) : ""
+  );
+  const [orderSummary, setOrderSummary] = useState(initialEntry?.orderSummary || "");
   const [workItems, setWorkItems] = useState(() => normalizeEntryWorkItems(initialEntry));
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [showLongTermPicker, setShowLongTermPicker] = useState(false);
@@ -2052,10 +2057,13 @@ function EntryForm({
     }));
 
     return {
-      version: 6,
+      version: 7,
       memberId: currentMember.id,
       memberName: currentMember.name,
       date: selectedDate,
+      orderStatus,
+      orderCount: orderStatus === "yes" ? Number(orderCount || 0) : 0,
+      orderSummary: orderStatus === "yes" ? orderSummary.trim() : "",
       workItems,
       projectUpdates,
       deliveries: workItems.map((item) => item.content).filter(Boolean),
@@ -2099,6 +2107,9 @@ function EntryForm({
     );
     setHasTemporaryDraft(true);
   }, [
+    orderStatus,
+    orderCount,
+    orderSummary,
     workItems,
     discovery,
     blocker,
@@ -2161,6 +2172,9 @@ function EntryForm({
   };
 
   const hasEditableContent =
+    Boolean(orderStatus) ||
+    Boolean(orderCount) ||
+    orderSummary.trim() ||
     workItems.length > 0 ||
     discovery.trim() ||
     blocker !== "none" ||
@@ -2181,6 +2195,9 @@ function EntryForm({
   const clearEntryForm = async () => {
     const savedEntry = storedTodayEntry;
     suppressTemporarySaveOnce.current = true;
+    setOrderStatus("");
+    setOrderCount("");
+    setOrderSummary("");
     setWorkItems([]);
     setDiscovery("");
     setBlocker("none");
@@ -2233,8 +2250,11 @@ function EntryForm({
     const previousPlansReviewed = pendingPreviousPlans.every(
       (plan) => ["done", "pending"].includes(previousPlanChecks[planKey(plan)])
     );
-    if (!hasWorkItem || !discovery.trim() || !tomorrowPlan.trim() || !blockerIsComplete || !helperIsComplete || !previousPlansReviewed) {
-      setValidationError(`请补全${dayLabel}推进、最大发现、卡点内容、协助成员、后续计划，并确认每一项此前待办是否推进。长期事项可以不选。`);
+    const orderIsComplete =
+      orderStatus === "no" ||
+      (orderStatus === "yes" && Number.isInteger(Number(orderCount)) && Number(orderCount) > 0 && orderSummary.trim());
+    if (!orderIsComplete || !hasWorkItem || !discovery.trim() || !tomorrowPlan.trim() || !blockerIsComplete || !helperIsComplete || !previousPlansReviewed) {
+      setValidationError(`请先确认${dayLabel}是否出单；如有出单，请填写单数和售卖内容。然后补全推进、最大发现、卡点内容、协助成员、后续计划，并确认每一项此前待办是否推进。长期事项可以不选。`);
       return;
     }
     try {
@@ -2374,6 +2394,65 @@ function EntryForm({
           </FramePanel>
         </Frame>
       )}
+
+      <Frame>
+        <FrameHeader className="flex-row items-center justify-between gap-2 py-3">
+          <FrameTitle>今天是否出单</FrameTitle>
+          <Badge variant={orderStatus ? "success" : "warning"}>{orderStatus ? "已选择" : "必填"}</Badge>
+        </FrameHeader>
+        <FramePanel className="space-y-4 p-4">
+          <div className="grid gap-2 sm:grid-cols-2" role="group" aria-label="今天是否出单">
+            <Button
+              variant={orderStatus === "yes" ? "default" : "outline"}
+              onClick={() => setOrderStatus("yes")}
+            >
+              <Check /> 有出单
+            </Button>
+            <Button
+              variant={orderStatus === "no" ? "default" : "outline"}
+              onClick={() => {
+                setOrderStatus("no");
+                setOrderCount("");
+                setOrderSummary("");
+              }}
+            >
+              <X /> 没有出单
+            </Button>
+          </div>
+
+          {orderStatus === "yes" && (
+            <div className="grid gap-3 sm:grid-cols-[180px_minmax(0,1fr)]">
+              <div className="space-y-2">
+                <label htmlFor="order-count" className="block text-sm font-medium text-foreground">
+                  出了几单 <span className="text-destructive">*</span>
+                </label>
+                <Input
+                  id="order-count"
+                  type="number"
+                  min="1"
+                  step="1"
+                  inputMode="numeric"
+                  value={orderCount}
+                  onChange={(event) => setOrderCount(event.target.value)}
+                  placeholder="例如：3"
+                />
+              </div>
+              <div className="space-y-2">
+                <label htmlFor="order-summary" className="block text-sm font-medium text-foreground">
+                  卖的是什么 <span className="text-destructive">*</span>
+                </label>
+                <Input
+                  id="order-summary"
+                  value={orderSummary}
+                  onChange={(event) => setOrderSummary(event.target.value)}
+                  placeholder="一行概括，例如：AI 咨询服务"
+                  maxLength={120}
+                />
+              </div>
+            </div>
+          )}
+        </FramePanel>
+      </Frame>
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(360px,0.95fr)]">
         <Frame>
