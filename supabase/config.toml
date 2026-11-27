@@ -7,5 +7,3 @@ verify_jwt = false
 
 [functions.website-analytics-sync]
 verify_jwt = false
-
-# The shared access gate performs its own password and signed-session checks.
