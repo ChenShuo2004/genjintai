@@ -137,6 +137,70 @@ const members = [
   { id: 8, name: "清源", initials: "清", color: "#989b97" },
 ];
 
+const ORDER_REPORTER_NAMES = new Set(["清源", "陈硕"]);
+const ORDER_DELIVERY_CYCLES = ["1天", "2天", "3-7天", "7天以上"];
+const canReportOrders = (memberName) => ORDER_REPORTER_NAMES.has(String(memberName || ""));
+const createBlankOrderItem = (sellerName = "") => ({
+  id: `order-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+  sellerName,
+  quantity: "1",
+  orderType: "",
+  amount: "",
+  deliveryCycle: "",
+});
+const normalizeOrderItemsForForm = (entry, reporterName) => {
+  if (Array.isArray(entry?.orderItems) && entry.orderItems.length) {
+    return entry.orderItems.map((item, index) => ({
+      id: item.id || `saved-order-${index}`,
+      sellerName: reporterName === "陈硕" ? "陈硕" : String(item.sellerName || ""),
+      quantity: String(Math.max(1, Math.trunc(numberValue(item.quantity) || 1))),
+      orderType: String(item.orderType || ""),
+      amount: item.amount === 0 || item.amount ? String(item.amount) : "",
+      deliveryCycle: String(item.deliveryCycle || ""),
+    }));
+  }
+  if (entry?.orderStatus !== "yes") return [];
+  const legacyCount = Math.max(1, Math.trunc(numberValue(entry?.orderCount)));
+  return [{
+    ...createBlankOrderItem(reporterName === "陈硕" ? "陈硕" : ""),
+    quantity: String(legacyCount),
+    orderType: String(entry?.orderSummary || ""),
+  }];
+};
+const extractEntryOrders = (entry) => {
+  const reporterName = String(
+    entry?.memberName
+      || members.find((member) => String(member.id) === String(entry?.memberId))?.name
+      || ""
+  );
+  if (!canReportOrders(reporterName) || entry?.orderStatus !== "yes") return [];
+  if (Array.isArray(entry.orderItems) && entry.orderItems.length) {
+    return entry.orderItems
+      .map((item, index) => ({
+        id: item.id || `${entry.memberId || reporterName}-order-${index}`,
+        reporterName,
+        sellerName: reporterName === "陈硕" ? "陈硕" : String(item.sellerName || ""),
+        quantity: Math.max(1, Math.trunc(numberValue(item.quantity) || 1)),
+        orderType: String(item.orderType || "").trim(),
+        amount: numberValue(item.amount),
+        deliveryCycle: String(item.deliveryCycle || "").trim(),
+      }))
+      .filter((item) => item.sellerName && item.orderType);
+  }
+  const legacyCount = Math.max(0, Math.trunc(numberValue(entry?.orderCount)));
+  const legacySummary = String(entry?.orderSummary || "").trim();
+  return legacySummary && legacyCount > 0 ? [{
+    id: `${entry.memberId || reporterName}-legacy-order`,
+    reporterName,
+    sellerName: reporterName,
+    quantity: legacyCount,
+    orderType: legacySummary,
+    amount: 0,
+    deliveryCycle: "",
+    legacy: true,
+  }] : [];
+};
+
 const observerMember = {
   id: "observer-thinking",
   name: "思考中",
@@ -1614,9 +1678,24 @@ function Dashboard({
     () => buildSocialSummary(submittedEntries),
     [submittedEntries]
   );
-  const totalExposure = socialSummary.reduce((sum, item) => sum + item.exposureValue, 0);
+  const todayOrders = useMemo(
+    () => submittedEntries.flatMap(extractEntryOrders),
+    [submittedEntries]
+  );
+  const orderReporterSummary = useMemo(
+    () =>
+      ["清源", "陈硕"]
+        .map((reporterName) => ({
+          reporterName,
+          count: todayOrders
+            .filter((order) => order.reporterName === reporterName)
+            .reduce((sum, order) => sum + order.quantity, 0),
+        }))
+        .filter((item) => item.count > 0),
+    [todayOrders]
+  );
+  const totalOrderCount = todayOrders.reduce((sum, order) => sum + order.quantity, 0);
   const submittedPercentage = Math.round((submittedEntries.length / members.length) * 100);
-  const filledSocialAccounts = socialSummary.reduce((sum, item) => sum + item.accountCount, 0);
   const todayProjectGroups = useMemo(
     () => buildTodayProjectGroups(submittedEntries, longTermItems, dashboardMembers),
     [submittedEntries, longTermItems, dashboardMembers]
@@ -1669,9 +1748,6 @@ function Dashboard({
       document.getElementById("team-progress")?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
   };
-  const jumpToSocialData = () => {
-    document.getElementById("today-social-data")?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
   return (
     <div className="mx-auto max-w-[1380px] space-y-5 px-4 py-6 pb-24 sm:px-7 lg:pb-14">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -1715,10 +1791,14 @@ function Dashboard({
           onClick={() => jumpToTeamProgress("有卡点")}
         />
         <StatCard
-          label={`${isToday ? "今日" : "当天"}曝光`}
-          value={totalExposure.toLocaleString("zh-CN")}
-          note={`${filledSocialAccounts} 个账户`}
-          onClick={jumpToSocialData}
+          label={`${isToday ? "今日" : "当天"}出单情况`}
+          value={totalOrderCount}
+          suffix="单"
+          note={
+            orderReporterSummary.length
+              ? orderReporterSummary.map((item) => `${item.reporterName} ${item.count}`).join(" · ")
+              : `${isToday ? "今日" : "当天"}无出单`
+          }
         />
         <StatCard
           label="事项推进"
@@ -1933,11 +2013,13 @@ function EntryForm({
   const [confirmClear, setConfirmClear] = useState(false);
   const [confirmSocialClear, setConfirmSocialClear] = useState(false);
   const [validationError, setValidationError] = useState("");
-  const [orderStatus, setOrderStatus] = useState(initialEntry?.orderStatus || "");
-  const [orderCount, setOrderCount] = useState(
-    initialEntry?.orderCount ? String(initialEntry.orderCount) : ""
+  const isOrderReporter = canReportOrders(currentMember.name);
+  const [orderStatus, setOrderStatus] = useState(
+    isOrderReporter ? initialEntry?.orderStatus || "" : ""
   );
-  const [orderSummary, setOrderSummary] = useState(initialEntry?.orderSummary || "");
+  const [orderItems, setOrderItems] = useState(() =>
+    isOrderReporter ? normalizeOrderItemsForForm(initialEntry, currentMember.name) : []
+  );
   const [workItems, setWorkItems] = useState(() => normalizeEntryWorkItems(initialEntry));
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [showLongTermPicker, setShowLongTermPicker] = useState(false);
@@ -2034,6 +2116,20 @@ function EntryForm({
   const removeWorkItem = (itemId) => {
     setWorkItems((current) => current.filter((item) => item.id !== itemId));
   };
+  const addOrderItem = () => {
+    setOrderItems((current) => [
+      ...current,
+      createBlankOrderItem(currentMember.name === "陈硕" ? "陈硕" : ""),
+    ]);
+  };
+  const updateOrderItem = (itemId, field, value) => {
+    setOrderItems((current) =>
+      current.map((item) => item.id === itemId ? { ...item, [field]: value } : item)
+    );
+  };
+  const removeOrderItem = (itemId) => {
+    setOrderItems((current) => current.filter((item) => item.id !== itemId));
+  };
 
   const projectUpdates = workItems
     .filter((item) => item.type === "longTerm" && item.longTermItemId)
@@ -2057,13 +2153,30 @@ function EntryForm({
     }));
 
     return {
-      version: 7,
+      version: 8,
       memberId: currentMember.id,
       memberName: currentMember.name,
       date: selectedDate,
-      orderStatus,
-      orderCount: orderStatus === "yes" ? Number(orderCount || 0) : 0,
-      orderSummary: orderStatus === "yes" ? orderSummary.trim() : "",
+      orderStatus: isOrderReporter ? orderStatus : "",
+      orderItems:
+        isOrderReporter && orderStatus === "yes"
+          ? orderItems.map((item) => ({
+              id: item.id,
+              sellerName: currentMember.name === "陈硕" ? "陈硕" : item.sellerName,
+              quantity: Math.max(1, Math.trunc(Number(item.quantity) || 1)),
+              orderType: item.orderType.trim(),
+              amount: Number(item.amount || 0),
+              deliveryCycle: item.deliveryCycle,
+            }))
+          : [],
+      orderCount:
+        isOrderReporter && orderStatus === "yes"
+          ? orderItems.reduce((sum, item) => sum + Math.max(1, Math.trunc(Number(item.quantity) || 1)), 0)
+          : 0,
+      orderSummary:
+        isOrderReporter && orderStatus === "yes"
+          ? orderItems.map((item) => item.orderType.trim()).filter(Boolean).join("；")
+          : "",
       workItems,
       projectUpdates,
       deliveries: workItems.map((item) => item.content).filter(Boolean),
@@ -2108,8 +2221,7 @@ function EntryForm({
     setHasTemporaryDraft(true);
   }, [
     orderStatus,
-    orderCount,
-    orderSummary,
+    orderItems,
     workItems,
     discovery,
     blocker,
@@ -2172,9 +2284,8 @@ function EntryForm({
   };
 
   const hasEditableContent =
-    Boolean(orderStatus) ||
-    Boolean(orderCount) ||
-    orderSummary.trim() ||
+    (isOrderReporter && Boolean(orderStatus)) ||
+    (isOrderReporter && orderItems.length > 0) ||
     workItems.length > 0 ||
     discovery.trim() ||
     blocker !== "none" ||
@@ -2196,8 +2307,7 @@ function EntryForm({
     const savedEntry = storedTodayEntry;
     suppressTemporarySaveOnce.current = true;
     setOrderStatus("");
-    setOrderCount("");
-    setOrderSummary("");
+    setOrderItems([]);
     setWorkItems([]);
     setDiscovery("");
     setBlocker("none");
@@ -2251,10 +2361,26 @@ function EntryForm({
       (plan) => ["done", "pending"].includes(previousPlanChecks[planKey(plan)])
     );
     const orderIsComplete =
+      !isOrderReporter ||
       orderStatus === "no" ||
-      (orderStatus === "yes" && Number.isInteger(Number(orderCount)) && Number(orderCount) > 0 && orderSummary.trim());
+      (
+        orderStatus === "yes" &&
+        orderItems.length > 0 &&
+        orderItems.every((item) =>
+          (currentMember.name === "陈硕" || item.sellerName) &&
+          Number.isInteger(Number(item.quantity)) &&
+          Number(item.quantity) > 0 &&
+          item.orderType.trim() &&
+          Number(item.amount) > 0 &&
+          item.deliveryCycle
+        )
+      );
     if (!orderIsComplete || !hasWorkItem || !discovery.trim() || !tomorrowPlan.trim() || !blockerIsComplete || !helperIsComplete || !previousPlansReviewed) {
-      setValidationError(`请先确认${dayLabel}是否出单；如有出单，请填写单数和售卖内容。然后补全推进、最大发现、卡点内容、协助成员、后续计划，并确认每一项此前待办是否推进。长期事项可以不选。`);
+      setValidationError(
+        isOrderReporter
+          ? `请先确认${dayLabel}是否出单；如有出单，请补全出单人、单量、订单类型、金额和交付周期。然后补全推进、最大发现、卡点内容、协助成员、后续计划，并确认每一项此前待办是否推进。长期事项可以不选。`
+          : `请补全推进、最大发现、卡点内容、协助成员、后续计划，并确认每一项此前待办是否推进。长期事项可以不选。`
+      );
       return;
     }
     try {
@@ -2395,64 +2521,167 @@ function EntryForm({
         </Frame>
       )}
 
-      <Frame>
-        <FrameHeader className="flex-row items-center justify-between gap-2 py-3">
-          <FrameTitle>今天是否出单</FrameTitle>
-          <Badge variant={orderStatus ? "success" : "warning"}>{orderStatus ? "已选择" : "必填"}</Badge>
-        </FrameHeader>
-        <FramePanel className="space-y-4 p-4">
-          <div className="grid gap-2 sm:grid-cols-2" role="group" aria-label="今天是否出单">
-            <Button
-              variant={orderStatus === "yes" ? "default" : "outline"}
-              onClick={() => setOrderStatus("yes")}
-            >
-              <Check /> 有出单
-            </Button>
-            <Button
-              variant={orderStatus === "no" ? "default" : "outline"}
-              onClick={() => {
-                setOrderStatus("no");
-                setOrderCount("");
-                setOrderSummary("");
-              }}
-            >
-              <X /> 没有出单
-            </Button>
-          </div>
-
-          {orderStatus === "yes" && (
-            <div className="grid gap-3 sm:grid-cols-[180px_minmax(0,1fr)]">
-              <div className="space-y-2">
-                <label htmlFor="order-count" className="block text-sm font-medium text-foreground">
-                  出了几单 <span className="text-destructive">*</span>
-                </label>
-                <Input
-                  id="order-count"
-                  type="number"
-                  min="1"
-                  step="1"
-                  inputMode="numeric"
-                  value={orderCount}
-                  onChange={(event) => setOrderCount(event.target.value)}
-                  placeholder="例如：3"
-                />
-              </div>
-              <div className="space-y-2">
-                <label htmlFor="order-summary" className="block text-sm font-medium text-foreground">
-                  卖的是什么 <span className="text-destructive">*</span>
-                </label>
-                <Input
-                  id="order-summary"
-                  value={orderSummary}
-                  onChange={(event) => setOrderSummary(event.target.value)}
-                  placeholder="一行概括，例如：AI 咨询服务"
-                  maxLength={120}
-                />
-              </div>
+      {isOrderReporter && (
+        <Frame>
+          <FrameHeader className="flex-row items-start justify-between gap-3 py-3">
+            <div className="space-y-1">
+              <FrameTitle>
+                {currentMember.name === "清源" ? "团队订单登记" : "独立订单登记"}
+              </FrameTitle>
+              <FrameDescription>
+                {currentMember.name === "清源"
+                  ? "统一登记团队订单；相同类型可合并成一行，出单人可从全部成员中选择。"
+                  : "这里只登记陈硕自己渠道产生的订单，不计入清源的团队登记。"}
+              </FrameDescription>
             </div>
-          )}
-        </FramePanel>
-      </Frame>
+            <Badge variant={orderStatus ? "success" : "warning"}>
+              {orderStatus ? "已确认" : "必填"}
+            </Badge>
+          </FrameHeader>
+          <FramePanel className="space-y-4 p-4">
+            <div className="grid gap-2 sm:grid-cols-2" role="group" aria-label="今天是否出单">
+              <Button
+                variant={orderStatus === "yes" ? "default" : "outline"}
+                onClick={() => {
+                  setOrderStatus("yes");
+                  if (!orderItems.length) {
+                    setOrderItems([
+                      createBlankOrderItem(currentMember.name === "陈硕" ? "陈硕" : ""),
+                    ]);
+                  }
+                }}
+              >
+                <Check /> 有出单
+              </Button>
+              <Button
+                variant={orderStatus === "no" ? "default" : "outline"}
+                onClick={() => {
+                  setOrderStatus("no");
+                  setOrderItems([]);
+                }}
+              >
+                <X /> 今日无出单
+              </Button>
+            </div>
+
+            {orderStatus === "yes" && (
+              <div className="space-y-3">
+                {orderItems.map((item, index) => (
+                  <article
+                    key={item.id}
+                    className="rounded-xl border bg-muted/15 p-3 shadow-[inset_3px_0_0_0_hsl(var(--primary))]"
+                  >
+                    <div className="mb-3 flex items-center justify-between gap-3">
+                      <span className="font-mono text-xs font-semibold tracking-wider text-muted-foreground">
+                        订单 {String(index + 1).padStart(2, "0")}
+                      </span>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={`删除订单 ${index + 1}`}
+                        onClick={() => removeOrderItem(item.id)}
+                      >
+                        <Trash2 />
+                      </Button>
+                    </div>
+                    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(120px,0.8fr)_minmax(90px,0.55fr)_minmax(210px,1.6fr)_minmax(120px,0.8fr)_minmax(140px,1fr)]">
+                      <div className="space-y-2">
+                        <label className="block text-sm font-medium text-foreground">
+                          出单人 <span className="text-destructive">*</span>
+                        </label>
+                        {currentMember.name === "清源" ? (
+                          <select
+                            className="coss-date-input w-full"
+                            value={item.sellerName}
+                            onChange={(event) => updateOrderItem(item.id, "sellerName", event.target.value)}
+                            aria-label={`订单 ${index + 1} 出单人`}
+                          >
+                            <option value="">请选择成员</option>
+                            {members.map((member) => (
+                              <option key={member.id} value={member.name}>{member.name}</option>
+                            ))}
+                          </select>
+                        ) : (
+                          <Input value="陈硕" readOnly aria-label={`订单 ${index + 1} 出单人`} />
+                        )}
+                      </div>
+                      <div className="space-y-2">
+                        <label className="block text-sm font-medium text-foreground">
+                          单量 <span className="text-destructive">*</span>
+                        </label>
+                        <Input
+                          type="number"
+                          min="1"
+                          step="1"
+                          inputMode="numeric"
+                          list={`order-quantity-options-${item.id}`}
+                          value={item.quantity}
+                          onChange={(event) => updateOrderItem(item.id, "quantity", event.target.value)}
+                          aria-label={`订单 ${index + 1} 单量`}
+                        />
+                        <datalist id={`order-quantity-options-${item.id}`}>
+                          {[1, 2, 3, 4, 5, 10].map((quantity) => (
+                            <option key={quantity} value={quantity} />
+                          ))}
+                        </datalist>
+                      </div>
+                      <div className="space-y-2">
+                        <label className="block text-sm font-medium text-foreground">
+                          订单类型 <span className="text-destructive">*</span>
+                        </label>
+                        <Input
+                          value={item.orderType}
+                          onChange={(event) => updateOrderItem(item.id, "orderType", event.target.value)}
+                          placeholder="例如：复活、AHC 定制或其他类型"
+                          maxLength={120}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <label className="block text-sm font-medium text-foreground">
+                          单笔金额 <span className="text-destructive">*</span>
+                        </label>
+                        <div className="relative">
+                          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">¥</span>
+                          <Input
+                            className="pl-7"
+                            type="number"
+                            min="0.01"
+                            step="0.01"
+                            inputMode="decimal"
+                            value={item.amount}
+                            onChange={(event) => updateOrderItem(item.id, "amount", event.target.value)}
+                            placeholder="0.00"
+                          />
+                        </div>
+                      </div>
+                      <div className="space-y-2">
+                        <label className="block text-sm font-medium text-foreground">
+                          交付周期 <span className="text-destructive">*</span>
+                        </label>
+                        <select
+                          className="coss-date-input w-full"
+                          value={item.deliveryCycle}
+                          onChange={(event) => updateOrderItem(item.id, "deliveryCycle", event.target.value)}
+                          aria-label={`订单 ${index + 1} 交付周期`}
+                        >
+                          <option value="">请选择周期</option>
+                          {ORDER_DELIVERY_CYCLES.map((cycle) => (
+                            <option key={cycle} value={cycle}>{cycle}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+
+                <Button variant="outline" className="w-full sm:w-auto" onClick={addOrderItem}>
+                  <Plus /> 增加一单
+                </Button>
+              </div>
+            )}
+          </FramePanel>
+        </Frame>
+      )}
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(360px,0.95fr)]">
         <Frame>

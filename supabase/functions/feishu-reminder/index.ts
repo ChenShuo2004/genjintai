@@ -42,6 +42,17 @@ const CRON_SECRET = Deno.env.get("CRON_SECRET") || "";
 type ReminderMode = "fill" | "review";
 type Member = { id: string; name: string; participates_in_daily?: boolean };
 type Link = { member_id: string; feishu_open_id: string; feishu_name: string };
+type OrderRecord = {
+  memberId: string;
+  reporterName: string;
+  sellerName: string;
+  quantity: number;
+  orderType: string;
+  amount: number;
+  deliveryCycle: string;
+  legacy?: boolean;
+};
+const ORDER_REPORTER_NAMES = new Set(["清源", "陈硕"]);
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -205,12 +216,13 @@ const buildCard = ({
   unsubmitted: Member[];
   links: Link[];
   blockers: Array<{ memberName: string; description: string; assigneeName: string }>;
-  orders: Array<{ memberName: string; count: number; summary: string }>;
+  orders: OrderRecord[];
   memberProgress: Array<{ memberName: string; updates: string[] }>;
   projectGroups: Array<{ title: string; count: number; members: string[] }>;
   social: { posts: number; exposure: number; engagement: number; followers: number };
 }) => {
   const isFill = mode === "fill";
+  const totalOrderCount = orders.reduce((sum, item) => sum + item.quantity, 0);
   const unsubmittedText = unsubmitted.length
     ? mentionNames(unsubmitted, links)
     : "全员已提交 🎉";
@@ -226,16 +238,22 @@ const buildCard = ({
         `• **${escapeMarkdown(item.title)}**：${item.count} 次推进 · ${item.members.map(escapeMarkdown).join("、")}`
       ).join("\n")
     : "今日暂无长期事项推进";
-  const orderElements = orders.length
-    ? [{
-        tag: "markdown",
-        content: `**今日出单**\n${orders.map((item) =>
-          `• **${escapeMarkdown(item.memberName)}**：${item.count} 单 · ${escapeMarkdown(item.summary)}`
-        ).join("\n")}`,
-        text_size: "normal_v2",
-        margin: "0px 0px 14px 0px",
-      }]
-    : [];
+  const orderElements = [{
+    tag: "markdown",
+    content: orders.length
+      ? `**今日出单 · ${totalOrderCount} 单**\n${orders.map((item) => {
+          const details = [
+            `${item.quantity} 单`,
+            escapeMarkdown(item.orderType),
+            item.amount > 0 ? `¥${item.amount.toLocaleString("zh-CN", { maximumFractionDigits: 2 })}/单` : "",
+            item.deliveryCycle ? `交付 ${escapeMarkdown(item.deliveryCycle)}` : "",
+          ].filter(Boolean).join(" · ");
+          return `• **${escapeMarkdown(item.sellerName)}**：${details}`;
+        }).join("\n")}`
+      : "**今日出单 · 0 单**\n今日无出单",
+    text_size: "normal_v2",
+    margin: "0px 0px 14px 0px",
+  }];
   if (!isFill) {
     const progressRows = memberProgress.length
       ? memberProgress.map((member) => ({
@@ -512,17 +530,45 @@ Deno.serve(async (request) => {
   });
 
   const projects = new Map<string, { title: string; count: number; members: Set<string> }>();
-  const orders: Array<{ memberId: string; memberName: string; count: number; summary: string }> = [];
+  const orders: OrderRecord[] = [];
   const memberProgress: Array<{ memberId: string; memberName: string; updates: string[] }> = [];
   const social = { posts: 0, exposure: 0, engagement: 0, followers: 0 };
   for (const row of submittedEntries) {
     const payload = row.payload || {};
     const memberName = memberNameById.get(String(row.member_id)) || payload.memberName || "成员";
-    if (payload.orderStatus === "yes") {
-      const count = Math.max(0, Math.trunc(numberValue(payload.orderCount)));
-      const summary = String(payload.orderSummary || "").trim();
-      if (count > 0 && summary) {
-        orders.push({ memberId: String(row.member_id), memberName, count, summary });
+    if (ORDER_REPORTER_NAMES.has(memberName) && payload.orderStatus === "yes") {
+      if (Array.isArray(payload.orderItems) && payload.orderItems.length) {
+        for (const item of payload.orderItems) {
+          const sellerName = memberName === "陈硕"
+            ? "陈硕"
+            : String(item?.sellerName || "").trim();
+          const orderType = String(item?.orderType || "").trim();
+          if (!sellerName || !orderType) continue;
+          orders.push({
+            memberId: String(row.member_id),
+            reporterName: memberName,
+            sellerName,
+            quantity: Math.max(1, Math.trunc(numberValue(item?.quantity) || 1)),
+            orderType,
+            amount: Math.max(0, numberValue(item?.amount)),
+            deliveryCycle: String(item?.deliveryCycle || "").trim(),
+          });
+        }
+      } else {
+        const count = Math.max(0, Math.trunc(numberValue(payload.orderCount)));
+        const orderType = String(payload.orderSummary || "").trim();
+        if (count > 0 && orderType) {
+          orders.push({
+            memberId: String(row.member_id),
+            reporterName: memberName,
+            sellerName: memberName,
+            quantity: count,
+            orderType,
+            amount: 0,
+            deliveryCycle: "",
+            legacy: true,
+          });
+        }
       }
     }
     const progressSource = Array.isArray(payload.workItems) && payload.workItems.length
@@ -604,7 +650,15 @@ Deno.serve(async (request) => {
     unsubmitted: unsubmitted.map((member) => member.name),
     blockers: blockers.length,
     projectUpdates: projectGroups.reduce((sum, item) => sum + item.count, 0),
-    orders: orders.map(({ memberName, count, summary }) => ({ memberName, count, summary })),
+    orderCount: orders.reduce((sum, item) => sum + item.quantity, 0),
+    orders: orders.map(({ reporterName, sellerName, quantity, orderType, amount, deliveryCycle }) => ({
+      reporterName,
+      sellerName,
+      quantity,
+      orderType,
+      amount,
+      deliveryCycle,
+    })),
     social,
     linkedMembers: links.length,
     syncWarning: syncWarning || null,
