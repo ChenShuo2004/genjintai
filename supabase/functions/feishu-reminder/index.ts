@@ -511,8 +511,11 @@ Deno.serve(async (request) => {
   if (mode !== "fill" && mode !== "review") {
     return json({ error: "mode 必须是 fill 或 review" }, 400);
   }
-  if (body.date && (!body.test || !/^\d{4}-\d{2}-\d{2}$/.test(body.date))) {
-    return json({ error: "仅测试消息支持 YYYY-MM-DD 格式的指定日期" }, 400);
+  if (
+    body.date &&
+    (!(body.test || body.force) || !/^\d{4}-\d{2}-\d{2}$/.test(body.date))
+  ) {
+    return json({ error: "仅测试或强制补发支持 YYYY-MM-DD 格式的指定日期" }, 400);
   }
   if (!SUPABASE_URL || !SERVICE_ROLE_KEY) {
     return json({ error: "Supabase 服务端配置缺失" }, 500);
@@ -527,7 +530,7 @@ Deno.serve(async (request) => {
   const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const date = body.test && body.date ? body.date : shanghaiDate();
+  const date = (body.test || body.force) && body.date ? body.date : shanghaiDate();
   const [
     { data: memberRows, error: memberError },
     { data: entryRows, error: entryError },
