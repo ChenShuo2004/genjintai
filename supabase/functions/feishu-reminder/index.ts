@@ -73,6 +73,14 @@ const numberValue = (value: unknown) => {
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
+const REVIEW_RETRY_DELAYS_MS = [5_000, 15_000, 45_000];
+const wait = (milliseconds: number) =>
+  new Promise((resolve) => setTimeout(resolve, milliseconds));
+const isRetryableFeishuFailure = (response: Response, message: string) =>
+  response.status === 429 ||
+  response.status >= 500 ||
+  /frequency\s*limited|rate\s*limit|11232|230020|appID\[1500\]/i.test(message);
+
 const escapeMarkdown = (value: unknown) =>
   String(value ?? "").replace(/[\\*_~`]/g, "\\$&");
 
@@ -87,6 +95,49 @@ const createWebhookSign = async (timestamp: string, secret: string) => {
   );
   const signature = await crypto.subtle.sign("HMAC", key, new Uint8Array());
   return btoa(String.fromCharCode(...new Uint8Array(signature)));
+};
+
+const sendReviewWebhookWithRetry = async (card: Record<string, unknown>) => {
+  let lastMessage = "飞书回看消息发送失败";
+  for (let attempt = 0; attempt <= REVIEW_RETRY_DELAYS_MS.length; attempt += 1) {
+    if (attempt > 0) await wait(REVIEW_RETRY_DELAYS_MS[attempt - 1]);
+    try {
+      const timestamp = String(Math.floor(Date.now() / 1000));
+      const webhookBody: Record<string, unknown> = {
+        msg_type: "interactive",
+        card,
+      };
+      if (REVIEW_WEBHOOK_SECRET) {
+        webhookBody.timestamp = timestamp;
+        webhookBody.sign = await createWebhookSign(timestamp, REVIEW_WEBHOOK_SECRET);
+      }
+      const response = await fetch(REVIEW_WEBHOOK_URL, {
+        method: "POST",
+        headers: { "content-type": "application/json; charset=utf-8" },
+        body: JSON.stringify(webhookBody),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (response.ok && result.code === 0) {
+        return { result, attempts: attempt + 1 };
+      }
+      lastMessage = String(result.msg || `HTTP ${response.status}`);
+      if (
+        attempt === REVIEW_RETRY_DELAYS_MS.length ||
+        !isRetryableFeishuFailure(response, lastMessage)
+      ) {
+        throw new Error(lastMessage);
+      }
+    } catch (error) {
+      lastMessage = error instanceof Error ? error.message : String(error);
+      const isNetworkFailure = /fetch|network|timeout|connection/i.test(lastMessage);
+      if (attempt === REVIEW_RETRY_DELAYS_MS.length || !isNetworkFailure) {
+        throw new Error(
+          attempt > 0 ? `${lastMessage}（已重试 ${attempt} 次）` : lastMessage,
+        );
+      }
+    }
+  }
+  throw new Error(lastMessage);
 };
 
 const getTenantToken = async () => {
@@ -365,8 +416,8 @@ const buildCard = ({
           {
             tag: "markdown",
             content: isTest
-              ? "测试消息 · 不影响今天 23:00 正式提醒"
-              : "每天 23:00 发送到火华与思考中的回看群",
+              ? "测试消息 · 不影响今天 23:02 正式提醒"
+              : "每天 23:02 发送到火华与思考中的回看群",
             text_size: "notation",
             margin: "12px 0px 0px 0px",
           },
@@ -470,7 +521,7 @@ Deno.serve(async (request) => {
     return json({ error: "21:00 飞书应用或填写提醒群配置缺失" }, 503);
   }
   if (!body.dryRun && (mode === "review" || body.action === "activate") && !REVIEW_WEBHOOK_URL) {
-    return json({ error: "23:00 回看群自定义机器人 Webhook 尚未配置" }, 503);
+    return json({ error: "23:02 回看群自定义机器人 Webhook 尚未配置" }, 503);
   }
 
   const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
@@ -698,7 +749,7 @@ Deno.serve(async (request) => {
   if (body.action === "activate") {
     if (!REVIEW_WEBHOOK_URL) {
       return json({
-        error: "23:00 回看群 Webhook 尚未配置，未启用回看定时任务",
+        error: "23:02 回看群 Webhook 尚未配置，未启用回看定时任务",
       }, 409);
     }
     const { error } = await supabase.rpc("configure_feishu_reminder_cron", {
@@ -710,7 +761,7 @@ Deno.serve(async (request) => {
       activated: true,
       schedule: [
         "每天 21:00 Asia/Shanghai：群内填写提醒",
-        "每天 23:00 Asia/Shanghai：自定义机器人发送到独立回看群",
+        "每天 23:02 Asia/Shanghai：自定义机器人发送到独立回看群",
       ],
       targetChatName: CHAT_NAME,
       targetChatId,
@@ -721,7 +772,7 @@ Deno.serve(async (request) => {
   }
   if (mode === "review" && !REVIEW_WEBHOOK_URL) {
     return json({
-      error: "尚未配置 23:00 回看群 Webhook",
+      error: "尚未配置 23:02 回看群 Webhook",
       summary,
     }, 503);
   }
@@ -730,7 +781,7 @@ Deno.serve(async (request) => {
     : [{
         member_id: "review-group",
         feishu_open_id: "review-webhook",
-        feishu_name: "23:00 回看群",
+        feishu_name: "23:02 回看群",
       }];
   const token = mode === "fill" ? await getTenantToken() : "";
   const results: Array<Record<string, unknown>> = [];
@@ -758,24 +809,14 @@ Deno.serve(async (request) => {
     }
 
     try {
-      let response: Response;
+      let result: Record<string, any>;
+      let reviewAttempts = 1;
       if (mode === "review") {
-        const timestamp = String(Math.floor(Date.now() / 1000));
-        const webhookBody: Record<string, unknown> = {
-          msg_type: "interactive",
-          card,
-        };
-        if (REVIEW_WEBHOOK_SECRET) {
-          webhookBody.timestamp = timestamp;
-          webhookBody.sign = await createWebhookSign(timestamp, REVIEW_WEBHOOK_SECRET);
-        }
-        response = await fetch(REVIEW_WEBHOOK_URL, {
-          method: "POST",
-          headers: { "content-type": "application/json; charset=utf-8" },
-          body: JSON.stringify(webhookBody),
-        });
+        const reviewResult = await sendReviewWebhookWithRetry(card);
+        result = reviewResult.result;
+        reviewAttempts = reviewResult.attempts;
       } else {
-        response = await fetch(`${FEISHU_API}/im/v1/messages?receive_id_type=chat_id`, {
+        const response = await fetch(`${FEISHU_API}/im/v1/messages?receive_id_type=chat_id`, {
           method: "POST",
           headers: {
             authorization: `Bearer ${token}`,
@@ -787,10 +828,10 @@ Deno.serve(async (request) => {
             content: JSON.stringify(card),
           }),
         });
-      }
-      const result = await response.json();
-      if (!response.ok || result.code !== 0) {
-        throw new Error(result.msg || `HTTP ${response.status}`);
+        result = await response.json();
+        if (!response.ok || result.code !== 0) {
+          throw new Error(result.msg || `HTTP ${response.status}`);
+        }
       }
       if (!body.test) {
         await supabase.from("feishu_reminder_deliveries").upsert({
@@ -810,6 +851,7 @@ Deno.serve(async (request) => {
         messageId: mode === "review" ? null : result.data?.message_id || null,
         status: "sent",
         test: Boolean(body.test),
+        attempts: reviewAttempts,
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
