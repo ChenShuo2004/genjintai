@@ -274,6 +274,10 @@ const buildCard = ({
 }) => {
   const isFill = mode === "fill";
   const totalOrderCount = orders.reduce((sum, item) => sum + item.quantity, 0);
+  const totalOrderAmount = orders.reduce(
+    (sum, item) => sum + item.quantity * Math.max(0, item.amount),
+    0,
+  );
   const unsubmittedText = unsubmitted.length
     ? mentionNames(unsubmitted, links)
     : "全员已提交 🎉";
@@ -292,7 +296,7 @@ const buildCard = ({
   const orderElements = [{
     tag: "markdown",
     content: orders.length
-      ? `**今日出单 · ${totalOrderCount} 单**\n${orders.map((item) => {
+      ? `**今日出单 · ${totalOrderCount} 单 · 总金额 ¥${totalOrderAmount.toLocaleString("zh-CN", { maximumFractionDigits: 2 })}**\n${orders.map((item) => {
           const details = [
             `${item.quantity} 单`,
             escapeMarkdown(item.orderType),
@@ -301,7 +305,7 @@ const buildCard = ({
           ].filter(Boolean).join(" · ");
           return `• **${escapeMarkdown(item.sellerName)}**：${details}`;
         }).join("\n")}`
-      : "**今日出单 · 0 单**\n今日无出单",
+      : "**今日出单 · 0 单 · 总金额 ¥0**\n今日无出单",
     text_size: "normal_v2",
     margin: "0px 0px 14px 0px",
   }];
@@ -705,6 +709,10 @@ Deno.serve(async (request) => {
     blockers: blockers.length,
     projectUpdates: projectGroups.reduce((sum, item) => sum + item.count, 0),
     orderCount: orders.reduce((sum, item) => sum + item.quantity, 0),
+    orderAmount: orders.reduce(
+      (sum, item) => sum + item.quantity * Math.max(0, item.amount),
+      0,
+    ),
     orders: orders.map(({ reporterName, sellerName, quantity, orderType, amount, deliveryCycle }) => ({
       reporterName,
       sellerName,
