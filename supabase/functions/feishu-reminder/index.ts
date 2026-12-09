@@ -438,7 +438,7 @@ const buildCard = ({
       template: "orange",
       title: {
         tag: "plain_text",
-        content: `跟进台｜${date} ${isFollowup ? "22:30 补填提醒" : "填写提醒"}`,
+        content: `跟进台｜${date} ${isFollowup ? "22:40 补填提醒" : "填写提醒"}`,
       },
     },
     elements: [
@@ -793,7 +793,7 @@ Deno.serve(async (request) => {
       activated: true,
       schedule: [
         "每天 21:00 Asia/Shanghai：群内填写提醒",
-        "每天 22:30 Asia/Shanghai：仅艾特仍未提交的成员",
+        "每天 22:40 Asia/Shanghai：仅艾特仍未提交的成员",
         "每天 22:59 Asia/Shanghai：自定义机器人发送到独立回看群",
       ],
       targetChatName: CHAT_NAME,
