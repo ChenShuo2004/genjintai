@@ -248,6 +248,7 @@ const mentionNames = (members: Member[], links: Link[]) =>
 const buildCard = ({
   mode,
   isTest,
+  isFollowup,
   date,
   submitted,
   participants,
@@ -261,6 +262,7 @@ const buildCard = ({
 }: {
   mode: ReminderMode;
   isTest?: boolean;
+  isFollowup?: boolean;
   date: string;
   submitted: number;
   participants: number;
@@ -436,7 +438,7 @@ const buildCard = ({
       template: "orange",
       title: {
         tag: "plain_text",
-        content: `跟进台｜${date} 填写提醒`,
+        content: `跟进台｜${date} ${isFollowup ? "22:30 补填提醒" : "填写提醒"}`,
       },
     },
     elements: [
@@ -451,24 +453,28 @@ const buildCard = ({
         tag: "div",
         text: {
           tag: "lark_md",
-          content: `**尚未提交**\n${unsubmittedText}`,
+          content: isFollowup
+            ? `**以下成员仍未提交，请尽快填写**\n${unsubmittedText}`
+            : `**尚未提交**\n${unsubmittedText}`,
         },
       },
-      { tag: "hr" },
-      {
-        tag: "div",
-        text: {
-          tag: "lark_md",
-          content: "**协作提醒**\n请在消息通知栏查看需要你协助的卡点；未解决的请求会每天继续提醒。",
+      ...(!isFollowup ? [
+        { tag: "hr" },
+        {
+          tag: "div",
+          text: {
+            tag: "lark_md",
+            content: "**协作提醒**\n请在消息通知栏查看需要你协助的卡点；未解决的请求会每天继续提醒。",
+          },
         },
-      },
-      {
-        tag: "div",
-        text: {
-          tag: "lark_md",
-          content: "**待办确认**\n请查看此前写下的“明日待办事项”：完成请选择“已推进”，没有完成请选择“未推进”，未推进事项会继续保留。",
+        {
+          tag: "div",
+          text: {
+            tag: "lark_md",
+            content: "**待办确认**\n请查看此前写下的“明日待办事项”：完成请选择“已推进”，没有完成请选择“未推进”，未推进事项会继续保留。",
+          },
         },
-      },
+      ] : []),
       {
         tag: "action",
         actions: [
@@ -503,6 +509,7 @@ Deno.serve(async (request) => {
     dryRun?: boolean;
     force?: boolean;
     test?: boolean;
+    followup?: boolean;
     date?: string;
     action?: "validate" | "activate";
   } = {};
@@ -515,6 +522,10 @@ Deno.serve(async (request) => {
   if (mode !== "fill" && mode !== "review") {
     return json({ error: "mode 必须是 fill 或 review" }, 400);
   }
+  if (body.followup && mode !== "fill") {
+    return json({ error: "followup 仅支持填写提醒" }, 400);
+  }
+  const reminderType = mode === "fill" && body.followup ? "fill_followup" : mode;
   if (
     body.date &&
     (!(body.test || body.force) || !/^\d{4}-\d{2}-\d{2}$/.test(body.date))
@@ -525,7 +536,7 @@ Deno.serve(async (request) => {
     return json({ error: "Supabase 服务端配置缺失" }, 500);
   }
   if (!body.dryRun && (!APP_ID || !APP_SECRET || (!CHAT_ID && !CHAT_NAME))) {
-    return json({ error: "21:00 飞书应用或填写提醒群配置缺失" }, 503);
+    return json({ error: "飞书应用或填写提醒群配置缺失" }, 503);
   }
   if (!body.dryRun && (mode === "review" || body.action === "activate") && !REVIEW_WEBHOOK_URL) {
     return json({ error: "22:59 回看群自定义机器人 Webhook 尚未配置" }, 503);
@@ -703,6 +714,7 @@ Deno.serve(async (request) => {
   const summary = {
     date,
     mode,
+    reminderType,
     submitted: submittedEntries.length,
     participants: members.length,
     unsubmitted: unsubmitted.map((member) => member.name),
@@ -728,6 +740,7 @@ Deno.serve(async (request) => {
   const card = buildCard({
     mode,
     isTest: body.test,
+    isFollowup: Boolean(body.followup),
     date,
     submitted: submittedEntries.length,
     participants: members.length,
@@ -739,7 +752,15 @@ Deno.serve(async (request) => {
     projectGroups,
     social,
   });
-  if (body.dryRun) return json({ ok: true, dryRun: true, summary, card });
+  if (body.dryRun) {
+    return json({
+      ok: true,
+      dryRun: true,
+      wouldSkip: mode === "fill" && body.followup && unsubmitted.length === 0,
+      summary,
+      card,
+    });
+  }
   if (body.action === "validate") {
     return json({
       ok: true,
@@ -772,6 +793,7 @@ Deno.serve(async (request) => {
       activated: true,
       schedule: [
         "每天 21:00 Asia/Shanghai：群内填写提醒",
+        "每天 22:30 Asia/Shanghai：仅艾特仍未提交的成员",
         "每天 22:59 Asia/Shanghai：自定义机器人发送到独立回看群",
       ],
       targetChatName: CHAT_NAME,
@@ -786,6 +808,9 @@ Deno.serve(async (request) => {
       error: "尚未配置 22:59 回看群 Webhook",
       summary,
     }, 503);
+  }
+  if (mode === "fill" && body.followup && unsubmitted.length === 0) {
+    return json({ ok: true, skipped: "all_submitted", summary, results: [] });
   }
   const recipients = mode === "fill"
     ? [{ member_id: "group", feishu_open_id: targetChatId, feishu_name: CHAT_NAME }]
@@ -804,7 +829,7 @@ Deno.serve(async (request) => {
         .from("feishu_reminder_deliveries")
         .select("id,message_id")
         .eq("reminder_date", date)
-        .eq("reminder_type", mode)
+        .eq("reminder_type", reminderType)
         .eq("chat_id", recipientId)
         .eq("status", "sent")
         .maybeSingle();
@@ -847,7 +872,7 @@ Deno.serve(async (request) => {
       if (!body.test) {
         await supabase.from("feishu_reminder_deliveries").upsert({
           reminder_date: date,
-          reminder_type: mode,
+          reminder_type: reminderType,
           chat_id: recipientId,
           message_id: result.data?.message_id || null,
           status: "sent",
@@ -869,7 +894,7 @@ Deno.serve(async (request) => {
       if (!body.test) {
         await supabase.from("feishu_reminder_deliveries").upsert({
           reminder_date: date,
-          reminder_type: mode,
+          reminder_type: reminderType,
           chat_id: recipientId,
           status: "failed",
           summary,
