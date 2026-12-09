@@ -1682,19 +1682,11 @@ function Dashboard({
     () => submittedEntries.flatMap(extractEntryOrders),
     [submittedEntries]
   );
-  const orderReporterSummary = useMemo(
-    () =>
-      ["清源", "陈硕"]
-        .map((reporterName) => ({
-          reporterName,
-          count: todayOrders
-            .filter((order) => order.reporterName === reporterName)
-            .reduce((sum, order) => sum + order.quantity, 0),
-        }))
-        .filter((item) => item.count > 0),
-    [todayOrders]
-  );
   const totalOrderCount = todayOrders.reduce((sum, order) => sum + order.quantity, 0);
+  const totalOrderAmount = todayOrders.reduce(
+    (sum, order) => sum + Math.max(0, order.amount) * order.quantity,
+    0
+  );
   const submittedPercentage = Math.round((submittedEntries.length / members.length) * 100);
   const todayProjectGroups = useMemo(
     () => buildTodayProjectGroups(submittedEntries, longTermItems, dashboardMembers),
@@ -1794,11 +1786,9 @@ function Dashboard({
           label={`${isToday ? "今日" : "当天"}出单情况`}
           value={totalOrderCount}
           suffix="单"
-          note={
-            orderReporterSummary.length
-              ? orderReporterSummary.map((item) => `${item.reporterName} ${item.count}`).join(" · ")
-              : `${isToday ? "今日" : "当天"}无出单`
-          }
+          note={totalOrderCount
+            ? `总价 ¥${totalOrderAmount.toLocaleString("zh-CN", { maximumFractionDigits: 2 })}`
+            : `${isToday ? "今日" : "当天"}无出单`}
         />
         <StatCard
           label="事项推进"
