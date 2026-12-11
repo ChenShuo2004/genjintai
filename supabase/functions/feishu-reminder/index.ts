@@ -40,6 +40,7 @@ const REVIEW_WEBHOOK_SECRET = Deno.env.get("FEISHU_REVIEW_WEBHOOK_SECRET") || ""
 const CRON_SECRET = Deno.env.get("CRON_SECRET") || "";
 
 type ReminderMode = "fill" | "review";
+type MonitorType = "fill_followup" | "review";
 type Member = { id: string; name: string; participates_in_daily?: boolean };
 type Link = { member_id: string; feishu_open_id: string; feishu_name: string };
 type OrderRecord = {
@@ -74,8 +75,11 @@ const numberValue = (value: unknown) => {
 };
 
 const REVIEW_RETRY_DELAYS_MS = [5_000, 15_000, 45_000];
+const DATA_RETRY_DELAYS_MS = [3_000, 10_000, 30_000];
 const wait = (milliseconds: number) =>
   new Promise((resolve) => setTimeout(resolve, milliseconds));
+const isRetryableDataFailure = (message: string) =>
+  /jwt issued at future|fetch|network|timeout|connection|temporar|502|503|504/i.test(message);
 const isRetryableFeishuFailure = (response: Response, message: string) =>
   response.status === 429 ||
   response.status >= 500 ||
@@ -153,6 +157,61 @@ const getTenantToken = async () => {
   return result.tenant_access_token as string;
 };
 
+const loadReminderSourceData = async (
+  supabase: any,
+  date: string,
+): Promise<{
+  memberRows: Array<Record<string, any>>;
+  entryRows: Array<Record<string, any>>;
+  blockerRows: Array<Record<string, any>>;
+  itemRows: Array<Record<string, any>>;
+  attempts: number;
+}> => {
+  let lastMessage = "读取提醒数据失败";
+  for (let attempt = 0; attempt <= DATA_RETRY_DELAYS_MS.length; attempt += 1) {
+    if (attempt > 0) await wait(DATA_RETRY_DELAYS_MS[attempt - 1]);
+    try {
+      const [memberResult, entryResult, blockerResult, itemResult] = await Promise.all([
+        supabase.from("members").select("id,name,participates_in_daily").eq("is_active", true),
+        supabase
+          .from("daily_entries")
+          .select("member_id,payload,submission_status,blocker_status,blocker_assignee_id")
+          .eq("entry_date", date)
+          .is("deleted_at", null),
+        supabase
+          .from("daily_entries")
+          .select("member_id,entry_date,payload,submission_status,blocker_status,blocker_assignee_id")
+          .eq("submission_status", "submitted")
+          .is("deleted_at", null)
+          .or("blocker_status.is.null,blocker_status.neq.resolved"),
+        supabase.from("long_term_items").select("id,payload").is("deleted_at", null),
+      ]);
+      const error = memberResult.error || entryResult.error || blockerResult.error || itemResult.error;
+      if (!error) {
+        return {
+          memberRows: memberResult.data || [],
+          entryRows: entryResult.data || [],
+          blockerRows: blockerResult.data || [],
+          itemRows: itemResult.data || [],
+          attempts: attempt + 1,
+        };
+      }
+      lastMessage = error.message;
+      if (attempt === DATA_RETRY_DELAYS_MS.length || !isRetryableDataFailure(lastMessage)) {
+        throw new Error(lastMessage);
+      }
+    } catch (error) {
+      lastMessage = error instanceof Error ? error.message : String(error);
+      if (attempt === DATA_RETRY_DELAYS_MS.length || !isRetryableDataFailure(lastMessage)) {
+        throw new Error(
+          attempt > 0 ? `${lastMessage}（读取数据已重试 ${attempt} 次）` : lastMessage,
+        );
+      }
+    }
+  }
+  throw new Error(lastMessage);
+};
+
 const resolveChatId = async (
   token: string,
   configuredId: string,
@@ -185,7 +244,7 @@ const resolveChatId = async (
 
 const syncMemberLinks = async (
   token: string,
-  supabase: ReturnType<typeof createClient>,
+  supabase: any,
   members: Member[],
   chatId: string,
 ) => {
@@ -422,8 +481,8 @@ const buildCard = ({
           {
             tag: "markdown",
             content: isTest
-              ? "测试消息 · 不影响今天 22:59 正式提醒"
-              : "每天 22:59 发送到火华与思考中的回看群",
+              ? "测试消息 · 不影响今天 22:35 正式提醒"
+              : "每天 22:35 发送到火华与思考中的回看群",
             text_size: "notation",
             margin: "12px 0px 0px 0px",
           },
@@ -438,7 +497,7 @@ const buildCard = ({
       template: "orange",
       title: {
         tag: "plain_text",
-        content: `跟进台｜${date} ${isFollowup ? "22:40 补填提醒" : "填写提醒"}`,
+        content: `跟进台｜${date} ${isFollowup ? "22:00 补填提醒" : "填写提醒"}`,
       },
     },
     elements: [
@@ -505,7 +564,8 @@ Deno.serve(async (request) => {
   }
 
   let body: {
-    mode?: ReminderMode;
+    mode?: ReminderMode | "monitor";
+    monitorType?: MonitorType;
     dryRun?: boolean;
     force?: boolean;
     test?: boolean;
@@ -519,13 +579,20 @@ Deno.serve(async (request) => {
     return json({ error: "请求体必须是 JSON" }, 400);
   }
   const mode = body.mode || (body.action ? "fill" : undefined);
-  if (mode !== "fill" && mode !== "review") {
-    return json({ error: "mode 必须是 fill 或 review" }, 400);
+  if (mode !== "fill" && mode !== "review" && mode !== "monitor") {
+    return json({ error: "mode 必须是 fill、review 或 monitor" }, 400);
   }
   if (body.followup && mode !== "fill") {
     return json({ error: "followup 仅支持填写提醒" }, 400);
   }
-  const reminderType = mode === "fill" && body.followup ? "fill_followup" : mode;
+  if (mode === "monitor" && body.monitorType !== "fill_followup" && body.monitorType !== "review") {
+    return json({ error: "monitorType 必须是 fill_followup 或 review" }, 400);
+  }
+  const reminderType = mode === "monitor"
+    ? body.monitorType as MonitorType
+    : mode === "fill" && body.followup
+    ? "fill_followup"
+    : mode;
   if (
     body.date &&
     (!(body.test || body.force) || !/^\d{4}-\d{2}-\d{2}$/.test(body.date))
@@ -539,42 +606,163 @@ Deno.serve(async (request) => {
     return json({ error: "飞书应用或填写提醒群配置缺失" }, 503);
   }
   if (!body.dryRun && (mode === "review" || body.action === "activate") && !REVIEW_WEBHOOK_URL) {
-    return json({ error: "22:59 回看群自定义机器人 Webhook 尚未配置" }, 503);
+    return json({ error: "22:35 回看群自定义机器人 Webhook 尚未配置" }, 503);
   }
 
   const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const date = (body.test || body.force) && body.date ? body.date : shanghaiDate();
-  const [
-    { data: memberRows, error: memberError },
-    { data: entryRows, error: entryError },
-    { data: blockerRows, error: blockerError },
-    { data: itemRows, error: itemError },
-  ] = await Promise.all([
-    supabase.from("members").select("id,name,participates_in_daily").eq("is_active", true),
-    supabase
-      .from("daily_entries")
-      .select("member_id,payload,submission_status,blocker_status,blocker_assignee_id")
-      .eq("entry_date", date)
-      .is("deleted_at", null),
-    supabase
-      .from("daily_entries")
-      .select("member_id,entry_date,payload,submission_status,blocker_status,blocker_assignee_id")
-      .eq("submission_status", "submitted")
-      .is("deleted_at", null)
-      .or("blocker_status.is.null,blocker_status.neq.resolved"),
-    supabase.from("long_term_items").select("id,payload").is("deleted_at", null),
-  ]);
-  if (memberError || entryError || blockerError || itemError) {
-    return json({
-      error:
-        memberError?.message ||
-        entryError?.message ||
-        blockerError?.message ||
-        itemError?.message,
-    }, 500);
+
+  if (mode === "monitor") {
+    const monitoredType = body.monitorType as MonitorType;
+    const expectedStatuses = monitoredType === "fill_followup" ? ["sent", "skipped"] : ["sent"];
+    let delivery: Record<string, any> | null = null;
+    let alertRecord: Record<string, any> | null = null;
+    let ownerLink: Record<string, any> | null = null;
+    let lastReadError = "";
+    for (let attempt = 0; attempt <= DATA_RETRY_DELAYS_MS.length; attempt += 1) {
+      if (attempt > 0) await wait(DATA_RETRY_DELAYS_MS[attempt - 1]);
+      const [deliveryResult, alertResult, ownerLinkResult] = await Promise.all([
+        supabase
+          .from("feishu_reminder_deliveries")
+          .select("status,error_message,sent_at,summary")
+          .eq("reminder_date", date)
+          .eq("reminder_type", monitoredType)
+          .order("sent_at", { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+        supabase
+          .from("feishu_reminder_watchdog_alerts")
+          .select("status,sent_at")
+          .eq("reminder_date", date)
+          .eq("monitored_type", monitoredType)
+          .maybeSingle(),
+        supabase
+          .from("feishu_member_links")
+          .select("feishu_open_id,feishu_name")
+          .eq("member_id", "1")
+          .maybeSingle(),
+      ]);
+      const readError = deliveryResult.error || alertResult.error || ownerLinkResult.error;
+      if (!readError) {
+        delivery = deliveryResult.data;
+        alertRecord = alertResult.data;
+        ownerLink = ownerLinkResult.data;
+        break;
+      }
+      lastReadError = readError.message;
+      if (attempt === DATA_RETRY_DELAYS_MS.length || !isRetryableDataFailure(lastReadError)) {
+        return json({ error: `巡检读取执行记录失败：${lastReadError}` }, 500);
+      }
+    }
+
+    if (delivery && expectedStatuses.includes(String(delivery.status))) {
+      return json({ ok: true, healthy: true, date, monitoredType, delivery });
+    }
+    if (alertRecord?.status === "sent") {
+      return json({ ok: true, healthy: false, skipped: "alert_already_sent", date, monitoredType });
+    }
+    if (body.dryRun) {
+      return json({
+        ok: true,
+        dryRun: true,
+        healthy: false,
+        wouldAlert: true,
+        date,
+        monitoredType,
+        failure: delivery?.error_message || "missing_completion_record",
+      });
+    }
+
+    try {
+      const token = await getTenantToken();
+      const targetChatId = await resolveChatId(token, CHAT_ID, CHAT_NAME, "填写提醒群");
+      const ownerMention = ownerLink?.feishu_open_id
+        ? `<at id=${ownerLink.feishu_open_id}></at>`
+        : "火华";
+      const taskLabel = monitoredType === "fill_followup"
+        ? "22:00 补填轮询"
+        : "22:35 总结回看";
+      const failureDetail = delivery?.error_message
+        ? `\n失败原因：${escapeMarkdown(delivery.error_message)}`
+        : "\n系统没有检测到正常完成记录，请检查定时任务与函数日志。";
+      const alertCard = {
+        config: { wide_screen_mode: true },
+        header: {
+          template: "red",
+          title: { tag: "plain_text", content: "跟进台｜推送异常提醒" },
+        },
+        elements: [{
+          tag: "div",
+          text: {
+            tag: "lark_md",
+            content: `${ownerMention}\n**${date} ${taskLabel}未正常完成**${failureDetail}`,
+          },
+        }],
+      };
+      let result: Record<string, any> = {};
+      let alertError = "异常提醒发送失败";
+      for (let attempt = 0; attempt <= DATA_RETRY_DELAYS_MS.length; attempt += 1) {
+        if (attempt > 0) await wait(DATA_RETRY_DELAYS_MS[attempt - 1]);
+        try {
+          const response = await fetch(`${FEISHU_API}/im/v1/messages?receive_id_type=chat_id`, {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${token}`,
+              "content-type": "application/json; charset=utf-8",
+            },
+            body: JSON.stringify({
+              receive_id: targetChatId,
+              msg_type: "interactive",
+              content: JSON.stringify(alertCard),
+            }),
+          });
+          result = await response.json().catch(() => ({}));
+          if (response.ok && result.code === 0) break;
+          alertError = String(result.msg || `HTTP ${response.status}`);
+          if (attempt === DATA_RETRY_DELAYS_MS.length || !isRetryableFeishuFailure(response, alertError)) {
+            throw new Error(alertError);
+          }
+        } catch (error) {
+          alertError = error instanceof Error ? error.message : String(error);
+          if (attempt === DATA_RETRY_DELAYS_MS.length || !/fetch|network|timeout|connection/i.test(alertError)) {
+            throw new Error(alertError);
+          }
+        }
+      }
+      const { error: saveAlertError } = await supabase
+        .from("feishu_reminder_watchdog_alerts")
+        .upsert({
+          reminder_date: date,
+          monitored_type: monitoredType,
+          status: "sent",
+          message_id: result.data?.message_id || null,
+          error_message: delivery?.error_message || null,
+          sent_at: new Date().toISOString(),
+        }, { onConflict: "reminder_date,monitored_type" });
+      if (saveAlertError) throw saveAlertError;
+      return json({ ok: true, healthy: false, alerted: true, date, monitoredType });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      await supabase.from("feishu_reminder_watchdog_alerts").upsert({
+        reminder_date: date,
+        monitored_type: monitoredType,
+        status: "failed",
+        error_message: message,
+        sent_at: new Date().toISOString(),
+      }, { onConflict: "reminder_date,monitored_type" });
+      return json({ error: `异常提醒发送失败：${message}`, date, monitoredType }, 502);
+    }
   }
+
+  let sourceData;
+  try {
+    sourceData = await loadReminderSourceData(supabase, date);
+  } catch (error) {
+    return json({ error: error instanceof Error ? error.message : String(error) }, 500);
+  }
+  const { memberRows, entryRows, blockerRows, itemRows } = sourceData;
 
   const allMembers = (memberRows || []) as Member[];
   const members = allMembers.filter((member) => member.participates_in_daily);
@@ -781,7 +969,7 @@ Deno.serve(async (request) => {
   if (body.action === "activate") {
     if (!REVIEW_WEBHOOK_URL) {
       return json({
-        error: "22:59 回看群 Webhook 尚未配置，未启用回看定时任务",
+        error: "22:35 回看群 Webhook 尚未配置，未启用回看定时任务",
       }, 409);
     }
     const { error } = await supabase.rpc("configure_feishu_reminder_cron", {
@@ -793,8 +981,8 @@ Deno.serve(async (request) => {
       activated: true,
       schedule: [
         "每天 21:00 Asia/Shanghai：群内填写提醒",
-        "每天 22:40 Asia/Shanghai：仅艾特仍未提交的成员",
-        "每天 22:59 Asia/Shanghai：自定义机器人发送到独立回看群",
+        "每天 22:00 Asia/Shanghai：仅艾特仍未提交的成员",
+        "每天 22:35 Asia/Shanghai：自定义机器人发送到独立回看群",
       ],
       targetChatName: CHAT_NAME,
       targetChatId,
@@ -805,11 +993,24 @@ Deno.serve(async (request) => {
   }
   if (mode === "review" && !REVIEW_WEBHOOK_URL) {
     return json({
-      error: "尚未配置 22:59 回看群 Webhook",
+      error: "尚未配置 22:35 回看群 Webhook",
       summary,
     }, 503);
   }
   if (mode === "fill" && body.followup && unsubmitted.length === 0) {
+    const { error: skippedError } = await supabase.from("feishu_reminder_deliveries").upsert({
+      reminder_date: date,
+      reminder_type: reminderType,
+      chat_id: targetChatId,
+      message_id: null,
+      status: "skipped",
+      summary,
+      error_message: null,
+      sent_at: new Date().toISOString(),
+    }, { onConflict: "reminder_date,reminder_type,chat_id" });
+    if (skippedError) {
+      return json({ error: `保存补填轮询结果失败：${skippedError.message}`, summary }, 500);
+    }
     return json({ ok: true, skipped: "all_submitted", summary, results: [] });
   }
   const recipients = mode === "fill"
@@ -817,7 +1018,7 @@ Deno.serve(async (request) => {
     : [{
         member_id: "review-group",
         feishu_open_id: "review-webhook",
-        feishu_name: "22:59 回看群",
+        feishu_name: "22:35 回看群",
       }];
   const token = mode === "fill" ? await getTenantToken() : "";
   const results: Array<Record<string, unknown>> = [];
