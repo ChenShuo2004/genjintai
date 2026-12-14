@@ -139,30 +139,47 @@ const members = [
 
 const ORDER_REPORTER_NAMES = new Set(["清源", "陈硕"]);
 const ORDER_DELIVERY_CYCLES = ["1天", "2天", "3-7天", "7天以上"];
+const ORDER_AMOUNT_MODE_TOTAL = "total";
 const canReportOrders = (memberName) => ORDER_REPORTER_NAMES.has(String(memberName || ""));
-const createBlankOrderItem = (sellerName = "") => ({
+const createBlankOrderItem = (sellerName = "", amountMode = ORDER_AMOUNT_MODE_TOTAL) => ({
   id: `order-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
   sellerName,
   quantity: "1",
   orderType: "",
   amount: "",
+  amountMode: ORDER_AMOUNT_MODE_TOTAL,
   deliveryCycle: "",
 });
 const normalizeOrderItemsForForm = (entry, reporterName) => {
   if (Array.isArray(entry?.orderItems) && entry.orderItems.length) {
-    return entry.orderItems.map((item, index) => ({
-      id: item.id || `saved-order-${index}`,
-      sellerName: reporterName === "陈硕" ? "陈硕" : String(item.sellerName || ""),
-      quantity: String(Math.max(1, Math.trunc(numberValue(item.quantity) || 1))),
-      orderType: String(item.orderType || ""),
-      amount: item.amount === 0 || item.amount ? String(item.amount) : "",
-      deliveryCycle: String(item.deliveryCycle || ""),
-    }));
+    return entry.orderItems.map((item, index) => {
+      const quantity = Math.max(1, Math.trunc(numberValue(item.quantity) || 1));
+      const storedAmount = Math.max(0, numberValue(item.amount));
+      const normalizedAmount = reporterName === "清源"
+        ? item.amountMode === ORDER_AMOUNT_MODE_TOTAL
+          ? storedAmount
+          : storedAmount * quantity
+        : item.amountMode === ORDER_AMOUNT_MODE_TOTAL
+        ? storedAmount / quantity
+        : storedAmount;
+      return {
+        id: item.id || `saved-order-${index}`,
+        sellerName: reporterName === "陈硕" ? "陈硕" : String(item.sellerName || ""),
+        quantity: String(quantity),
+        orderType: String(item.orderType || ""),
+        amount: item.amount === 0 || item.amount ? String(normalizedAmount) : "",
+        amountMode: reporterName === "清源" ? ORDER_AMOUNT_MODE_TOTAL : "unit",
+        deliveryCycle: String(item.deliveryCycle || ""),
+      };
+    });
   }
   if (entry?.orderStatus !== "yes") return [];
   const legacyCount = Math.max(1, Math.trunc(numberValue(entry?.orderCount)));
   return [{
-    ...createBlankOrderItem(reporterName === "陈硕" ? "陈硕" : ""),
+    ...createBlankOrderItem(
+      reporterName === "陈硕" ? "陈硕" : "",
+      reporterName === "清源" ? ORDER_AMOUNT_MODE_TOTAL : "unit",
+    ),
     quantity: String(legacyCount),
     orderType: String(entry?.orderSummary || ""),
   }];
@@ -183,6 +200,7 @@ const extractEntryOrders = (entry) => {
         quantity: Math.max(1, Math.trunc(numberValue(item.quantity) || 1)),
         orderType: String(item.orderType || "").trim(),
         amount: numberValue(item.amount),
+        amountMode: item.amountMode === ORDER_AMOUNT_MODE_TOTAL ? ORDER_AMOUNT_MODE_TOTAL : "unit",
         deliveryCycle: String(item.deliveryCycle || "").trim(),
       }))
       .filter((item) => item.sellerName && item.orderType);
@@ -196,10 +214,14 @@ const extractEntryOrders = (entry) => {
     quantity: legacyCount,
     orderType: legacySummary,
     amount: 0,
+    amountMode: "unit",
     deliveryCycle: "",
     legacy: true,
   }] : [];
 };
+
+const getOrderTotalAmount = (order) =>
+  Math.max(0, order.amount) * (order.amountMode === ORDER_AMOUNT_MODE_TOTAL ? 1 : order.quantity);
 
 const observerMember = {
   id: "observer-thinking",
@@ -1684,7 +1706,7 @@ function Dashboard({
   );
   const totalOrderCount = todayOrders.reduce((sum, order) => sum + order.quantity, 0);
   const totalOrderAmount = todayOrders.reduce(
-    (sum, order) => sum + Math.max(0, order.amount) * order.quantity,
+    (sum, order) => sum + getOrderTotalAmount(order),
     0
   );
   const submittedPercentage = Math.round((submittedEntries.length / members.length) * 100);
@@ -2109,7 +2131,10 @@ function EntryForm({
   const addOrderItem = () => {
     setOrderItems((current) => [
       ...current,
-      createBlankOrderItem(currentMember.name === "陈硕" ? "陈硕" : ""),
+      createBlankOrderItem(
+        currentMember.name === "陈硕" ? "陈硕" : "",
+        currentMember.name === "清源" ? ORDER_AMOUNT_MODE_TOTAL : "unit",
+      ),
     ]);
   };
   const updateOrderItem = (itemId, field, value) => {
@@ -2143,7 +2168,7 @@ function EntryForm({
     }));
 
     return {
-      version: 8,
+      version: 9,
       memberId: currentMember.id,
       memberName: currentMember.name,
       date: selectedDate,
@@ -2156,6 +2181,7 @@ function EntryForm({
               quantity: Math.max(1, Math.trunc(Number(item.quantity) || 1)),
               orderType: item.orderType.trim(),
               amount: Number(item.amount || 0),
+              amountMode: currentMember.name === "清源" ? ORDER_AMOUNT_MODE_TOTAL : "unit",
               deliveryCycle: item.deliveryCycle,
             }))
           : [],
@@ -2520,7 +2546,7 @@ function EntryForm({
               </FrameTitle>
               <FrameDescription>
                 {currentMember.name === "清源"
-                  ? "统一登记团队订单；相同类型可合并成一行，出单人可从全部成员中选择。"
+                  ? "统一登记团队订单；相同类型可合并成一行，金额填写这一行订单的总价，不需要再算单价。"
                   : "这里只登记陈硕自己渠道产生的订单，不计入清源的团队登记。"}
               </FrameDescription>
             </div>
@@ -2536,7 +2562,10 @@ function EntryForm({
                   setOrderStatus("yes");
                   if (!orderItems.length) {
                     setOrderItems([
-                      createBlankOrderItem(currentMember.name === "陈硕" ? "陈硕" : ""),
+                      createBlankOrderItem(
+                        currentMember.name === "陈硕" ? "陈硕" : "",
+                        currentMember.name === "清源" ? ORDER_AMOUNT_MODE_TOTAL : "unit",
+                      ),
                     ]);
                   }
                 }}
@@ -2628,7 +2657,7 @@ function EntryForm({
                       </div>
                       <div className="space-y-2">
                         <label className="block text-sm font-medium text-foreground">
-                          单笔金额 <span className="text-destructive">*</span>
+                          {currentMember.name === "清源" ? "订单总价" : "单笔金额"} <span className="text-destructive">*</span>
                         </label>
                         <div className="relative">
                           <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">¥</span>
@@ -2641,6 +2670,7 @@ function EntryForm({
                             value={item.amount}
                             onChange={(event) => updateOrderItem(item.id, "amount", event.target.value)}
                             placeholder="0.00"
+                            aria-label={`订单 ${index + 1} ${currentMember.name === "清源" ? "总价" : "单笔金额"}`}
                           />
                         </div>
                       </div>

@@ -50,6 +50,7 @@ type OrderRecord = {
   quantity: number;
   orderType: string;
   amount: number;
+  amountMode: "unit" | "total";
   deliveryCycle: string;
   legacy?: boolean;
 };
@@ -73,6 +74,9 @@ const numberValue = (value: unknown) => {
   const parsed = Number(value || 0);
   return Number.isFinite(parsed) ? parsed : 0;
 };
+
+const orderTotalAmount = (item: OrderRecord) =>
+  Math.max(0, item.amount) * (item.amountMode === "total" ? 1 : item.quantity);
 
 const REVIEW_RETRY_DELAYS_MS = [5_000, 15_000, 45_000];
 const DATA_RETRY_DELAYS_MS = [3_000, 10_000, 30_000];
@@ -336,7 +340,7 @@ const buildCard = ({
   const isFill = mode === "fill";
   const totalOrderCount = orders.reduce((sum, item) => sum + item.quantity, 0);
   const totalOrderAmount = orders.reduce(
-    (sum, item) => sum + item.quantity * Math.max(0, item.amount),
+    (sum, item) => sum + orderTotalAmount(item),
     0,
   );
   const unsubmittedText = unsubmitted.length
@@ -361,7 +365,9 @@ const buildCard = ({
           const details = [
             `${item.quantity} 单`,
             escapeMarkdown(item.orderType),
-            item.amount > 0 ? `¥${item.amount.toLocaleString("zh-CN", { maximumFractionDigits: 2 })}/单` : "",
+            item.amount > 0
+              ? `总价 ¥${orderTotalAmount(item).toLocaleString("zh-CN", { maximumFractionDigits: 2 })}`
+              : "",
             item.deliveryCycle ? `交付 ${escapeMarkdown(item.deliveryCycle)}` : "",
           ].filter(Boolean).join(" · ");
           return `• **${escapeMarkdown(item.sellerName)}**：${details}`;
@@ -808,6 +814,7 @@ Deno.serve(async (request) => {
             quantity: Math.max(1, Math.trunc(numberValue(item?.quantity) || 1)),
             orderType,
             amount: Math.max(0, numberValue(item?.amount)),
+            amountMode: item?.amountMode === "total" ? "total" : "unit",
             deliveryCycle: String(item?.deliveryCycle || "").trim(),
           });
         }
@@ -822,6 +829,7 @@ Deno.serve(async (request) => {
             quantity: count,
             orderType,
             amount: 0,
+            amountMode: "unit",
             deliveryCycle: "",
             legacy: true,
           });
@@ -910,15 +918,17 @@ Deno.serve(async (request) => {
     projectUpdates: projectGroups.reduce((sum, item) => sum + item.count, 0),
     orderCount: orders.reduce((sum, item) => sum + item.quantity, 0),
     orderAmount: orders.reduce(
-      (sum, item) => sum + item.quantity * Math.max(0, item.amount),
+      (sum, item) => sum + orderTotalAmount(item),
       0,
     ),
-    orders: orders.map(({ reporterName, sellerName, quantity, orderType, amount, deliveryCycle }) => ({
+    orders: orders.map(({ reporterName, sellerName, quantity, orderType, amount, amountMode, deliveryCycle }) => ({
       reporterName,
       sellerName,
       quantity,
       orderType,
       amount,
+      amountMode,
+      totalAmount: amountMode === "total" ? amount : amount * quantity,
       deliveryCycle,
     })),
     social,
