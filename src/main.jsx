@@ -22,6 +22,7 @@ import {
   LayoutDashboard,
   Link2,
   Menu,
+  MessageSquare,
   Moon,
   PenLine,
   Plus,
@@ -124,6 +125,23 @@ import {
   resolveConflict,
   subscribeToSyncState,
 } from "./syncQueue";
+import {
+  LEAD_SOURCE_PLATFORMS,
+  buildLeadFunnelSummary,
+  createEmptyLeadFunnel,
+  formatLeadCsvFields,
+  formatLeadMarkdownLines,
+  formatLeadSummaryCompact,
+  getLeadPlatformsFromEntry,
+  getLeadSearchableText,
+  hasLeadFunnelContent,
+  normalizeLeadFunnel,
+  sanitizeLeadFunnelForSave,
+  summarizeLeadFunnel,
+} from "./lead-funnel";
+import { LeadFunnelEntry } from "./components/LeadFunnelEntry";
+import { LeadFunnelDashboard } from "./components/LeadFunnelDashboard";
+import { LeadFunnelDetail } from "./components/LeadFunnelDetail";
 import "./styles.css";
 
 const members = [
@@ -655,6 +673,8 @@ const statusBadgeVariant = {
   未标注: "outline",
   已完成: "success",
   已提交: "success",
+  已填写: "success",
+  无咨询: "secondary",
   等待反馈: "warning",
   暂停: "secondary",
   草稿: "secondary",
@@ -688,16 +708,54 @@ function Avatar({ member, small = false, className = "" }) {
 }
 
 function Sidebar({ page, setPage, mobileOpen, setMobileOpen, currentMember, onSwitchMember, submittedCount }) {
-  const nav = [
+  const primaryNav = [
     { id: "dashboard", label: "今日总览", icon: LayoutDashboard },
     { id: "entry", label: "填写进度", icon: PenLine },
     { id: "longTerm", label: "长期事项", icon: Target },
+  ].filter((item) => !(currentMember.isObserver && item.id === "entry"));
+  const secondaryNav = [
     { id: "socialAccounts", label: "自媒体账户", icon: Link2 },
     { id: "websiteAnalytics", label: "网站数据", icon: BarChart3 },
     { id: "history", label: "历史记录", icon: History },
     { id: "recycle", label: "回收站", icon: Trash2 },
-  ].filter((item) => !(currentMember.isObserver && item.id === "entry"));
+  ];
   const progressPercent = Math.round((submittedCount / members.length) * 100);
+
+  const renderNavItem = (item) => {
+    const Icon = item.icon;
+    const active = page === item.id;
+    return (
+      <button
+        type="button"
+        key={item.id}
+        onClick={() => {
+          setPage(item.id);
+          setMobileOpen(false);
+        }}
+        className={cn(
+          "group relative flex w-full cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2 text-left text-[13.5px] font-medium transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          active
+            ? "border-border/90 bg-card text-foreground shadow-[0_1px_2px_rgba(28,25,23,0.05)]"
+            : "border-transparent text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+        )}
+      >
+        {active && (
+          <span
+            aria-hidden="true"
+            className="absolute left-1 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-full bg-brand"
+          />
+        )}
+        <Icon
+          size={16}
+          className={cn(
+            "shrink-0 transition-colors",
+            active ? "text-brand" : "text-muted-foreground group-hover:text-foreground/80",
+          )}
+        />
+        <span className="truncate">{item.label}</span>
+      </button>
+    );
+  };
 
   return (
     <>
@@ -715,11 +773,18 @@ function Sidebar({ page, setPage, mobileOpen, setMobileOpen, currentMember, onSw
           mobileOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full",
         )}
       >
-        <div className="flex items-center gap-2.5 px-1.5 pb-4">
-          <div className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-lg border bg-background p-1 shadow-xs/5">
+        <div className="flex items-center gap-2.5 px-1.5 pb-5">
+          <div className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-xl border border-border/90 bg-card p-1.5 shadow-[0_1px_2px_rgba(28,25,23,0.05)]">
             <img className="size-full object-contain" src={teamLogo} alt="" />
           </div>
-          <strong className="truncate font-heading text-sm font-semibold tracking-tight text-foreground">跟进台</strong>
+          <div className="min-w-0">
+            <strong className="block truncate font-heading text-sm font-semibold tracking-tight text-foreground">
+              跟进台
+            </strong>
+            <span className="block truncate text-[11px] text-muted-foreground">
+              团队每日推进
+            </span>
+          </div>
           <Button
             variant="ghost"
             size="icon-sm"
@@ -731,54 +796,38 @@ function Sidebar({ page, setPage, mobileOpen, setMobileOpen, currentMember, onSw
           </Button>
         </div>
 
-        <nav className="grid gap-0.5" aria-label="主导航">
-          {nav.map((item) => {
-            const Icon = item.icon;
-            const active = page === item.id;
-            return (
-              <button
-                type="button"
-                key={item.id}
-                onClick={() => {
-                  setPage(item.id);
-                  setMobileOpen(false);
-                }}
-                className={cn(
-                  "flex w-full cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left text-sm font-medium transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  active
-                    ? "border-border bg-background text-foreground shadow-xs/5"
-                    : "border-transparent text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                )}
-              >
-                <Icon
-                  size={16}
-                  className={cn(
-                    "shrink-0 transition-colors",
-                    active ? "text-foreground" : "text-muted-foreground",
-                  )}
-                />
-                <span className="truncate">{item.label}</span>
-              </button>
-            );
-          })}
+        <nav className="flex flex-col gap-5" aria-label="主导航">
+          <div className="grid gap-0.5">
+            <span className="px-3 pb-1 text-[11px] font-medium tracking-wider text-muted-foreground/75">
+              日常推进
+            </span>
+            {primaryNav.map(renderNavItem)}
+          </div>
+          <div className="grid gap-0.5">
+            <span className="px-3 pb-1 text-[11px] font-medium tracking-wider text-muted-foreground/75">
+              数据与档案
+            </span>
+            {secondaryNav.map(renderNavItem)}
+          </div>
         </nav>
 
         <div className="mt-auto space-y-3 pt-4">
-          <div className="space-y-2 rounded-xl border bg-background px-3 py-2.5 shadow-xs/5">
+          <div className="space-y-2 rounded-xl border border-border/90 bg-card px-3.5 py-3 shadow-[0_1px_2px_rgba(28,25,23,0.04)]">
             <div className="flex items-center justify-between text-xs">
-              <span className="text-muted-foreground">今日已提交</span>
+              <span className="font-medium text-muted-foreground">今日已提交</span>
               <span className="font-semibold tabular-nums text-foreground">
-                {submittedCount} / {members.length}
+                {submittedCount}
+                <span className="font-normal text-muted-foreground"> / {members.length}</span>
               </span>
             </div>
             <Progress value={progressPercent}>
-              <ProgressTrack>
-                <ProgressIndicator />
+              <ProgressTrack className="h-1.5 bg-muted">
+                <ProgressIndicator className="bg-brand" />
               </ProgressTrack>
             </Progress>
           </div>
 
-          <div className="flex items-center gap-2.5 px-1 pt-1">
+          <div className="flex items-center gap-2.5 rounded-xl border border-transparent px-2 py-1.5 transition-colors hover:border-border/70 hover:bg-card/70">
             <Avatar member={currentMember} small />
             <div className="grid min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
@@ -792,7 +841,7 @@ function Sidebar({ page, setPage, mobileOpen, setMobileOpen, currentMember, onSw
               <button
                 type="button"
                 onClick={onSwitchMember}
-                className="w-max cursor-pointer text-left text-xs text-muted-foreground transition-colors hover:text-foreground"
+                className="w-max cursor-pointer text-left text-xs text-muted-foreground transition-colors hover:text-brand"
               >
                 切换成员
               </button>
@@ -1138,18 +1187,31 @@ function Topbar({
   );
 }
 
-function StatCard({ label, value, suffix, note, accent, onClick }) {
+function StatCard({ label, value, suffix, note, accent, icon: Icon, iconTone, onClick }) {
   return (
     <Card
       render={onClick ? <button type="button" onClick={onClick} /> : <article />}
       className={cn(
-        "gap-1.5 p-4 text-left transition-all",
-        onClick && "cursor-pointer hover:border-foreground/20 hover:shadow-sm",
-        accent && "border-destructive/32 bg-destructive/[0.03]",
+        "group gap-2.5 p-4 text-left transition-all duration-200",
+        onClick && "cursor-pointer hover:-translate-y-0.5 hover:border-foreground/18 hover:shadow-[0_6px_18px_-8px_rgba(28,25,23,0.14)]",
+        accent && "border-destructive/35 bg-destructive/[0.035]",
       )}
     >
-      <span className="truncate text-xs font-medium text-muted-foreground">{label}</span>
-      <div className="flex items-baseline gap-1 font-heading text-2xl font-bold tracking-tight text-foreground tabular-nums">
+      <div className="flex items-center justify-between gap-2">
+        <span className="truncate text-xs font-medium text-muted-foreground">{label}</span>
+        {Icon && (
+          <span
+            className={cn(
+              "grid size-7 shrink-0 place-items-center rounded-lg border border-border/60 bg-muted/60 text-muted-foreground transition-colors",
+              iconTone,
+              accent && "border-destructive/25 bg-destructive/10 text-destructive-foreground",
+            )}
+          >
+            <Icon size={14} />
+          </span>
+        )}
+      </div>
+      <div className="flex items-baseline gap-1 font-heading text-[26px] leading-none font-bold tracking-tight text-foreground tabular-nums">
         {value}
         {suffix && <span className="text-xs font-medium text-muted-foreground">{suffix}</span>}
       </div>
@@ -1163,17 +1225,17 @@ function MemberRow({ member, onOpen, mode = "全部" }) {
   const blockerMode = mode === "有卡点" && member.openBlockers?.length;
   const firstPendingPlan = member.pendingPlans?.[0];
   const firstOpenBlocker = member.openBlockers?.[0];
+  const isUnsubmitted = member.status === "未填写";
   return (
     <button
       type="button"
       onClick={() => onOpen(member)}
       className={cn(
-        "group grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto_16px] items-center gap-x-3 gap-y-2 border-b px-4 py-3 text-left transition-colors last:border-b-0 hover:bg-accent/60 md:grid-cols-[minmax(148px,1fr)_minmax(240px,2.3fr)_minmax(150px,1.2fr)_110px_16px]",
-        member.status === "未填写" && "opacity-65",
+        "group grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto_16px] items-center gap-x-3 gap-y-2 border-b border-border/75 px-4 py-3.5 text-left transition-colors last:border-b-0 hover:bg-muted/45 md:grid-cols-[minmax(148px,1fr)_minmax(240px,2.3fr)_minmax(150px,1.2fr)_110px_16px]",
       )}
     >
-      <div className="flex min-w-0 items-center gap-2.5">
-        <Avatar member={member} small />
+      <div className="flex min-w-0 items-center gap-3">
+        <Avatar member={member} small className={cn(isUnsubmitted && "opacity-80")} />
         <div className="grid min-w-0">
           <strong className="truncate text-sm font-medium text-foreground">{member.name}</strong>
           {member.projectNames?.length > 0 && (
@@ -1184,8 +1246,8 @@ function MemberRow({ member, onOpen, mode = "全部" }) {
         </div>
       </div>
 
-      <div className="col-span-full row-start-2 min-w-0 pl-9.5 md:col-span-1 md:row-start-auto md:pl-0">
-        <p className="m-0 truncate text-sm text-foreground">
+      <div className="col-span-full row-start-2 min-w-0 pl-10 md:col-span-1 md:row-start-auto md:pl-0">
+        <p className={cn("m-0 truncate text-sm", isUnsubmitted ? "text-muted-foreground/80" : "text-foreground")}>
           {pendingMode
             ? `${member.pendingPlans.length} 项待办尚未推进`
             : blockerMode
@@ -1240,7 +1302,7 @@ function MemberRow({ member, onOpen, mode = "全部" }) {
 
       <ChevronRight
         size={15}
-        className="text-muted-foreground/50 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
+        className="text-muted-foreground/45 transition-all group-hover:translate-x-0.5 group-hover:text-foreground"
       />
     </button>
   );
@@ -1263,37 +1325,40 @@ function SocialCard({ item, dayLabel = "今天", onOpen }) {
           }}
         />
       }
-      className="cursor-pointer p-4 transition-all hover:border-foreground/20 hover:shadow-sm"
+      className="group cursor-pointer p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-foreground/18 hover:shadow-[0_6px_18px_-8px_rgba(28,25,23,0.14)]"
     >
       <div className="flex items-center gap-2.5">
         <span
-          className="grid size-7 shrink-0 place-items-center rounded-lg border bg-muted/70 text-xs font-bold"
+          className="grid size-8 shrink-0 place-items-center rounded-xl border border-border/70 bg-muted/60 text-xs font-bold shadow-[inset_0_1px_0_rgba(255,255,255,0.6)] dark:shadow-none"
           style={{ color: item.color }}
         >
           {item.short}
         </span>
-        <strong className="truncate text-sm font-semibold text-foreground">{item.name}</strong>
-        <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-          {item.posts} 条 · {item.accountCount} 账户
-        </span>
+        <div className="min-w-0">
+          <strong className="block truncate text-sm font-semibold text-foreground">{item.name}</strong>
+          <span className="block text-[11px] text-muted-foreground tabular-nums">
+            {item.posts} 条内容 · {item.accountCount} 账户
+          </span>
+        </div>
+        <ChevronRight size={14} className="ml-auto shrink-0 text-muted-foreground/50 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
       </div>
 
-      <div className="my-3.5 grid grid-cols-3 gap-2">
-        <div className="grid gap-0.5">
-          <span className="text-xs text-muted-foreground">曝光</span>
+      <div className="my-3.5 grid grid-cols-3 gap-2 rounded-xl border border-border/60 bg-muted/40 p-2.5">
+        <div className="grid gap-0.5 px-1">
+          <span className="text-[11px] text-muted-foreground">曝光</span>
           <strong className="font-heading text-base font-bold tabular-nums text-foreground">{item.exposure}</strong>
         </div>
-        <div className="grid gap-0.5">
-          <span className="text-xs text-muted-foreground">互动</span>
+        <div className="grid gap-0.5 border-l border-border/60 pl-2.5">
+          <span className="text-[11px] text-muted-foreground">互动</span>
           <strong className="font-heading text-base font-bold tabular-nums text-foreground">{item.engagement}</strong>
         </div>
-        <div className="grid gap-0.5">
-          <span className="text-xs text-muted-foreground">涨粉</span>
+        <div className="grid gap-0.5 border-l border-border/60 pl-2.5">
+          <span className="text-[11px] text-muted-foreground">涨粉</span>
           <strong className="font-heading text-base font-bold tabular-nums text-foreground">+{item.followers}</strong>
         </div>
       </div>
 
-      <div className="flex items-center gap-2 border-t pt-2.5 text-xs text-muted-foreground">
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">
         {item.owners.length > 0 && (
           <div className="flex -space-x-1.5">
             {item.owners.map((owner, index) => (
@@ -1310,7 +1375,6 @@ function SocialCard({ item, dayLabel = "今天", onOpen }) {
         <span className="truncate">
           {item.owners.length ? `${item.owners.length} 人提交` : `${dayLabel}暂无数据`}
         </span>
-        <ChevronRight size={13} className="ml-auto shrink-0 text-muted-foreground/60" />
       </div>
     </Card>
   );
@@ -1559,6 +1623,10 @@ function Dashboard({
     () => buildSocialSummary(submittedEntries),
     [submittedEntries]
   );
+  const leadSummary = useMemo(
+    () => buildLeadFunnelSummary({ todayEntries, members, formatEntryTime }),
+    [todayEntries]
+  );
   const totalExposure = socialSummary.reduce((sum, item) => sum + item.exposureValue, 0);
   const submittedPercentage = Math.round((submittedEntries.length / members.length) * 100);
   const filledSocialAccounts = socialSummary.reduce((sum, item) => sum + item.accountCount, 0);
@@ -1617,25 +1685,33 @@ function Dashboard({
   const jumpToSocialData = () => {
     document.getElementById("today-social-data")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
+  const jumpToLeadFunnel = () => {
+    document.getElementById("today-lead-funnel")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
   return (
     <div className="mx-auto max-w-[1380px] space-y-5 px-4 py-6 pb-24 sm:px-7 lg:pb-14">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="m-0 font-heading text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
-          {isToday ? "今日团队进度" : `${currentMonth}月${currentDay}日 · 团队进度`}
-        </h1>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-1">
+          <h1 className="m-0 font-heading text-2xl font-semibold tracking-tight text-foreground sm:text-[26px]">
+            {isToday ? "今日团队进度" : `${currentMonth}月${currentDay}日 · 团队进度`}
+          </h1>
+          <p className="m-0 text-xs text-muted-foreground">
+            {isToday
+              ? `已收到 ${submittedEntries.length} / ${members.length} 位成员提交 · 聚焦真实推进与协作卡点`
+              : `历史日期快照 · 共 ${submittedEntries.length} 条提交记录`}
+          </p>
+        </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative inline-flex items-center">
-            <CalendarDays size={14} className="pointer-events-none absolute left-2.5 text-muted-foreground" />
-            <input
-              type="date"
-              className="coss-date-input pl-8"
-              value={selectedDate}
-              max={formatDateKey(new Date())}
-              onInput={(event) => onDateChange(event.currentTarget.value)}
-              onChange={(event) => onDateChange(event.target.value)}
-            />
-          </div>
+          <input
+            type="date"
+            aria-label="选择查看日期"
+            className="coss-date-input"
+            value={selectedDate}
+            max={formatDateKey(new Date())}
+            onInput={(event) => onDateChange(event.currentTarget.value)}
+            onChange={(event) => onDateChange(event.target.value)}
+          />
           {!currentMember.isObserver && (
             <Button onClick={() => setPage("entry")}>
               <PenLine /> 填写进度
@@ -1644,12 +1720,22 @@ function Dashboard({
         </div>
       </div>
 
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5">
+      <section className="grid grid-cols-2 gap-3.5 lg:grid-cols-3 xl:grid-cols-6">
         <StatCard
           label="已提交"
           value={submittedEntries.length}
           suffix={`/ ${members.length}`}
           note={`完成率 ${submittedPercentage}%`}
+          icon={CheckCircle2}
+          iconTone="text-brand bg-brand/10 border-brand/20"
+        />
+        <StatCard
+          label={`${isToday ? "今日" : "当天"}咨询`}
+          value={leadSummary.totals.inquiries.toLocaleString("zh-CN")}
+          suffix={`· ${leadSummary.totals.deals}单`}
+          note={`进微信 ${leadSummary.totals.wechatAdded} · ${leadSummary.filledCount}/${members.length} 已填`}
+          icon={MessageSquare}
+          onClick={jumpToLeadFunnel}
         />
         <StatCard
           label="未解决卡点"
@@ -1657,12 +1743,14 @@ function Dashboard({
           suffix="个"
           note={teamBlockerCount ? `${teamBlockerCount} 个待协助` : "暂无卡点"}
           accent={unresolvedBlockers.length > 0}
+          icon={AlertCircle}
           onClick={() => jumpToTeamProgress("有卡点")}
         />
         <StatCard
           label={`${isToday ? "今日" : "当天"}曝光`}
           value={totalExposure.toLocaleString("zh-CN")}
           note={`${filledSocialAccounts} 个账户`}
+          icon={TrendingUp}
           onClick={jumpToSocialData}
         />
         <StatCard
@@ -1670,6 +1758,7 @@ function Dashboard({
           value={todayProjectUpdateCount}
           suffix="次"
           note={todayProjectGroups.length ? `${todayProjectGroups.length} 个事项` : "暂无更新"}
+          icon={Target}
           onClick={() => setPage("longTerm")}
         />
         <Card
@@ -1680,23 +1769,28 @@ function Dashboard({
               aria-label={`${selectedWebsiteMetric ? `${formatShortDate(selectedWebsiteMetric.date)}网站访问` : "网站访问"}：PV ${selectedWebsiteMetric?.pv || 0}，UV ${selectedWebsiteMetric?.uv || 0}。查看网站趋势`}
             />
           }
-          className="col-span-2 cursor-pointer gap-1.5 p-4 text-left transition-all hover:border-foreground/20 hover:shadow-sm lg:col-span-1"
+          className="col-span-2 cursor-pointer gap-2.5 p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-foreground/18 hover:shadow-[0_6px_18px_-8px_rgba(28,25,23,0.14)] lg:col-span-1"
         >
-          <span className="truncate text-xs font-medium text-muted-foreground">
-            {websiteMetricUsesEarlierDate
-              ? `网站访问 · ${formatShortDate(selectedWebsiteMetric.date)}`
-              : "网站访问"}
-          </span>
+          <div className="flex items-center justify-between gap-2">
+            <span className="truncate text-xs font-medium text-muted-foreground">
+              {websiteMetricUsesEarlierDate
+                ? `网站访问 · ${formatShortDate(selectedWebsiteMetric.date)}`
+                : "网站访问"}
+            </span>
+            <span className="grid size-7 shrink-0 place-items-center rounded-lg border border-border/60 bg-muted/60 text-muted-foreground">
+              <BarChart3 size={14} />
+            </span>
+          </div>
           <div className="flex items-center gap-3">
             <span className="flex items-baseline gap-1">
-              <strong className="font-heading text-2xl font-bold tabular-nums text-foreground">
+              <strong className="font-heading text-[26px] leading-none font-bold tabular-nums text-foreground">
                 {formatAnalyticsNumber(selectedWebsiteMetric?.pv)}
               </strong>
               <small className="text-[11px] font-medium text-muted-foreground">PV</small>
             </span>
             <Separator orientation="vertical" className="h-4" />
             <span className="flex items-baseline gap-1">
-              <strong className="font-heading text-2xl font-bold tabular-nums text-foreground">
+              <strong className="font-heading text-[26px] leading-none font-bold tabular-nums text-foreground">
                 {formatAnalyticsNumber(selectedWebsiteMetric?.uv)}
               </strong>
               <small className="text-[11px] font-medium text-muted-foreground">UV</small>
@@ -1759,6 +1853,20 @@ function Dashboard({
           </div>
         </FramePanel>
       </Frame>
+
+      <LeadFunnelDashboard
+        leadSummary={leadSummary}
+        members={members}
+        dashboardMembers={dashboardMembers}
+        allEntries={allEntries}
+        selectedDate={selectedDate}
+        isToday={isToday}
+        openMember={openMember}
+        AvatarComponent={Avatar}
+        StatusBadgeComponent={StatusBadge}
+        getRecentDateKeys={getRecentDateKeys}
+        formatShortDate={formatShortDate}
+      />
 
       <Frame id="today-social-data" className="scroll-mt-20">
         <FrameHeader className="py-3">
@@ -1902,6 +2010,9 @@ function EntryForm({
   const [socialMetrics, setSocialMetrics] = useState(
     storedTodayEntry?.socialMetrics || {}
   );
+  const [leadFunnel, setLeadFunnel] = useState(() =>
+    normalizeLeadFunnel(storedTodayEntry)
+  );
 
   const activePlatform = socialData.find((item) => item.key === platform) || socialData[0];
   const platformAccounts = availableSocialAccounts.filter(
@@ -2015,6 +2126,7 @@ function EntryForm({
         normalizedPreviousPlanChecks.length > 0 &&
         normalizedPreviousPlanChecks.every((check) => check.status === "done"),
       socialMetrics,
+      leadFunnel: sanitizeLeadFunnelForSave(leadFunnel),
       submissionStatus,
       updatedAt: new Date().toISOString(),
       revision: Number(storedTodayEntry?.revision || 0),
@@ -2078,7 +2190,8 @@ function EntryForm({
     blockerAssigneeId ||
     tomorrowPlan.trim() ||
     Object.values(previousPlanChecks).some(Boolean) ||
-    Object.keys(socialMetrics).length > 0;
+    Object.keys(socialMetrics).length > 0 ||
+    hasLeadFunnelContent(leadFunnel);
 
   const hasSocialData = Object.keys(socialMetrics).length > 0;
   const clearSocialMetrics = () => {
@@ -2100,6 +2213,7 @@ function EntryForm({
       Object.fromEntries(pendingPreviousPlans.map((plan) => [planKey(plan), ""]))
     );
     setSocialMetrics({});
+    setLeadFunnel(createEmptyLeadFunnel());
     setShowAddMenu(false);
     setShowLongTermPicker(false);
     setValidationError("");
@@ -2169,21 +2283,24 @@ function EntryForm({
         </div>
       )}
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="m-0 font-heading text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
-          {isToday ? "填写今日进度" : `补填 ${selectedDateValue.getMonth() + 1}月${selectedDateValue.getDate()}日进度`}
-        </h1>
-        <div className="relative inline-flex w-max items-center">
-          <CalendarDays size={14} className="pointer-events-none absolute left-2.5 text-muted-foreground" />
-          <input
-            type="date"
-            className="coss-date-input pl-8"
-            value={selectedDate}
-            max={todayKey}
-            onInput={(event) => onDateChange(event.currentTarget.value || todayKey)}
-            onChange={(event) => onDateChange(event.currentTarget.value || todayKey)}
-          />
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-1">
+          <h1 className="m-0 font-heading text-2xl font-semibold tracking-tight text-foreground sm:text-[26px]">
+            {isToday ? "填写今日进度" : `补填 ${selectedDateValue.getMonth() + 1}月${selectedDateValue.getDate()}日进度`}
+          </h1>
+          <p className="m-0 text-xs text-muted-foreground">
+            记录今天真正推进的事项、关键发现与明天第一步动作
+          </p>
         </div>
+        <input
+          type="date"
+          aria-label="选择填写日期"
+          className="coss-date-input w-max"
+          value={selectedDate}
+          max={todayKey}
+          onInput={(event) => onDateChange(event.currentTarget.value || todayKey)}
+          onChange={(event) => onDateChange(event.currentTarget.value || todayKey)}
+        />
       </div>
 
       {!isToday && (
@@ -2700,6 +2817,18 @@ function EntryForm({
         </Frame>
       </div>
 
+      <LeadFunnelEntry
+        value={leadFunnel}
+        onChange={setLeadFunnel}
+        members={members}
+        currentMember={currentMember}
+        isToday={isToday}
+        onCleared={() => {
+          setClearMessage("咨询与成交数据已清空，保存后同步云端");
+          setTimeout(() => setClearMessage(""), 3000);
+        }}
+      />
+
       <div className="sticky bottom-18 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-popover/95 px-4 py-3 shadow-lg/10 backdrop-blur-md lg:bottom-4">
         <div className="flex items-center gap-2">
           {confirmClear ? (
@@ -2752,38 +2881,67 @@ function MemberLogin({ onLogin }) {
   };
 
   return (
-    <main className="grid min-h-screen bg-sidebar lg:grid-cols-[minmax(360px,0.88fr)_minmax(460px,1.12fr)]">
-      <section className="relative flex flex-col justify-between bg-neutral-950 px-7 py-9 text-neutral-100 sm:px-12 sm:py-11">
-        <div className="flex items-center gap-3">
-          <div className="grid size-9 place-items-center overflow-hidden rounded-xl bg-white p-1.5">
-            <img className="size-full object-contain" src={teamLogo} alt="" />
+    <main className="grid min-h-screen bg-sidebar lg:grid-cols-[minmax(380px,0.92fr)_minmax(460px,1.08fr)]">
+      <section className="studio-grid-bg relative flex flex-col justify-between overflow-hidden bg-[#141312] px-7 py-9 text-neutral-100 sm:px-12 sm:py-12">
+        <div className="relative z-10 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="grid size-9 place-items-center overflow-hidden rounded-xl bg-white p-1.5 shadow-sm">
+              <img className="size-full object-contain" src={teamLogo} alt="" />
+            </div>
+            <div>
+              <strong className="block font-heading text-base font-semibold tracking-tight text-white">跟进台</strong>
+              <span className="block text-[11px] text-neutral-400">Daily Momentum Studio</span>
+            </div>
           </div>
-          <strong className="font-heading text-base font-semibold tracking-tight text-white">跟进台</strong>
+          <span className="hidden items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] text-neutral-300 sm:inline-flex">
+            <span className="size-1.5 rounded-full bg-brand" />
+            团队每日工作台
+          </span>
         </div>
 
-        <div className="my-10 max-w-md space-y-3 lg:my-auto">
-          <h1 className="font-heading text-3xl font-bold tracking-tight text-white sm:text-4xl lg:leading-[1.2]">
+        <div className="relative z-10 my-12 max-w-md space-y-5 lg:my-auto">
+          <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs text-neutral-300">
+            <span className="text-brand">●</span>
+            每日 3 分钟，保持团队节奏同频
+          </div>
+          <h1 className="font-heading text-3xl font-semibold tracking-tight text-white sm:text-[40px] lg:leading-[1.18]">
             今天，事情向前走了吗？
           </h1>
           <p className="text-sm leading-relaxed text-neutral-400">
-            记录真实推进、可见结果和需要的协作。
+            用最短的记录对齐真实推进、可见结果与需要协助的卡点，让每一天的产出都清晰可追踪。
           </p>
         </div>
 
-        <div className="hidden items-center gap-2 text-xs text-neutral-500 sm:flex">
-          <span>昨天计划</span>
-          <ArrowRight size={12} />
-          <span className="text-neutral-200">今天结果</span>
-          <ArrowRight size={12} />
-          <span>明天动作</span>
+        <div className="relative z-10 hidden grid-cols-3 gap-2.5 sm:grid">
+          {[
+            { step: "01", title: "昨天计划", desc: "回看承接动作", active: false },
+            { step: "02", title: "今天结果", desc: "记录真实产出", active: true },
+            { step: "03", title: "明天动作", desc: "锁定下一步", active: false },
+          ].map((item) => (
+            <div
+              key={item.step}
+              className={cn(
+                "rounded-xl border px-3.5 py-3 backdrop-blur-sm transition-colors",
+                item.active
+                  ? "border-brand/40 bg-brand/[0.12]"
+                  : "border-white/10 bg-white/[0.03]",
+              )}
+            >
+              <span className={cn("font-mono text-[10px]", item.active ? "text-brand" : "text-neutral-500")}>
+                {item.step}
+              </span>
+              <strong className="mt-1 block text-xs font-semibold text-white">{item.title}</strong>
+              <span className="mt-0.5 block text-[11px] text-neutral-400">{item.desc}</span>
+            </div>
+          ))}
         </div>
       </section>
 
       <section className="grid place-items-center px-5 py-8 sm:px-10 lg:py-12">
-        <form className="w-full max-w-md space-y-5" onSubmit={submitName}>
-          <div className="space-y-1">
-            <h2 className="font-heading text-xl font-semibold tracking-tight text-foreground">选择你的身份</h2>
-            <p className="text-sm text-muted-foreground">输入或点击成员姓名即可进入。</p>
+        <form className="w-full max-w-[440px] space-y-6" onSubmit={submitName}>
+          <div className="space-y-1.5">
+            <h2 className="font-heading text-2xl font-semibold tracking-tight text-foreground">选择你的身份</h2>
+            <p className="text-sm text-muted-foreground">输入姓名或直接点选下方成员卡片进入今日工作台。</p>
           </div>
 
           <div className="space-y-2.5">
@@ -2811,7 +2969,7 @@ function MemberLogin({ onLogin }) {
               </p>
             )}
             <Button size="lg" type="submit" className="w-full">
-              进入 <ArrowRight />
+              进入工作台 <ArrowRight />
             </Button>
           </div>
 
@@ -2830,15 +2988,15 @@ function MemberLogin({ onLogin }) {
                         setError("");
                       }}
                       className={cn(
-                        "flex cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left transition-all",
+                        "flex cursor-pointer items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition-all",
                         selected
-                          ? "border-primary bg-primary/[0.04] ring-1 ring-primary"
-                          : "border-transparent bg-muted/30 hover:bg-accent/70",
+                          ? "border-brand/70 bg-brand/[0.06] ring-1 ring-brand/40"
+                          : "border-transparent bg-muted/40 hover:border-border hover:bg-muted/80",
                       )}
                     >
                       <Avatar member={member} small className="size-7 rounded-lg text-xs" />
                       <strong className="flex-1 truncate text-sm font-medium text-foreground">{member.name}</strong>
-                      {selected && <Check size={14} className="shrink-0 text-primary" />}
+                      {selected && <Check size={14} className="shrink-0 text-brand" />}
                     </button>
                   );
                 })}
@@ -2852,10 +3010,10 @@ function MemberLogin({ onLogin }) {
                   setError("");
                 }}
                 className={cn(
-                  "flex w-full cursor-pointer items-center gap-2.5 rounded-lg border border-dashed px-2.5 py-2 text-left transition-all",
+                  "flex w-full cursor-pointer items-center gap-2.5 rounded-xl border border-dashed px-2.5 py-2 text-left transition-all",
                   name === observerMember.name
-                    ? "border-solid border-primary bg-primary/[0.04] ring-1 ring-primary"
-                    : "bg-muted/20 hover:bg-accent/60",
+                    ? "border-solid border-brand/70 bg-brand/[0.06] ring-1 ring-brand/40"
+                    : "border-border bg-muted/25 hover:bg-muted/60",
                 )}
               >
                 <Avatar member={observerMember} small className="size-7 rounded-lg text-xs" />
@@ -2863,7 +3021,7 @@ function MemberLogin({ onLogin }) {
                   <strong className="text-sm font-medium text-foreground">{observerMember.name}</strong>
                   <small className="truncate text-xs text-muted-foreground">只读查看</small>
                 </span>
-                {name === observerMember.name && <Check size={14} className="shrink-0 text-primary" />}
+                {name === observerMember.name && <Check size={14} className="shrink-0 text-brand" />}
               </button>
             </FramePanel>
           </Frame>
@@ -4213,6 +4371,7 @@ function HistoryPage({ openMember, entries, currentMember }) {
       const account = accounts.find((item) => item.id === accountId);
       if (account) platforms.add(account.platform);
     });
+    getLeadPlatformsFromEntry(entry).forEach((platform) => platforms.add(platform));
     return [...platforms];
   };
 
@@ -4226,10 +4385,19 @@ function HistoryPage({ openMember, entries, currentMember }) {
       exposure += numberValue(metric.exposure);
       accountCount += 1;
     });
-    return accountCount
-      ? `${accountCount} 个账户 · 发布 ${posts} 条 · 曝光 ${exposure.toLocaleString("zh-CN")}`
-      : "未填写自媒体数据";
+    const leadPart = formatLeadSummaryCompact(entry);
+    const socialPart = accountCount
+      ? `${accountCount} 账户 · 发布 ${posts} · 曝光 ${exposure.toLocaleString("zh-CN")}`
+      : "";
+    return [leadPart, socialPart].filter(Boolean).join(" ｜ ") || "未填写数据";
   };
+
+  const historyPlatformOptions = [
+    ...new Set([
+      ...socialData.map((platform) => platform.name),
+      ...LEAD_SOURCE_PLATFORMS,
+    ]),
+  ];
 
   const filteredEntries = entries.filter((entry) => {
     const member = members.find((item) => String(item.id) === String(entry.memberId));
@@ -4243,6 +4411,7 @@ function HistoryPage({ openMember, entries, currentMember }) {
       entry.discovery,
       entry.blockerDescription,
       entry.tomorrowPlan,
+      getLeadSearchableText(entry, members),
     ].filter(Boolean).join(" ").toLowerCase();
     const matchesQuery = !normalizedQuery || searchableText.includes(normalizedQuery);
     const matchesMember = memberFilter === "all" || String(entry.memberId) === memberFilter;
@@ -4274,6 +4443,7 @@ function HistoryPage({ openMember, entries, currentMember }) {
     const escapeCsv = (value) => `"${String(value ?? "").replaceAll('"', '""')}"`;
     const rows = filteredEntries.map((entry) => {
       const member = members.find((item) => String(item.id) === String(entry.memberId));
+      const leadCsv = formatLeadCsvFields(entry, members);
       return [
         entry.date,
         member?.name || entry.memberName,
@@ -4283,10 +4453,14 @@ function HistoryPage({ openMember, entries, currentMember }) {
         entry.blockerDescription,
         entry.tomorrowPlan,
         getEntrySocialSummary(entry),
+        leadCsv.inquiries,
+        leadCsv.wechatAdded,
+        leadCsv.deals,
+        leadCsv.detailText,
       ].map(escapeCsv).join(",");
     });
     const csv = [
-      ["日期", "成员", "状态", "交付", "最大发现", "卡点", "明日计划", "自媒体数据"].map(escapeCsv).join(","),
+      ["日期", "成员", "状态", "交付", "最大发现", "卡点", "明日计划", "数据摘要", "今日咨询", "进入微信", "今日成交", "咨询与成交明细"].map(escapeCsv).join(","),
       ...rows,
     ].join("\n");
     downloadTextFile(
@@ -4438,6 +4612,22 @@ function HistoryPage({ openMember, entries, currentMember }) {
       `- 卡点记录：${weeklyBlockers.length} 条（未解决 ${weeklyBlockers.filter((entry) => (entry.blockerStatus || "open") !== "resolved").length} 条，已解决 ${weeklyBlockers.filter((entry) => entry.blockerStatus === "resolved").length} 条）`,
       `- 自媒体账户数据：${enabledSocialRecords.length} 条`,
       `- 自媒体总曝光/播放：${weeklyExposure.toLocaleString("zh-CN")}`,
+      (() => {
+        const totals = weeklyEntries
+          .filter((entry) => entry.submissionStatus === "submitted")
+          .reduce(
+            (acc, entry) => {
+              const s = summarizeLeadFunnel(normalizeLeadFunnel(entry));
+              return {
+                inquiries: acc.inquiries + s.inquiries,
+                wechatAdded: acc.wechatAdded + s.wechatAdded,
+                deals: acc.deals + s.deals,
+              };
+            },
+            { inquiries: 0, wechatAdded: 0, deals: 0 }
+          );
+        return `- 咨询与成交合计：咨询 ${totals.inquiries} 人 · 进入微信 ${totals.wechatAdded} 人 · 成交 ${totals.deals} 单`;
+      })(),
       "",
       "## 1. 网站数据",
       "",
@@ -4547,7 +4737,7 @@ function HistoryPage({ openMember, entries, currentMember }) {
         } else {
           lines.push("  - 无");
         }
-        lines.push("");
+        lines.push("- 咨询与成交：", ...formatLeadMarkdownLines(entry, members, cleanInline), "");
       });
     });
 
@@ -4716,7 +4906,7 @@ function HistoryPage({ openMember, entries, currentMember }) {
             <div className="relative col-span-2 sm:col-span-1 lg:min-w-32">
               <select className="coss-select" value={platformFilter} onChange={(event) => setPlatformFilter(event.target.value)}>
                 <option value="all">全部平台</option>
-                {socialData.map((platform) => <option key={platform.key} value={platform.name}>{platform.name}</option>)}
+                {historyPlatformOptions.map((platformName) => <option key={platformName} value={platformName}>{platformName}</option>)}
               </select>
               <ChevronDown size={14} className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground" />
             </div>
@@ -5009,8 +5199,20 @@ function EntryTemplateModal({ member, onClose, currentMember, onOpenBlocker }) {
               </div>
             </section>
 
-            <section className="grid grid-cols-[34px_1fr] gap-3 py-4 pb-1">
+            <section className="grid grid-cols-[34px_1fr] gap-3 py-4">
               <Badge variant="secondary" className="mt-0.5 font-mono">05</Badge>
+              <div className="min-w-0 space-y-2">
+                <label className="block text-xs font-semibold text-muted-foreground">咨询与成交</label>
+                <LeadFunnelDetail
+                  entry={entry}
+                  members={members}
+                  blankText={entry ? "当天没有填写咨询与成交数据" : blankText}
+                />
+              </div>
+            </section>
+
+            <section className="grid grid-cols-[34px_1fr] gap-3 py-4 pb-1">
+              <Badge variant="secondary" className="mt-0.5 font-mono">06</Badge>
               <div className="min-w-0 space-y-2">
                 <label className="block text-xs font-semibold text-muted-foreground">自媒体数据</label>
                 {socialRecords.length ? (
@@ -5201,6 +5403,13 @@ function MemberDrawer({ member, onClose, currentMember, onEdit, onBlockerAction 
               <Separator />
 
               <div className="space-y-2">
+                <label className="text-xs font-semibold text-muted-foreground">咨询与成交</label>
+                <LeadFunnelDetail entry={entry} members={members} compact />
+              </div>
+
+              <Separator />
+
+              <div className="space-y-2">
                 <label className="text-xs font-semibold text-muted-foreground">自媒体数据</label>
                 {socialRecords.length ? (
                   <div className="grid gap-2">
@@ -5280,6 +5489,9 @@ function ObserverEntryEditor({ entry, onClose, onSaved, currentMember }) {
   const [socialJson, setSocialJson] = useState(() =>
     JSON.stringify(entry.socialMetrics || {}, null, 2)
   );
+  const [leadFunnelJson, setLeadFunnelJson] = useState(() =>
+    JSON.stringify(normalizeLeadFunnel(entry), null, 2)
+  );
   const [error, setError] = useState("");
   const save = async (event) => {
     event.preventDefault();
@@ -5288,6 +5500,13 @@ function ObserverEntryEditor({ entry, onClose, onSaved, currentMember }) {
       socialMetrics = JSON.parse(socialJson || "{}");
     } catch {
       setError("自媒体数据不是有效的 JSON，请检查后再保存。");
+      return;
+    }
+    let parsedLeadFunnel;
+    try {
+      parsedLeadFunnel = sanitizeLeadFunnelForSave(JSON.parse(leadFunnelJson || "{}"));
+    } catch {
+      setError("咨询与成交数据不是有效的 JSON，请检查后再保存。");
       return;
     }
     const sourceItems = normalizeEntryWorkItems(entry);
@@ -5312,6 +5531,7 @@ function ObserverEntryEditor({ entry, onClose, onSaved, currentMember }) {
         content: item.content,
       })),
       socialMetrics,
+      leadFunnel: parsedLeadFunnel,
       updatedAt: new Date().toISOString(),
     };
     window.localStorage.removeItem(dailyEntryKey(entry.memberId, entry.date));
@@ -5398,6 +5618,10 @@ function ObserverEntryEditor({ entry, onClose, onSaved, currentMember }) {
               <label className="grid gap-1.5 sm:col-span-2">
                 <span className="text-xs font-medium text-muted-foreground">明天继续做什么</span>
                 <Textarea value={form.tomorrowPlan || ""} onChange={(event) => setForm({ ...form, tomorrowPlan: event.target.value })} />
+              </label>
+              <label className="grid gap-1.5 sm:col-span-2">
+                <span className="text-xs font-medium text-muted-foreground">咨询与成交数据（JSON）</span>
+                <Textarea className="font-mono text-xs" value={leadFunnelJson} onChange={(event) => setLeadFunnelJson(event.target.value)} />
               </label>
               <label className="grid gap-1.5 sm:col-span-2">
                 <span className="text-xs font-medium text-muted-foreground">自媒体数据（JSON）</span>

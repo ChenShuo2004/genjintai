@@ -8,8 +8,8 @@ export function Frame({
   return (
     <div
       className={cn(
-        "relative flex flex-col rounded-2xl bg-muted/72 p-1",
-        "*:[[data-slot=frame-panel]+[data-slot=frame-panel]]:mt-1",
+        "relative flex flex-col rounded-2xl border border-border/75 bg-muted/45 p-1.5 shadow-[0_1px_2px_rgba(28,25,23,0.03)] dark:bg-muted/35",
+        "*:[[data-slot=frame-panel]+[data-slot=frame-panel]]:mt-1.5",
         className,
       )}
       data-slot="frame"
@@ -25,7 +25,7 @@ export function FramePanel({
   return (
     <div
       className={cn(
-        "relative rounded-xl border bg-background bg-clip-padding p-5 shadow-xs/5 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-xl)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
+        "relative rounded-[calc(var(--radius-xl)+1px)] border border-border/90 bg-card bg-clip-padding p-5 shadow-[0_1px_2px_rgba(28,25,23,0.04),0_4px_12px_-4px_rgba(28,25,23,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]",
         className,
       )}
       data-slot="frame-panel"

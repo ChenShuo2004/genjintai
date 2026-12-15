@@ -22,6 +22,8 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-info: var(--info);
@@ -55,86 +57,90 @@
 }
 
 :root {
-  --accent: --alpha(var(--color-black) / 4%);
-  --accent-foreground: var(--color-neutral-800);
-  --background: var(--color-white);
-  --border: --alpha(var(--color-black) / 8%);
-  --card: var(--color-white);
-  --card-foreground: var(--color-neutral-800);
-  --destructive: var(--color-red-500);
-  --destructive-foreground: var(--color-red-700);
-  --foreground: var(--color-neutral-800);
-  --info: var(--color-blue-500);
-  --info-foreground: var(--color-blue-700);
-  --input: --alpha(var(--color-black) / 10%);
-  --muted: --alpha(var(--color-black) / 4%);
-  --muted-foreground: color-mix(in srgb, var(--color-neutral-500) 90%, var(--color-black));
-  --popover: var(--color-white);
-  --popover-foreground: var(--color-neutral-800);
-  --primary: var(--color-neutral-800);
-  --primary-foreground: var(--color-neutral-50);
-  --ring: var(--color-neutral-400);
-  --secondary: --alpha(var(--color-black) / 4%);
-  --secondary-foreground: var(--color-neutral-800);
-  --success: var(--color-emerald-500);
-  --success-foreground: var(--color-emerald-700);
-  --warning: var(--color-amber-500);
-  --warning-foreground: var(--color-amber-700);
-  --chart-1: var(--color-orange-600);
-  --chart-2: var(--color-teal-600);
-  --chart-3: var(--color-cyan-900);
-  --chart-4: var(--color-amber-400);
-  --chart-5: var(--color-amber-500);
-  --radius: 0.625rem;
-  --sidebar: var(--color-neutral-50);
-  --sidebar-accent: --alpha(var(--color-black) / 4%);
-  --sidebar-accent-foreground: var(--color-neutral-800);
-  --sidebar-border: --alpha(var(--color-black) / 6%);
-  --sidebar-foreground: color-mix(in srgb, var(--color-neutral-800) 64%, var(--sidebar));
-  --sidebar-primary: var(--color-neutral-800);
-  --sidebar-primary-foreground: var(--color-neutral-50);
-  --sidebar-ring: var(--color-neutral-400);
+  --accent: color-mix(in srgb, #1c1917 4.5%, transparent);
+  --accent-foreground: #1c1917;
+  --background: #ffffff;
+  --border: color-mix(in srgb, #1c1917 8.5%, transparent);
+  --brand: #c85a32;
+  --brand-foreground: #fffaf7;
+  --card: #ffffff;
+  --card-foreground: #1c1917;
+  --destructive: #dc4c41;
+  --destructive-foreground: #b42318;
+  --foreground: #1c1917;
+  --info: #2563eb;
+  --info-foreground: #1d4ed8;
+  --input: color-mix(in srgb, #1c1917 11%, transparent);
+  --muted: #f1efe9;
+  --muted-foreground: #6c6760;
+  --popover: #ffffff;
+  --popover-foreground: #1c1917;
+  --primary: #1c1917;
+  --primary-foreground: #faf9f6;
+  --ring: color-mix(in srgb, #c85a32 45%, #78716c);
+  --secondary: color-mix(in srgb, #1c1917 4.5%, transparent);
+  --secondary-foreground: #1c1917;
+  --success: #16a34a;
+  --success-foreground: #15803d;
+  --warning: #d97706;
+  --warning-foreground: #b45309;
+  --chart-1: #c85a32;
+  --chart-2: #0f766e;
+  --chart-3: #1d4ed8;
+  --chart-4: #d97706;
+  --chart-5: #7c3aed;
+  --radius: 0.6875rem;
+  --sidebar: #f6f5f2;
+  --sidebar-accent: color-mix(in srgb, #1c1917 4.5%, transparent);
+  --sidebar-accent-foreground: #1c1917;
+  --sidebar-border: color-mix(in srgb, #1c1917 7%, transparent);
+  --sidebar-foreground: #57534e;
+  --sidebar-primary: #1c1917;
+  --sidebar-primary-foreground: #faf9f6;
+  --sidebar-ring: #a8a29e;
 }
 
 .dark {
-  --accent: --alpha(var(--color-white) / 4%);
-  --accent-foreground: var(--color-neutral-100);
-  --background: color-mix(in srgb, var(--color-neutral-950) 95%, var(--color-white));
-  --border: --alpha(var(--color-white) / 6%);
-  --card: color-mix(in srgb, var(--background) 98%, var(--color-white));
-  --card-foreground: var(--color-neutral-100);
-  --destructive: color-mix(in srgb, var(--color-red-500) 90%, var(--color-white));
-  --destructive-foreground: var(--color-red-400);
-  --foreground: var(--color-neutral-100);
-  --info: var(--color-blue-500);
-  --info-foreground: var(--color-blue-400);
-  --input: --alpha(var(--color-white) / 8%);
-  --muted: --alpha(var(--color-white) / 4%);
-  --muted-foreground: color-mix(in srgb, var(--color-neutral-500) 90%, var(--color-white));
-  --popover: color-mix(in srgb, var(--background) 98%, var(--color-white));
-  --popover-foreground: var(--color-neutral-100);
-  --primary: var(--color-neutral-100);
-  --primary-foreground: var(--color-neutral-800);
-  --ring: var(--color-neutral-500);
-  --secondary: --alpha(var(--color-white) / 4%);
-  --secondary-foreground: var(--color-neutral-100);
-  --success: var(--color-emerald-500);
-  --success-foreground: var(--color-emerald-400);
-  --warning: var(--color-amber-500);
-  --warning-foreground: var(--color-amber-400);
-  --chart-1: var(--color-blue-700);
-  --chart-2: var(--color-emerald-500);
-  --chart-3: var(--color-amber-500);
-  --chart-4: var(--color-purple-500);
-  --chart-5: var(--color-rose-500);
-  --sidebar: color-mix(in srgb, var(--color-neutral-950) 97%, var(--color-white));
-  --sidebar-accent: --alpha(var(--color-white) / 4%);
-  --sidebar-accent-foreground: var(--color-neutral-100);
-  --sidebar-border: --alpha(var(--color-white) / 5%);
-  --sidebar-foreground: color-mix(in srgb, var(--color-neutral-100) 64%, var(--sidebar));
-  --sidebar-primary: var(--color-neutral-100);
-  --sidebar-primary-foreground: var(--color-neutral-800);
-  --sidebar-ring: var(--color-neutral-400);
+  --accent: color-mix(in srgb, #faf9f6 6%, transparent);
+  --accent-foreground: #f5f4f0;
+  --background: #141413;
+  --border: color-mix(in srgb, #faf9f6 8%, transparent);
+  --brand: #e3764d;
+  --brand-foreground: #18110e;
+  --card: #1a1918;
+  --card-foreground: #f5f4f0;
+  --destructive: #ef5b50;
+  --destructive-foreground: #fca5a5;
+  --foreground: #f5f4f0;
+  --info: #60a5fa;
+  --info-foreground: #93c5fd;
+  --input: color-mix(in srgb, #faf9f6 10%, transparent);
+  --muted: #21201e;
+  --muted-foreground: #a09a91;
+  --popover: #1d1c1b;
+  --popover-foreground: #f5f4f0;
+  --primary: #f5f4f0;
+  --primary-foreground: #141413;
+  --ring: color-mix(in srgb, #e3764d 50%, #78716c);
+  --secondary: color-mix(in srgb, #faf9f6 6%, transparent);
+  --secondary-foreground: #f5f4f0;
+  --success: #22c55e;
+  --success-foreground: #4ade80;
+  --warning: #f59e0b;
+  --warning-foreground: #fbbf24;
+  --chart-1: #e3764d;
+  --chart-2: #2dd4bf;
+  --chart-3: #60a5fa;
+  --chart-4: #fbbf24;
+  --chart-5: #a78bfa;
+  --sidebar: #0f0f0e;
+  --sidebar-accent: color-mix(in srgb, #faf9f6 5.5%, transparent);
+  --sidebar-accent-foreground: #f5f4f0;
+  --sidebar-border: color-mix(in srgb, #faf9f6 6.5%, transparent);
+  --sidebar-foreground: #a8a29e;
+  --sidebar-primary: #f5f4f0;
+  --sidebar-primary-foreground: #141413;
+  --sidebar-ring: #78716c;
 }
 
 @layer base {
@@ -145,6 +151,7 @@
     @apply bg-sidebar text-foreground font-sans antialiased;
     font-synthesis: none;
     text-rendering: optimizeLegibility;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
   code,
   kbd,
@@ -154,13 +161,25 @@
   }
 }
 
-/* Native select styled to match coss ui Input surface */
-.coss-select {
-  @apply h-9 sm:h-8 w-full appearance-none rounded-lg border border-input bg-background px-3 pr-8 text-sm text-foreground shadow-xs/5 outline-none transition-shadow focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/24 dark:bg-input/32;
-}
+@layer components {
+  /* Native select styled to match coss ui Input surface */
+  .coss-select {
+    @apply h-9 sm:h-8 w-full appearance-none rounded-lg border border-input bg-background px-3 pr-8 text-sm text-foreground shadow-xs/5 outline-none transition-all focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/20 dark:bg-input/32;
+  }
 
-.coss-date-input {
-  @apply h-9 sm:h-8 rounded-lg border border-input bg-background px-2.5 text-sm font-medium tabular-nums text-foreground shadow-xs/5 outline-none transition-shadow focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/24 dark:bg-input/32;
+  .coss-date-input {
+    @apply h-9 sm:h-8 rounded-lg border border-input bg-background px-3 text-sm font-medium tabular-nums text-foreground shadow-xs/5 outline-none transition-all hover:border-foreground/20 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/20 dark:bg-input/32;
+  }
+
+  /* Subtle architectural dot/grid background for studio hero panels */
+  .studio-grid-bg {
+    background-image:
+      radial-gradient(circle at 18% 15%, color-mix(in srgb, #c85a32 22%, transparent), transparent 48%),
+      radial-gradient(circle at 86% 82%, color-mix(in srgb, #d97706 14%, transparent), transparent 46%),
+      linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+  }
 }
 
 /* Inline clickable URL inside records */
