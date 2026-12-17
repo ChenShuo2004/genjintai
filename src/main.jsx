@@ -124,6 +124,23 @@ import {
   resolveConflict,
   subscribeToSyncState,
 } from "./syncQueue";
+import {
+  LEAD_SOURCE_PLATFORMS,
+  buildLeadFunnelSummary,
+  createEmptyLeadFunnel,
+  formatLeadCsvFields,
+  formatLeadMarkdownLines,
+  formatLeadSummaryCompact,
+  getLeadPlatformsFromEntry,
+  getLeadSearchableText,
+  hasLeadFunnelContent,
+  normalizeLeadFunnel,
+  sanitizeLeadFunnelForSave,
+  summarizeLeadFunnel,
+} from "./lead-funnel";
+import { LeadFunnelEntry } from "./components/LeadFunnelEntry";
+import { LeadFunnelDashboard } from "./components/LeadFunnelDashboard";
+import { LeadFunnelDetail } from "./components/LeadFunnelDetail";
 import "./styles.css";
 
 const members = [
@@ -789,6 +806,8 @@ const statusBadgeVariant = {
   待同步: "warning",
   同步失败: "warning",
   版本冲突: "warning",
+  已填写: "success",
+  无咨询: "secondary",
   等待反馈: "warning",
   暂停: "secondary",
   草稿: "secondary",
@@ -1709,6 +1728,10 @@ function Dashboard({
     (sum, order) => sum + getOrderTotalAmount(order),
     0
   );
+  const leadSummary = useMemo(
+    () => buildLeadFunnelSummary({ todayEntries, members, formatEntryTime }),
+    [todayEntries]
+  );
   const submittedPercentage = Math.round((submittedEntries.length / members.length) * 100);
   const todayProjectGroups = useMemo(
     () => buildTodayProjectGroups(submittedEntries, longTermItems, dashboardMembers),
@@ -1762,6 +1785,9 @@ function Dashboard({
       document.getElementById("team-progress")?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
   };
+  const jumpToLeadFunnel = () => {
+    document.getElementById("today-lead-funnel")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
   return (
     <div className="mx-auto max-w-[1380px] space-y-5 px-4 py-6 pb-24 sm:px-7 lg:pb-14">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -1789,7 +1815,7 @@ function Dashboard({
         </div>
       </div>
 
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5">
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
         <StatCard
           label="已提交"
           value={submittedEntries.length}
@@ -1803,6 +1829,13 @@ function Dashboard({
           note={teamBlockerCount ? `${teamBlockerCount} 个待协助` : "暂无卡点"}
           accent={unresolvedBlockers.length > 0}
           onClick={() => jumpToTeamProgress("有卡点")}
+        />
+        <StatCard
+          label={`${isToday ? "今日" : "当天"}咨询`}
+          value={leadSummary.totals.inquiries.toLocaleString("zh-CN")}
+          suffix={`· ${leadSummary.totals.deals}单`}
+          note={`进微信 ${leadSummary.totals.wechatAdded} · ${leadSummary.filledCount}/${members.length} 已填`}
+          onClick={jumpToLeadFunnel}
         />
         <StatCard
           label={`${isToday ? "今日" : "当天"}出单情况`}
@@ -1906,6 +1939,20 @@ function Dashboard({
           </div>
         </FramePanel>
       </Frame>
+
+      <LeadFunnelDashboard
+        leadSummary={leadSummary}
+        members={members}
+        dashboardMembers={dashboardMembers}
+        allEntries={allEntries}
+        selectedDate={selectedDate}
+        isToday={isToday}
+        openMember={openMember}
+        AvatarComponent={Avatar}
+        StatusBadgeComponent={StatusBadge}
+        getRecentDateKeys={getRecentDateKeys}
+        formatShortDate={formatShortDate}
+      />
 
       <Frame id="today-social-data" className="scroll-mt-20">
         <FrameHeader className="py-3">
@@ -2031,6 +2078,9 @@ function EntryForm({
   );
   const [orderItems, setOrderItems] = useState(() =>
     isOrderReporter ? normalizeOrderItemsForForm(initialEntry, currentMember.name) : []
+  );
+  const [leadFunnel, setLeadFunnel] = useState(() =>
+    normalizeLeadFunnel(initialEntry)
   );
   const [workItems, setWorkItems] = useState(() => normalizeEntryWorkItems(initialEntry));
   const [showAddMenu, setShowAddMenu] = useState(false);
@@ -2193,6 +2243,7 @@ function EntryForm({
         isOrderReporter && orderStatus === "yes"
           ? orderItems.map((item) => item.orderType.trim()).filter(Boolean).join("；")
           : "",
+      leadFunnel: sanitizeLeadFunnelForSave(leadFunnel),
       workItems,
       projectUpdates,
       deliveries: workItems.map((item) => item.content).filter(Boolean),
@@ -2238,6 +2289,7 @@ function EntryForm({
   }, [
     orderStatus,
     orderItems,
+    leadFunnel,
     workItems,
     discovery,
     blocker,
@@ -2302,6 +2354,7 @@ function EntryForm({
   const hasEditableContent =
     (isOrderReporter && Boolean(orderStatus)) ||
     (isOrderReporter && orderItems.length > 0) ||
+    hasLeadFunnelContent(leadFunnel) ||
     workItems.length > 0 ||
     discovery.trim() ||
     blocker !== "none" ||
@@ -2324,6 +2377,7 @@ function EntryForm({
     suppressTemporarySaveOnce.current = true;
     setOrderStatus("");
     setOrderItems([]);
+    setLeadFunnel(createEmptyLeadFunnel());
     setWorkItems([]);
     setDiscovery("");
     setBlocker("none");
@@ -3120,6 +3174,18 @@ function EntryForm({
           </FramePanel>
         </Frame>
       </div>
+
+      <LeadFunnelEntry
+        value={leadFunnel}
+        onChange={setLeadFunnel}
+        members={members}
+        currentMember={currentMember}
+        isToday={isToday}
+        onCleared={() => {
+          setClearMessage("咨询与成交数据已清空，保存后同步云端");
+          setTimeout(() => setClearMessage(""), 3000);
+        }}
+      />
 
       <div className="sticky bottom-18 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-popover/95 px-4 py-3 shadow-lg/10 backdrop-blur-md lg:bottom-4">
         <div className="flex items-center gap-2">
@@ -4644,6 +4710,7 @@ function HistoryPage({ openMember, entries, currentMember }) {
       const account = accounts.find((item) => item.id === accountId);
       if (account) platforms.add(account.platform);
     });
+    getLeadPlatformsFromEntry(entry).forEach((platform) => platforms.add(platform));
     return [...platforms];
   };
 
@@ -4674,6 +4741,7 @@ function HistoryPage({ openMember, entries, currentMember }) {
       entry.discovery,
       entry.blockerDescription,
       entry.tomorrowPlan,
+      getLeadSearchableText(entry, members),
     ].filter(Boolean).join(" ").toLowerCase();
     const matchesQuery = !normalizedQuery || searchableText.includes(normalizedQuery);
     const matchesMember = memberFilter === "all" || String(entry.memberId) === memberFilter;
@@ -4705,6 +4773,7 @@ function HistoryPage({ openMember, entries, currentMember }) {
     const escapeCsv = (value) => `"${String(value ?? "").replaceAll('"', '""')}"`;
     const rows = filteredEntries.map((entry) => {
       const member = members.find((item) => String(item.id) === String(entry.memberId));
+      const leadCsv = formatLeadCsvFields(entry, members);
       return [
         entry.date,
         member?.name || entry.memberName,
@@ -4714,10 +4783,14 @@ function HistoryPage({ openMember, entries, currentMember }) {
         entry.blockerDescription,
         entry.tomorrowPlan,
         getEntrySocialSummary(entry),
+        leadCsv.inquiries,
+        leadCsv.wechatAdded,
+        leadCsv.deals,
+        leadCsv.detail,
       ].map(escapeCsv).join(",");
     });
     const csv = [
-      ["日期", "成员", "状态", "交付", "最大发现", "卡点", "明日计划", "自媒体数据"].map(escapeCsv).join(","),
+      ["日期", "成员", "状态", "交付", "最大发现", "卡点", "明日计划", "自媒体数据", "今日咨询", "进入微信", "今日成交", "咨询与成交明细"].map(escapeCsv).join(","),
       ...rows,
     ].join("\n");
     downloadTextFile(
@@ -4794,6 +4867,16 @@ function HistoryPage({ openMember, entries, currentMember }) {
       (sum, record) => sum + numberValue(record.metric.exposure),
       0
     );
+    const weeklyLeadTotals = weeklyEntries.reduce(
+      (totals, entry) => {
+        const summary = summarizeLeadFunnel(normalizeLeadFunnel(entry));
+        totals.inquiries += summary.inquiries;
+        totals.wechatAdded += summary.wechatAdded;
+        totals.deals += summary.deals;
+        return totals;
+      },
+      { inquiries: 0, wechatAdded: 0, deals: 0 }
+    );
     const cleanInline = (value, fallback = "无") => {
       const text = String(value ?? "").trim();
       return text ? text.replace(/\r?\n+/g, " / ") : fallback;
@@ -4868,6 +4951,7 @@ function HistoryPage({ openMember, entries, currentMember }) {
       `- 卡点记录：${weeklyBlockers.length} 条（未解决 ${weeklyBlockers.filter((entry) => (entry.blockerStatus || "open") !== "resolved").length} 条，已解决 ${weeklyBlockers.filter((entry) => entry.blockerStatus === "resolved").length} 条）`,
       `- 自媒体账户数据：${enabledSocialRecords.length} 条`,
       `- 自媒体总曝光/播放：${weeklyExposure.toLocaleString("zh-CN")}`,
+      `- 咨询与成交：咨询 ${weeklyLeadTotals.inquiries} 人 · 进入微信 ${weeklyLeadTotals.wechatAdded} 人 · 成交 ${weeklyLeadTotals.deals} 单`,
       "",
       "## 1. 网站数据",
       "",
@@ -4977,6 +5061,7 @@ function HistoryPage({ openMember, entries, currentMember }) {
         } else {
           lines.push("  - 无");
         }
+        lines.push("- 咨询与成交：", ...formatLeadMarkdownLines(entry, members, cleanInline));
         lines.push("");
       });
     });
@@ -5146,7 +5231,8 @@ function HistoryPage({ openMember, entries, currentMember }) {
             <div className="relative col-span-2 sm:col-span-1 lg:min-w-32">
               <select className="coss-select" value={platformFilter} onChange={(event) => setPlatformFilter(event.target.value)}>
                 <option value="all">全部平台</option>
-                {socialData.map((platform) => <option key={platform.key} value={platform.name}>{platform.name}</option>)}
+                {[...new Set([...socialData.map((platform) => platform.name), ...LEAD_SOURCE_PLATFORMS])]
+                  .map((platform) => <option key={platform} value={platform}>{platform}</option>)}
               </select>
               <ChevronDown size={14} className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground" />
             </div>
@@ -5204,8 +5290,9 @@ function HistoryPage({ openMember, entries, currentMember }) {
                         当天推进：{getEntryDeliveryContents(entry)[0] || entry.discovery || "未填写"}
                       </strong>
                     </span>
-                    <span className="col-span-full truncate text-xs text-muted-foreground md:col-span-1">
-                      {getEntrySocialSummary(entry)}
+                    <span className="col-span-full grid min-w-0 gap-0.5 text-xs text-muted-foreground md:col-span-1">
+                      <span className="truncate">{getEntrySocialSummary(entry)}</span>
+                      <span className="truncate">{formatLeadSummaryCompact(entry)}</span>
                     </span>
                     <span className="col-start-2 row-start-1 justify-self-end md:col-start-auto md:row-start-auto md:justify-self-start">
                       <StatusBadge status={entry.submissionStatus === "submitted" ? "已提交" : "草稿"} />
@@ -5467,6 +5554,19 @@ function EntryTemplateModal({ member, onClose, currentMember, onOpenBlocker }) {
                 )}
               </div>
             </section>
+
+            <section className="grid grid-cols-[34px_1fr] gap-3 py-4 pb-1">
+              <Badge variant="secondary" className="mt-0.5 font-mono">06</Badge>
+              <div className="min-w-0 space-y-2">
+                <label className="block text-xs font-semibold text-muted-foreground">咨询与成交</label>
+                <LeadFunnelDetail
+                  entry={entry}
+                  members={members}
+                  compact
+                  blankText={entry ? "当天没有填写咨询与成交数据" : blankText}
+                />
+              </div>
+            </section>
           </div>
         </DialogPanel>
       </DialogPopup>
@@ -5628,6 +5728,11 @@ function MemberDrawer({ member, onClose, currentMember, onEdit, onBlockerAction 
                 <p className="m-0 text-sm leading-relaxed text-foreground">{entry.tomorrowPlan || "未填写"}</p>
               </div>
 
+              <div className="space-y-2">
+                <label className="text-xs font-semibold text-muted-foreground">咨询与成交</label>
+                <LeadFunnelDetail entry={entry} members={members} compact />
+              </div>
+
               <Separator />
 
               <div className="space-y-2">
@@ -5710,6 +5815,9 @@ function ObserverEntryEditor({ entry, onClose, onSaved, currentMember }) {
   const [socialJson, setSocialJson] = useState(() =>
     JSON.stringify(entry.socialMetrics || {}, null, 2)
   );
+  const [leadFunnelJson, setLeadFunnelJson] = useState(() =>
+    JSON.stringify(normalizeLeadFunnel(entry), null, 2)
+  );
   const [error, setError] = useState("");
   const save = async (event) => {
     event.preventDefault();
@@ -5718,6 +5826,13 @@ function ObserverEntryEditor({ entry, onClose, onSaved, currentMember }) {
       socialMetrics = JSON.parse(socialJson || "{}");
     } catch {
       setError("自媒体数据不是有效的 JSON，请检查后再保存。");
+      return;
+    }
+    let parsedLeadFunnel;
+    try {
+      parsedLeadFunnel = sanitizeLeadFunnelForSave(JSON.parse(leadFunnelJson || "{}"));
+    } catch {
+      setError("咨询与成交数据不是有效的 JSON，请检查后再保存。");
       return;
     }
     const sourceItems = normalizeEntryWorkItems(entry);
@@ -5742,6 +5857,7 @@ function ObserverEntryEditor({ entry, onClose, onSaved, currentMember }) {
         content: item.content,
       })),
       socialMetrics,
+      leadFunnel: parsedLeadFunnel,
       updatedAt: new Date().toISOString(),
     };
     window.localStorage.removeItem(dailyEntryKey(entry.memberId, entry.date));
@@ -5832,6 +5948,10 @@ function ObserverEntryEditor({ entry, onClose, onSaved, currentMember }) {
               <label className="grid gap-1.5 sm:col-span-2">
                 <span className="text-xs font-medium text-muted-foreground">自媒体数据（JSON）</span>
                 <Textarea className="font-mono text-xs" value={socialJson} onChange={(event) => setSocialJson(event.target.value)} />
+              </label>
+              <label className="grid gap-1.5 sm:col-span-2">
+                <span className="text-xs font-medium text-muted-foreground">咨询与成交数据（JSON）</span>
+                <Textarea className="font-mono text-xs" value={leadFunnelJson} onChange={(event) => setLeadFunnelJson(event.target.value)} />
               </label>
             </div>
           </DialogPanel>
