@@ -40,7 +40,7 @@ const REVIEW_WEBHOOK_SECRET = Deno.env.get("FEISHU_REVIEW_WEBHOOK_SECRET") || ""
 const CRON_SECRET = Deno.env.get("CRON_SECRET") || "";
 
 type ReminderMode = "fill" | "review";
-type MonitorType = "fill_followup" | "review";
+type MonitorType = "fill_followup" | "review" | "fill_final" | "review_update";
 type Member = { id: string; name: string; participates_in_daily?: boolean };
 type Link = { member_id: string; feishu_open_id: string; feishu_name: string };
 type OrderRecord = {
@@ -312,6 +312,8 @@ const buildCard = ({
   mode,
   isTest,
   isFollowup,
+  isLateFollowup,
+  isReviewUpdate,
   date,
   submitted,
   participants,
@@ -326,6 +328,8 @@ const buildCard = ({
   mode: ReminderMode;
   isTest?: boolean;
   isFollowup?: boolean;
+  isLateFollowup?: boolean;
+  isReviewUpdate?: boolean;
   date: string;
   submitted: number;
   participants: number;
@@ -434,7 +438,7 @@ const buildCard = ({
         template: "green",
         title: {
           tag: "plain_text",
-          content: `${isTest ? "【测试】" : ""}跟进台｜${date} 今日回看`,
+          content: `${isTest ? "【测试】" : ""}跟进台｜${date} 今日回看${isReviewUpdate ? "（22:29 更新）" : ""}`,
         },
       },
       body: {
@@ -487,7 +491,9 @@ const buildCard = ({
           {
             tag: "markdown",
             content: isTest
-              ? "测试消息 · 不影响今天 22:08 正式提醒"
+              ? `测试消息 · 不影响今天 ${isReviewUpdate ? "22:29 更新回看" : "22:08 正式提醒"}`
+              : isReviewUpdate
+              ? "22:13 发现仍有成员未填写后，于 22:29 发送更新回看"
               : "每天 22:08 发送到火华与思考中的回看群",
             text_size: "notation",
             margin: "12px 0px 0px 0px",
@@ -503,7 +509,7 @@ const buildCard = ({
       template: "orange",
       title: {
         tag: "plain_text",
-        content: `跟进台｜${date} ${isFollowup ? "21:55 补填提醒" : "填写提醒"}`,
+        content: `跟进台｜${date} ${isLateFollowup ? "22:15 再次补填提醒" : isFollowup ? "21:55 补填提醒" : "填写提醒"}`,
       },
     },
     elements: [
@@ -576,6 +582,8 @@ Deno.serve(async (request) => {
     force?: boolean;
     test?: boolean;
     followup?: boolean;
+    lateFollowup?: boolean;
+    reviewUpdate?: boolean;
     date?: string;
     action?: "validate" | "activate";
   } = {};
@@ -591,13 +599,29 @@ Deno.serve(async (request) => {
   if (body.followup && mode !== "fill") {
     return json({ error: "followup 仅支持填写提醒" }, 400);
   }
-  if (mode === "monitor" && body.monitorType !== "fill_followup" && body.monitorType !== "review") {
-    return json({ error: "monitorType 必须是 fill_followup 或 review" }, 400);
+  if (body.lateFollowup && mode !== "fill") {
+    return json({ error: "lateFollowup 仅支持填写提醒" }, 400);
+  }
+  if (body.reviewUpdate && mode !== "review") {
+    return json({ error: "reviewUpdate 仅支持总结回看" }, 400);
+  }
+  if (
+    mode === "monitor" &&
+    body.monitorType !== "fill_followup" &&
+    body.monitorType !== "review" &&
+    body.monitorType !== "fill_final" &&
+    body.monitorType !== "review_update"
+  ) {
+    return json({ error: "monitorType 必须是 fill_followup、review、fill_final 或 review_update" }, 400);
   }
   const reminderType = mode === "monitor"
     ? body.monitorType as MonitorType
+    : mode === "fill" && body.lateFollowup
+    ? "fill_final"
     : mode === "fill" && body.followup
     ? "fill_followup"
+    : mode === "review" && body.reviewUpdate
+    ? "review_update"
     : mode;
   if (
     body.date &&
@@ -622,7 +646,7 @@ Deno.serve(async (request) => {
 
   if (mode === "monitor") {
     const monitoredType = body.monitorType as MonitorType;
-    const expectedStatuses = monitoredType === "fill_followup" ? ["sent", "skipped"] : ["sent"];
+    const expectedStatuses = monitoredType === "review" ? ["sent"] : ["sent", "skipped"];
     let delivery: Record<string, any> | null = null;
     let alertRecord: Record<string, any> | null = null;
     let ownerLink: Record<string, any> | null = null;
@@ -663,8 +687,62 @@ Deno.serve(async (request) => {
       }
     }
 
-    if (delivery && expectedStatuses.includes(String(delivery.status))) {
-      return json({ ok: true, healthy: true, date, monitoredType, delivery });
+    let reviewFollowupCheck: Record<string, unknown> | null = null;
+    let reviewFollowupCheckError = "";
+    if (monitoredType === "review") {
+      try {
+        const sourceData = await loadReminderSourceData(supabase, date);
+        const participants = (sourceData.memberRows || []).filter(
+          (member) => member.participates_in_daily,
+        ) as Member[];
+        const submittedIds = new Set(
+          (sourceData.entryRows || [])
+            .filter((row) =>
+              row.submission_status === "submitted" || row.payload?.submissionStatus === "submitted"
+            )
+            .map((row) => String(row.member_id)),
+        );
+        const unsubmittedMembers = participants.filter(
+          (member) => !submittedIds.has(String(member.id)),
+        );
+        reviewFollowupCheck = {
+          checkedAt: new Date().toISOString(),
+          participants: participants.length,
+          submitted: participants.length - unsubmittedMembers.length,
+          unsubmitted: unsubmittedMembers.map((member) => member.name),
+          shouldSendLateFollowup: unsubmittedMembers.length > 0,
+        };
+        if (!body.dryRun) {
+          const { error: checkSaveError } = await supabase
+            .from("feishu_reminder_deliveries")
+            .upsert({
+              reminder_date: date,
+              reminder_type: "review_followup_check",
+              chat_id: "system-check",
+              message_id: null,
+              status: unsubmittedMembers.length > 0 ? "sent" : "skipped",
+              summary: reviewFollowupCheck,
+              error_message: null,
+              sent_at: new Date().toISOString(),
+            }, { onConflict: "reminder_date,reminder_type,chat_id" });
+          if (checkSaveError) throw checkSaveError;
+        }
+      } catch (error) {
+        reviewFollowupCheckError = error instanceof Error ? error.message : String(error);
+      }
+    }
+
+    const deliveryHealthy = Boolean(delivery && expectedStatuses.includes(String(delivery.status)));
+    const followupCheckHealthy = monitoredType !== "review" || !reviewFollowupCheckError;
+    if (deliveryHealthy && followupCheckHealthy) {
+      return json({
+        ok: true,
+        healthy: true,
+        date,
+        monitoredType,
+        delivery,
+        reviewFollowupCheck,
+      });
     }
     if (alertRecord?.status === "sent") {
       return json({ ok: true, healthy: false, skipped: "alert_already_sent", date, monitoredType });
@@ -677,7 +755,8 @@ Deno.serve(async (request) => {
         wouldAlert: true,
         date,
         monitoredType,
-        failure: delivery?.error_message || "missing_completion_record",
+        failure: reviewFollowupCheckError || delivery?.error_message || "missing_completion_record",
+        reviewFollowupCheck,
       });
     }
 
@@ -689,9 +768,14 @@ Deno.serve(async (request) => {
         : "火华";
       const taskLabel = monitoredType === "fill_followup"
         ? "21:55 补填轮询"
-        : "22:08 总结回看";
-      const failureDetail = delivery?.error_message
-        ? `\n失败原因：${escapeMarkdown(delivery.error_message)}`
+        : monitoredType === "fill_final"
+        ? "22:15 再次补填提醒"
+        : monitoredType === "review_update"
+        ? "22:29 更新回看"
+        : "22:08 总结回看与 22:13 未填写巡检";
+      const taskError = reviewFollowupCheckError || delivery?.error_message || "";
+      const failureDetail = taskError
+        ? `\n失败原因：${escapeMarkdown(taskError)}`
         : "\n系统没有检测到正常完成记录，请检查定时任务与函数日志。";
       const alertCard = {
         config: { wide_screen_mode: true },
@@ -744,7 +828,7 @@ Deno.serve(async (request) => {
           monitored_type: monitoredType,
           status: "sent",
           message_id: result.data?.message_id || null,
-          error_message: delivery?.error_message || null,
+          error_message: taskError || null,
           sent_at: new Date().toISOString(),
         }, { onConflict: "reminder_date,monitored_type" });
       if (saveAlertError) throw saveAlertError;
@@ -935,10 +1019,30 @@ Deno.serve(async (request) => {
     linkedMembers: links.length,
     syncWarning: syncWarning || null,
   };
+  let lateFlowGate: Record<string, any> | null = null;
+  const isConditionalLateFlow = Boolean(body.lateFollowup || body.reviewUpdate);
+  if (isConditionalLateFlow && !body.force && !body.test) {
+    const { data: gateData, error: gateError } = await supabase
+      .from("feishu_reminder_deliveries")
+      .select("status,summary,sent_at")
+      .eq("reminder_date", date)
+      .eq("reminder_type", "review_followup_check")
+      .eq("chat_id", "system-check")
+      .maybeSingle();
+    if (gateError) {
+      return json({ error: `读取 22:13 未填写巡检结果失败：${gateError.message}`, summary }, 500);
+    }
+    lateFlowGate = gateData;
+  }
+  const lateFlowGateOpen = !isConditionalLateFlow || Boolean(
+    body.force || body.test || lateFlowGate?.status === "sent",
+  );
   const card = buildCard({
     mode,
     isTest: body.test,
-    isFollowup: Boolean(body.followup),
+    isFollowup: Boolean(body.followup || body.lateFollowup),
+    isLateFollowup: Boolean(body.lateFollowup),
+    isReviewUpdate: Boolean(body.reviewUpdate),
     date,
     submitted: submittedEntries.length,
     participants: members.length,
@@ -954,7 +1058,10 @@ Deno.serve(async (request) => {
     return json({
       ok: true,
       dryRun: true,
-      wouldSkip: mode === "fill" && body.followup && unsubmitted.length === 0,
+      wouldSkip:
+        !lateFlowGateOpen ||
+        (mode === "fill" && Boolean(body.followup || body.lateFollowup) && unsubmitted.length === 0),
+      lateFlowGate,
       summary,
       card,
     });
@@ -993,6 +1100,9 @@ Deno.serve(async (request) => {
         "每天 21:00 Asia/Shanghai：群内填写提醒",
         "每天 21:55 Asia/Shanghai：仅艾特仍未提交的成员",
         "每天 22:08 Asia/Shanghai：自定义机器人发送到独立回看群",
+        "每天 22:13 Asia/Shanghai：检查 22:08 回看并记录仍未填写成员",
+        "每天 22:15 Asia/Shanghai：仅在 22:13 仍有人未填时再次艾特",
+        "每天 22:29 Asia/Shanghai：仅在 22:13 仍有人未填时发送更新回看",
       ],
       targetChatName: CHAT_NAME,
       targetChatId,
@@ -1007,7 +1117,24 @@ Deno.serve(async (request) => {
       summary,
     }, 503);
   }
-  if (mode === "fill" && body.followup && unsubmitted.length === 0) {
+  if (!lateFlowGateOpen) {
+    const conditionalChatId = body.reviewUpdate ? "review-webhook" : targetChatId;
+    const { error: skippedError } = await supabase.from("feishu_reminder_deliveries").upsert({
+      reminder_date: date,
+      reminder_type: reminderType,
+      chat_id: conditionalChatId,
+      message_id: null,
+      status: "skipped",
+      summary: { ...summary, skipReason: "no_unsubmitted_at_2213" },
+      error_message: null,
+      sent_at: new Date().toISOString(),
+    }, { onConflict: "reminder_date,reminder_type,chat_id" });
+    if (skippedError) {
+      return json({ error: `保存条件任务跳过结果失败：${skippedError.message}`, summary }, 500);
+    }
+    return json({ ok: true, skipped: "no_unsubmitted_at_2213", summary, results: [] });
+  }
+  if (mode === "fill" && Boolean(body.followup || body.lateFollowup) && unsubmitted.length === 0) {
     const { error: skippedError } = await supabase.from("feishu_reminder_deliveries").upsert({
       reminder_date: date,
       reminder_type: reminderType,
@@ -1028,7 +1155,7 @@ Deno.serve(async (request) => {
     : [{
         member_id: "review-group",
         feishu_open_id: "review-webhook",
-        feishu_name: "22:08 回看群",
+        feishu_name: body.reviewUpdate ? "22:29 更新回看群" : "22:08 回看群",
       }];
   const token = mode === "fill" ? await getTenantToken() : "";
   const results: Array<Record<string, unknown>> = [];
