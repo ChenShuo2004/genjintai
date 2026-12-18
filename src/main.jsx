@@ -154,17 +154,19 @@ const members = [
   { id: 8, name: "清源", initials: "清", color: "#989b97" },
 ];
 
-const ORDER_REPORTER_NAMES = new Set(["清源", "陈硕"]);
+const TEAM_ORDER_REPORTER_NAMES = new Set(["清源", "小昌"]);
+const ORDER_REPORTER_NAMES = new Set([...TEAM_ORDER_REPORTER_NAMES, "陈硕"]);
 const ORDER_DELIVERY_CYCLES = ["1天", "2天", "3-7天", "7天以上"];
 const ORDER_AMOUNT_MODE_TOTAL = "total";
 const canReportOrders = (memberName) => ORDER_REPORTER_NAMES.has(String(memberName || ""));
+const isTeamOrderReporter = (memberName) => TEAM_ORDER_REPORTER_NAMES.has(String(memberName || ""));
 const createBlankOrderItem = (sellerName = "", amountMode = ORDER_AMOUNT_MODE_TOTAL) => ({
   id: `order-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
   sellerName,
   quantity: "1",
   orderType: "",
   amount: "",
-  amountMode: ORDER_AMOUNT_MODE_TOTAL,
+  amountMode,
   deliveryCycle: "",
 });
 const normalizeOrderItemsForForm = (entry, reporterName) => {
@@ -172,7 +174,7 @@ const normalizeOrderItemsForForm = (entry, reporterName) => {
     return entry.orderItems.map((item, index) => {
       const quantity = Math.max(1, Math.trunc(numberValue(item.quantity) || 1));
       const storedAmount = Math.max(0, numberValue(item.amount));
-      const normalizedAmount = reporterName === "清源"
+      const normalizedAmount = isTeamOrderReporter(reporterName)
         ? item.amountMode === ORDER_AMOUNT_MODE_TOTAL
           ? storedAmount
           : storedAmount * quantity
@@ -185,7 +187,7 @@ const normalizeOrderItemsForForm = (entry, reporterName) => {
         quantity: String(quantity),
         orderType: String(item.orderType || ""),
         amount: item.amount === 0 || item.amount ? String(normalizedAmount) : "",
-        amountMode: reporterName === "清源" ? ORDER_AMOUNT_MODE_TOTAL : "unit",
+        amountMode: isTeamOrderReporter(reporterName) ? ORDER_AMOUNT_MODE_TOTAL : "unit",
         deliveryCycle: String(item.deliveryCycle || ""),
       };
     });
@@ -195,7 +197,7 @@ const normalizeOrderItemsForForm = (entry, reporterName) => {
   return [{
     ...createBlankOrderItem(
       reporterName === "陈硕" ? "陈硕" : "",
-      reporterName === "清源" ? ORDER_AMOUNT_MODE_TOTAL : "unit",
+      isTeamOrderReporter(reporterName) ? ORDER_AMOUNT_MODE_TOTAL : "unit",
     ),
     quantity: String(legacyCount),
     orderType: String(entry?.orderSummary || ""),
@@ -2183,7 +2185,7 @@ function EntryForm({
       ...current,
       createBlankOrderItem(
         currentMember.name === "陈硕" ? "陈硕" : "",
-        currentMember.name === "清源" ? ORDER_AMOUNT_MODE_TOTAL : "unit",
+        isTeamOrderReporter(currentMember.name) ? ORDER_AMOUNT_MODE_TOTAL : "unit",
       ),
     ]);
   };
@@ -2231,7 +2233,7 @@ function EntryForm({
               quantity: Math.max(1, Math.trunc(Number(item.quantity) || 1)),
               orderType: item.orderType.trim(),
               amount: Number(item.amount || 0),
-              amountMode: currentMember.name === "清源" ? ORDER_AMOUNT_MODE_TOTAL : "unit",
+              amountMode: isTeamOrderReporter(currentMember.name) ? ORDER_AMOUNT_MODE_TOTAL : "unit",
               deliveryCycle: item.deliveryCycle,
             }))
           : [],
@@ -2596,10 +2598,10 @@ function EntryForm({
           <FrameHeader className="flex-row items-start justify-between gap-3 py-3">
             <div className="space-y-1">
               <FrameTitle>
-                {currentMember.name === "清源" ? "团队订单登记" : "独立订单登记"}
+                {isTeamOrderReporter(currentMember.name) ? "团队订单登记" : "独立订单登记"}
               </FrameTitle>
               <FrameDescription>
-                {currentMember.name === "清源"
+                {isTeamOrderReporter(currentMember.name)
                   ? "统一登记团队订单；相同类型可合并成一行，金额填写这一行订单的总价，不需要再算单价。"
                   : "这里只登记陈硕自己渠道产生的订单，不计入清源的团队登记。"}
               </FrameDescription>
@@ -2618,7 +2620,7 @@ function EntryForm({
                     setOrderItems([
                       createBlankOrderItem(
                         currentMember.name === "陈硕" ? "陈硕" : "",
-                        currentMember.name === "清源" ? ORDER_AMOUNT_MODE_TOTAL : "unit",
+                        isTeamOrderReporter(currentMember.name) ? ORDER_AMOUNT_MODE_TOTAL : "unit",
                       ),
                     ]);
                   }
@@ -2662,7 +2664,7 @@ function EntryForm({
                         <label className="block text-sm font-medium text-foreground">
                           出单人 <span className="text-destructive">*</span>
                         </label>
-                        {currentMember.name === "清源" ? (
+                        {isTeamOrderReporter(currentMember.name) ? (
                           <select
                             className="coss-date-input w-full"
                             value={item.sellerName}
@@ -2711,7 +2713,7 @@ function EntryForm({
                       </div>
                       <div className="space-y-2">
                         <label className="block text-sm font-medium text-foreground">
-                          {currentMember.name === "清源" ? "订单总价" : "单笔金额"} <span className="text-destructive">*</span>
+                          {isTeamOrderReporter(currentMember.name) ? "订单总价" : "单笔金额"} <span className="text-destructive">*</span>
                         </label>
                         <div className="relative">
                           <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">¥</span>
@@ -2724,7 +2726,7 @@ function EntryForm({
                             value={item.amount}
                             onChange={(event) => updateOrderItem(item.id, "amount", event.target.value)}
                             placeholder="0.00"
-                            aria-label={`订单 ${index + 1} ${currentMember.name === "清源" ? "总价" : "单笔金额"}`}
+                            aria-label={`订单 ${index + 1} ${isTeamOrderReporter(currentMember.name) ? "总价" : "单笔金额"}`}
                           />
                         </div>
                       </div>

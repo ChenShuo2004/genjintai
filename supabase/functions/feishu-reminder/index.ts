@@ -54,7 +54,7 @@ type OrderRecord = {
   deliveryCycle: string;
   legacy?: boolean;
 };
-const ORDER_REPORTER_NAMES = new Set(["清源", "陈硕"]);
+const ORDER_REPORTER_NAMES = new Set(["清源", "小昌", "陈硕"]);
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
