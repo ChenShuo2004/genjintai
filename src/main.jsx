@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import teamLogo from "./assets/team-logo.png";
+import ReviewCalendar from "./components/ReviewCalendar";
 import { deriveBlockerLifecycle } from "./blocker-state.js";
 import {
   AlertCircle,
@@ -850,6 +851,7 @@ function Sidebar({ page, setPage, mobileOpen, setMobileOpen, currentMember, onSw
     { id: "socialAccounts", label: "自媒体账户", icon: Link2 },
     { id: "websiteAnalytics", label: "网站数据", icon: BarChart3 },
     { id: "history", label: "历史记录", icon: History },
+    { id: "reviews", label: "四天复盘", icon: CalendarDays },
     { id: "recycle", label: "回收站", icon: Trash2 },
   ].filter((item) => !(currentMember.isObserver && item.id === "entry"));
   const progressPercent = Math.round((submittedCount / members.length) * 100);
@@ -967,6 +969,7 @@ function MobileNavigation({ page, setPage, currentMember }) {
         { id: "socialAccounts", label: "账户", icon: Link2 },
         { id: "websiteAnalytics", label: "网站", icon: BarChart3 },
         { id: "history", label: "记录", icon: History },
+        { id: "reviews", label: "复盘", icon: CalendarDays },
         { id: "recycle", label: "回收站", icon: Trash2 },
       ]
     : [
@@ -976,10 +979,11 @@ function MobileNavigation({ page, setPage, currentMember }) {
         { id: "socialAccounts", label: "账户", icon: Link2 },
         { id: "websiteAnalytics", label: "网站", icon: BarChart3 },
         { id: "history", label: "记录", icon: History },
+        { id: "reviews", label: "复盘", icon: CalendarDays },
       ];
   return (
     <nav
-      className="fixed inset-x-2.5 bottom-2 z-40 grid grid-cols-6 gap-0.5 rounded-2xl border bg-popover/95 p-1.5 shadow-lg/10 backdrop-blur-md lg:hidden"
+      className="fixed inset-x-2.5 bottom-2 z-40 flex gap-0.5 overflow-x-auto rounded-2xl border bg-popover/95 p-1.5 shadow-lg/10 backdrop-blur-md lg:hidden"
       style={{ bottom: "max(8px, env(safe-area-inset-bottom))" }}
       aria-label="手机端主导航"
     >
@@ -991,7 +995,7 @@ function MobileNavigation({ page, setPage, currentMember }) {
             key={item.id}
             type="button"
             className={cn(
-              "flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-medium transition-colors",
+              "flex min-h-12 min-w-14 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-medium transition-colors",
               active
                 ? "bg-primary text-primary-foreground shadow-xs"
                 : "text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -1032,6 +1036,7 @@ function Topbar({
     dashboard: "今日总览",
     entry: "填写进度",
     history: "历史记录",
+    reviews: "四天复盘",
     longTerm: "长期事项",
     socialAccounts: "自媒体账户",
     websiteAnalytics: "网站数据",
@@ -6697,6 +6702,7 @@ function App() {
             onEntryChange={() => setEntryRevision((current) => current + 1)}
           />
         )}
+        {page === "reviews" && <ReviewCalendar currentMember={currentMember} members={members} />}
         {page === "history" && (
           <HistoryPage
             openMember={setDrawerMember}
