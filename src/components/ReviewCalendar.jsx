@@ -1,66 +1,93 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Download, CalendarDays } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Download, Trash2 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../supabase';
 
-const keyFor = (memberId) => `genjintai-local-reviews-v1-${memberId}`;
-const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
-const readLocal = (id) => { try { const x = JSON.parse(localStorage.getItem(keyFor(id)) || '{}'); return x && typeof x === 'object' ? x : {}; } catch { return {}; } };
-const safeName = (s) => String(s || '').replace(/[\\/:*?"<>|]/g, '-');
-const monthKey = (d) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
-const download = (name, text) => { const u = URL.createObjectURL(new Blob(['\ufeff',text], {type:'text/markdown;charset=utf-8'})); const a = document.createElement('a'); a.href=u; a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(u),1000); };
+const keyFor = id => `genjintai-local-reviews-v1-${id}`;
+const today = () => { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+const readLocal = id => { try { const x=JSON.parse(localStorage.getItem(keyFor(id))||'{}'); return x && typeof x==='object' && !Array.isArray(x) ? x : {}; } catch { return {}; } };
+const safeName = s => String(s||'').replace(/[\\/:*?"<>|]/g,'-');
+const monthKey = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+const download = (name,text) => { const url=URL.createObjectURL(new Blob(['\ufeff',text],{type:'text/markdown;charset=utf-8'})); const a=document.createElement('a'); a.href=url; a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000); };
 
-export default function ReviewCalendar({ currentMember, members }) {
-  const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(),d.getMonth(),1); });
-  const [events, setEvents] = useState([]);
-  const [local, setLocal] = useState(() => readLocal(currentMember.id));
-  const [date, setDate] = useState(today);
-  const [body, setBody] = useState('');
-  const [status, setStatus] = useState('');
-  const [busy, setBusy] = useState(false);
-  const isObserver = Boolean(currentMember.isObserver);
-  const year = month.getFullYear(), monthIndex = month.getMonth();
-  const first = new Date(year, monthIndex, 1).getDay();
-  const days = new Date(year, monthIndex + 1, 0).getDate();
-  const cells = Array.from({length:Math.ceil((first+days)/7)*7},(_,i)=>i-first+1);
-  const visibleEvents = useMemo(() => events.filter(e => isObserver || String(e.member_id)===String(currentMember.id)),[events,isObserver,currentMember.id]);
-  const byDate = useMemo(() => { const map = new Map(); visibleEvents.forEach(e => map.set(e.review_date, [...(map.get(e.review_date)||[]), e])); return map; },[visibleEvents]);
-  const localDates = Object.keys(local).sort();
-  const selectedEvent = visibleEvents.some(e => e.review_date===date && String(e.member_id)===String(currentMember.id));
-  const loadEvents = async () => {
-    if (!isSupabaseConfigured) { setStatus('云端未配置，暂时无法登记复盘日期。'); return; }
-    const from = `${monthKey(month)}-01`, to = `${monthKey(new Date(year,monthIndex+1,1))}-01`;
-    let q = supabase.from('review_checkins').select('member_id,review_date,created_at').gte('review_date',from).lt('review_date',to).order('review_date');
-    if (!isObserver) q = q.eq('member_id',String(currentMember.id));
-    const {data,error} = await q;
-    if (error) setStatus(`日历加载失败：${error.message}`); else setEvents(data||[]);
+export default function ReviewCalendar({currentMember,members}) {
+  const [month,setMonth]=useState(()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),1)});
+  const [checkins,setCheckins]=useState([]);
+  const [schedules,setSchedules]=useState([]);
+  const [upcoming,setUpcoming]=useState([]);
+  const [cadence,setCadence]=useState(0);
+  const [local,setLocal]=useState(()=>readLocal(currentMember.id));
+  const [date,setDate]=useState(today);
+  const [body,setBody]=useState('');
+  const [selected,setSelected]=useState([]);
+  const [status,setStatus]=useState('');
+  const [busy,setBusy]=useState(false);
+  const isObserver=Boolean(currentMember.isObserver);
+  const year=month.getFullYear(), monthIndex=month.getMonth();
+  const first=new Date(year,monthIndex,1).getDay();
+  const days=new Date(year,monthIndex+1,0).getDate();
+  const cells=Array.from({length:Math.ceil((first+days)/7)*7},(_,i)=>i-first+1);
+  const myId=String(currentMember.id);
+  const visibleCheckins=useMemo(()=>checkins.filter(e=>isObserver||String(e.member_id)===myId),[checkins,isObserver,myId]);
+  const visibleSchedules=useMemo(()=>schedules.filter(e=>isObserver||String(e.member_id)===myId),[schedules,isObserver,myId]);
+  const byDate=useMemo(()=>{const map=new Map(); for(const e of visibleSchedules)map.set(e.review_date,[...(map.get(e.review_date)||[]),{...e,scheduled:true}]); for(const e of visibleCheckins){const list=map.get(e.review_date)||[];if(!list.some(x=>String(x.member_id)===String(e.member_id)))list.push(e);map.set(e.review_date,list)} return map},[visibleCheckins,visibleSchedules]);
+  const localDates=Object.keys(local).filter(d=>typeof local[d]==='string'&&local[d].trim()).sort();
+  const selectedCheckin=visibleCheckins.some(e=>e.review_date===date&&String(e.member_id)===myId);
+  const selectedSchedule=visibleSchedules.some(e=>e.review_date===date&&String(e.member_id)===myId);
+  const mySchedules=upcoming;
+  const isChecked=(memberId,d)=>visibleCheckins.some(e=>String(e.member_id)===String(memberId)&&e.review_date===d);
+  const loadCloud=async()=>{
+    if(!isSupabaseConfigured){setStatus('云端未配置，暂时无法读取日历。');return}
+    const from=`${monthKey(month)}-01`,to=`${monthKey(new Date(year,monthIndex+1,1))}-01`;
+    let cq=supabase.from('review_checkins').select('member_id,review_date').gte('review_date',from).lt('review_date',to);
+    let sq=supabase.from('review_schedules').select('member_id,review_date').gte('review_date',from).lt('review_date',to);
+    if(!isObserver){cq=cq.eq('member_id',myId);sq=sq.eq('member_id',myId)}
+    const [c,s]=await Promise.all([cq,sq]);
+    if(c.error||s.error){setStatus(`日历加载失败：${(c.error||s.error).message}`);return}
+    setCheckins(c.data||[]);setSchedules(s.data||[]);
+    if(!isObserver){const {data:future,error:futureError}=await supabase.from('review_schedules').select('member_id,review_date').eq('member_id',myId).gte('review_date',today()).order('review_date').limit(100);if(futureError)setStatus(`排期加载失败：${futureError.message}`);else setUpcoming(future||[])}
   };
-  useEffect(() => { loadEvents(); }, [year,monthIndex,currentMember.id]);
-  useEffect(() => { setLocal(readLocal(currentMember.id)); },[currentMember.id]);
-  useEffect(() => { setBody(local[date] || ''); },[date,currentMember.id,local]);
-  const saveLocal = () => {
-    if (!body.trim()) { setStatus('请先粘贴复盘正文。'); return; }
-    const next = {...local,[date]:body};
-    try { localStorage.setItem(keyFor(currentMember.id),JSON.stringify(next)); setLocal(next); setStatus('正文已保存在当前浏览器。'); }
-    catch { setStatus('本机保存失败，请直接导出 Markdown 备份。'); }
-  };
-  const exportOne = () => { const text=body.trim(); if (!text) { setStatus('请先粘贴复盘正文。'); return; } download(`四天复盘_${safeName(currentMember.name)}_${date}.md`,`# 四天复盘｜${currentMember.name}｜${date}\n\n${text}\n`); };
-  const exportAll = () => { if (!localDates.length) { setStatus('当前浏览器还没有保存的复盘。'); return; } download(`四天复盘汇总_${safeName(currentMember.name)}.md`, `# 四天复盘汇总｜${currentMember.name}\n\n`+localDates.map(d=>`## ${d}\n\n${local[d].trim()}\n`).join('\n---\n\n')); };
-  const checkin = async () => {
-    if (!isSupabaseConfigured) { setStatus('云端未配置，无法登记。'); return; }
+  useEffect(()=>{loadCloud()},[year,monthIndex,myId]);
+  useEffect(()=>{setLocal(readLocal(myId));setSelected([])},[myId]);
+  useEffect(()=>{setBody(local[date]||'')},[date,myId,local]);
+  const persist=next=>{try{localStorage.setItem(keyFor(myId),JSON.stringify(next));setLocal(next);return true}catch{setStatus('本机保存失败，请先导出 Markdown 备份。');return false}};
+  const saveLocal=()=>{if(!body.trim()){setStatus('请先填写复盘正文。');return}if(persist({...local,[date]:body}))setStatus('本机复盘已保存；再次选择这天可继续修改。')};
+  const deleteLocal=d=>{if(!window.confirm(`删除本机 ${d} 的复盘正文？此操作无法撤销。`))return;const next={...local};delete next[d];if(persist(next)){setSelected(v=>v.filter(x=>x!==d));setStatus('已删除本机复盘。')}};
+  const exportOne=()=>{if(!body.trim()){setStatus('请先填写复盘正文。');return}download(`四天复盘_${safeName(currentMember.name)}_${date}.md`,`# 四天复盘｜${currentMember.name}｜${date}\n\n${body.trim()}\n`)};
+  const exportSelected=()=>{const dates=localDates.filter(d=>selected.includes(d));if(!dates.length){setStatus('请先勾选要导出的本机复盘。');return}download(`四天复盘汇总_${safeName(currentMember.name)}.md`,`# 四天复盘汇总｜${currentMember.name}\n\n`+dates.map(d=>`## ${d}\n\n${local[d].trim()}\n`).join('\n---\n\n'));setStatus(`已导出 ${dates.length} 条复盘。`)};
+  const toggleCloud=async(kind,reviewDate,remove)=>{
+    if(!isSupabaseConfigured){setStatus('云端未配置，无法保存日期。');return}
     setBusy(true);
-    const {error} = await supabase.rpc('set_review_checkin',{p_member_id:String(currentMember.id),p_review_date:date,p_remove:selectedEvent});
+    const fn=kind==='schedule'?'set_review_schedule':'set_review_checkin';
+    const {error}=await supabase.rpc(fn,{p_member_id:myId,p_review_date:reviewDate,p_remove:remove});
     setBusy(false);
-    if (error) { setStatus(`登记失败：${error.message}`); return; }
-    setStatus(selectedEvent?'已撤销这天的登记。':'已在云端登记这天的复盘。');
-    await loadEvents();
+    if(error){setStatus(`云端操作失败：${error.message}`);return}
+    setStatus(kind==='schedule'?(remove?'已撤销预约。':'已预约复盘日期。'):(remove?'已撤销复盘登记。':'已登记这天的复盘。'));
+    await loadCloud();
   };
-  const shift = n => setMonth(new Date(year,monthIndex+n,1));
-  const countFor = m => visibleEvents.filter(e=>String(e.member_id)===String(m.id)).length;
+  const reserve=async()=>{
+    if(selectedSchedule){await toggleCloud('schedule',date,true);return}
+    if(!date||date<today()){setStatus('只能预约今天或未来的日期。');return}
+    if(!cadence){await toggleCloud('schedule',date,false);return}
+    setBusy(true);
+    let saved=0;
+    for(let i=0;i<8;i++){
+      const d=new Date(`${date}T12:00:00`);d.setDate(d.getDate()+i*cadence);
+      const key=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+      const {error}=await supabase.rpc('set_review_schedule',{p_member_id:myId,p_review_date:key,p_remove:false});
+      if(error){setStatus(`已预约 ${saved} 次；${key} 保存失败：${error.message}`);break}
+      saved++;
+    }
+    setBusy(false);if(saved===8)setStatus(`已按每 ${cadence} 天预约未来 8 次。`);await loadCloud();
+  };
+  const move=n=>setMonth(new Date(year,monthIndex+n,1));
+  const countFor=m=>visibleCheckins.filter(e=>String(e.member_id)===String(m.id)).length;
+  const chooseDate=d=>{setDate(d)};
   return <main className="mx-auto max-w-7xl space-y-5 px-4 py-6 pb-24 sm:px-6 lg:px-8">
-    <div className="flex flex-wrap items-end justify-between gap-4"><div><div className="flex items-center gap-2 text-sm text-muted-foreground"><CalendarDays size={16}/> 四天复盘</div><h1 className="mt-1 text-3xl font-semibold tracking-tight">{year} 年 {monthIndex+1} 月</h1><p className="mt-1 text-sm text-muted-foreground">{isObserver?'查看团队登记日期和复盘频率。这里不保存正文。':'只把复盘日期登记到云端；正文留在当前浏览器。'}</p></div><div className="flex items-center gap-2"><button className="rounded-lg border px-3 py-2 text-sm hover:bg-muted" onClick={()=>shift(-1)} aria-label="上个月"><ChevronLeft size={17}/></button><button className="rounded-lg border px-3 py-2 text-sm hover:bg-muted" onClick={()=>setMonth(new Date(new Date().getFullYear(),new Date().getMonth(),1))}>今天</button><button className="rounded-lg border px-3 py-2 text-sm hover:bg-muted" onClick={()=>shift(1)} aria-label="下个月"><ChevronRight size={17}/></button></div></div>
-    <div className="grid gap-5 xl:grid-cols-[220px_minmax(0,1fr)]"><aside className="rounded-xl border bg-background p-4"><h2 className="text-sm font-semibold">成员颜色 · 本月次数</h2><div className="mt-4 space-y-3">{(isObserver?members:[currentMember]).map(m=><div key={m.id} className="flex items-center justify-between gap-2 text-sm"><span className="flex items-center gap-2"><i className="size-2.5 rounded-full" style={{background:m.color}}/>{m.name}</span><span className="tabular-nums text-muted-foreground">{countFor(m)}</span></div>)}</div><p className="mt-6 border-t pt-4 text-xs leading-5 text-muted-foreground">彩色标记只表示当天登记过复盘，不代表正文已上传或已被阅读。</p></aside>
-    <div className="overflow-hidden rounded-xl border bg-background"><div className="grid grid-cols-7 border-b bg-muted/30 text-center text-xs text-muted-foreground">{['周日','周一','周二','周三','周四','周五','周六'].map(x=><div className="py-3" key={x}>{x}</div>)}</div><div className="grid grid-cols-7">{cells.map((day,i)=>{const valid=day>0&&day<=days;const d=valid?`${monthKey(month)}-${String(day).padStart(2,'0')}`:'';const es=byDate.get(d)||[];return <button key={i} type="button" disabled={!valid} onClick={()=>setDate(d)} className={`min-h-24 border-r border-b p-2 text-left align-top transition-colors sm:min-h-28 ${valid?'hover:bg-muted/40':'bg-muted/15'} ${date===d?'bg-primary/5 ring-1 ring-inset ring-primary/50':''}`}><span className={`inline-grid size-6 place-items-center rounded-full text-xs ${d===today()?'bg-primary text-primary-foreground':''}`}>{valid?day:''}</span><div className="mt-1 space-y-1">{es.map(e=>{const m=members.find(x=>String(x.id)===String(e.member_id))||currentMember;return <div key={e.member_id} className="truncate rounded px-1.5 py-0.5 text-[11px] font-medium" style={{background:`${m.color}20`,color:m.color,borderLeft:`3px solid ${m.color}`}}>{m.name} · 已复盘</div>})}</div></button>})}</div></div></div>
-    {!isObserver&&<section className="rounded-xl border bg-background p-5 sm:p-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-semibold">我的复盘</h2><p className="text-xs text-muted-foreground">Markdown 仅保存在这台设备的当前浏览器，请自行导出备份。</p></div><button onClick={exportAll} className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm hover:bg-muted"><Download size={15}/>导出本机全部 MD</button></div><div className="mt-5 flex flex-wrap items-end gap-3"><label className="grid gap-1 text-sm">复盘日期<input type="date" value={date} onChange={e=>{setDate(e.target.value);const d=new Date(`${e.target.value}T12:00:00`);if(!Number.isNaN(d.getTime()))setMonth(new Date(d.getFullYear(),d.getMonth(),1));}} className="rounded-lg border bg-background px-3 py-2"/></label><button onClick={checkin} disabled={busy||!date} className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50">{selectedEvent?'撤销云端日期登记':'登记这天已复盘'}</button><span className="text-xs text-muted-foreground">登记只上传成员 ID 和日期</span></div><label className="mt-5 block text-sm font-medium">复盘正文<textarea value={body} onChange={e=>setBody(e.target.value)} placeholder="粘贴或撰写复盘。正文不会发送到云端。" className="mt-2 min-h-48 w-full rounded-lg border bg-background p-3 text-sm outline-none focus:ring-2 focus:ring-primary"/></label><div className="mt-3 flex flex-wrap gap-2"><button onClick={saveLocal} className="rounded-lg border px-4 py-2 text-sm hover:bg-muted">保存到本机浏览器</button><button onClick={exportOne} className="rounded-lg border px-4 py-2 text-sm hover:bg-muted">导出当天 MD</button></div>{localDates.length>0&&<p className="mt-4 text-xs text-muted-foreground">本机已存 {localDates.length} 天：{localDates.join('、')}</p>}</section>}
+    <div className="flex flex-wrap items-end justify-between gap-4"><div><div className="flex items-center gap-2 text-sm text-muted-foreground"><CalendarDays size={16}/> 四天复盘</div><h1 className="mt-1 text-3xl font-semibold tracking-tight">{year} 年 {monthIndex+1} 月</h1><p className="mt-1 text-sm text-muted-foreground">灰色是已预约，成员颜色是已登记复盘。云端不保存正文。</p></div><div className="flex items-center gap-2"><button className="rounded-lg border px-3 py-2 text-sm hover:bg-muted" onClick={()=>move(-1)} aria-label="上个月"><ChevronLeft size={17}/></button><button className="rounded-lg border px-3 py-2 text-sm hover:bg-muted" onClick={()=>setMonth(new Date(new Date().getFullYear(),new Date().getMonth(),1))}>今天</button><button className="rounded-lg border px-3 py-2 text-sm hover:bg-muted" onClick={()=>move(1)} aria-label="下个月"><ChevronRight size={17}/></button></div></div>
+    <div className="grid gap-5 xl:grid-cols-[240px_minmax(0,1fr)]"><aside className="rounded-xl border bg-background p-4"><h2 className="text-sm font-semibold">{isObserver?'成员颜色 · 本月完成次数':'我的复盘排期'}</h2>{isObserver?<div className="mt-4 space-y-3">{members.map(m=><div key={m.id} className="flex items-center justify-between gap-2 text-sm"><span className="flex items-center gap-2"><i className="size-2.5 rounded-full" style={{background:m.color}}/>{m.name}</span><span className="tabular-nums text-muted-foreground">{countFor(m)}</span></div>)}</div>:<><div className="mt-4 rounded-lg border bg-muted/20 p-3"><div className="text-sm font-medium">{date}</div><div className="mt-1 text-xs text-muted-foreground">点击日历日期，再预约或撤销。</div><select value={cadence} onChange={e=>setCadence(Number(e.target.value))} className="mt-3 w-full rounded-lg border bg-background px-3 py-2 text-sm" aria-label="预约频率"><option value={0}>只预约这一天</option><option value={4}>每 4 天，预约 8 次</option><option value={7}>每 7 天，预约 8 次</option></select><button disabled={busy||!date||(!selectedSchedule&&date<today())} onClick={reserve} className="mt-3 w-full rounded-lg border bg-background px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50">{selectedSchedule?'撤销这天的预约':'预约这天写复盘'}</button></div><div className="mt-5 border-t pt-4 text-xs font-semibold">接下来的预约</div><div className="mt-2 space-y-2">{mySchedules.length?mySchedules.map(e=><div key={e.review_date} className="flex items-center justify-between gap-2 text-xs"><button onClick={()=>{chooseDate(e.review_date);const x=new Date(`${e.review_date}T12:00:00`);setMonth(new Date(x.getFullYear(),x.getMonth(),1))}} className="underline-offset-2 hover:underline">{e.review_date}</button><span className={isChecked(myId,e.review_date)?'text-primary':'text-muted-foreground'}>{isChecked(myId,e.review_date)?'已复盘':'待复盘'}</span></div>):<p className="text-xs text-muted-foreground">还没有预约。</p>}</div></>}<p className="mt-6 border-t pt-4 text-xs leading-5 text-muted-foreground">{isObserver?'彩色标记表示已登记，不代表正文已上传或被阅读。':'预约日期保存在云端；当天 9:01 提醒仍未登记的人。'}</p></aside>
+    <div className="overflow-hidden rounded-xl border bg-background"><div className="grid grid-cols-7 border-b bg-muted/30 text-center text-xs text-muted-foreground">{['周日','周一','周二','周三','周四','周五','周六'].map(x=><div className="py-3" key={x}>{x}</div>)}</div><div className="grid grid-cols-7">{cells.map((day,i)=>{const valid=day>0&&day<=days;const d=valid?`${monthKey(month)}-${String(day).padStart(2,'0')}`:'';const es=byDate.get(d)||[];return <button key={i} type="button" disabled={!valid} onClick={()=>chooseDate(d)} className={`min-h-24 border-r border-b p-2 text-left align-top transition-colors sm:min-h-28 ${valid?'hover:bg-muted/40':'bg-muted/15'} ${date===d?'bg-primary/5 ring-1 ring-inset ring-primary/50':''}`}><span className={`inline-grid size-6 place-items-center rounded-full text-xs ${d===today()?'bg-primary text-primary-foreground':''}`}>{valid?day:''}</span><div className="mt-1 space-y-1">{es.map(e=>{const m=members.find(x=>String(x.id)===String(e.member_id))||currentMember;const done=isChecked(e.member_id,d);return <div key={e.member_id} className="truncate rounded px-1.5 py-0.5 text-[11px] font-medium" style={done?{background:`${m.color}20`,color:m.color,borderLeft:`3px solid ${m.color}`}:{background:'#e5e7eb',color:'#6b7280',borderLeft:'3px solid #9ca3af'}}>{m.name} · {done?'已复盘':'待复盘'}</div>})}</div></button>})}</div></div></div>
+    {!isObserver&&<section className="rounded-xl border bg-background p-5 sm:p-6"><div><h2 className="font-semibold">我的复盘</h2><p className="text-xs text-muted-foreground">正文仅保存在当前浏览器。选择下方日期可修改；删除只删除本机正文，不会撤销云端日期登记。</p></div><div className="mt-5 flex flex-wrap items-end gap-3"><label className="grid gap-1 text-sm">复盘日期<input type="date" value={date} onChange={e=>{chooseDate(e.target.value);const d=new Date(`${e.target.value}T12:00:00`);if(!Number.isNaN(d.getTime()))setMonth(new Date(d.getFullYear(),d.getMonth(),1))}} className="rounded-lg border bg-background px-3 py-2"/></label><button onClick={()=>toggleCloud('checkin',date,selectedCheckin)} disabled={busy||!date} className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50">{selectedCheckin?'撤销云端日期登记':'登记这天已复盘'}</button><span className="text-xs text-muted-foreground">登记只上传成员 ID 和日期</span></div><label className="mt-5 block text-sm font-medium">复盘正文<textarea value={body} onChange={e=>setBody(e.target.value)} placeholder="粘贴或撰写复盘。正文不会发送到云端。" className="mt-2 min-h-48 w-full rounded-lg border bg-background p-3 text-sm outline-none focus:ring-2 focus:ring-primary"/></label><div className="mt-3 flex flex-wrap gap-2"><button onClick={saveLocal} className="rounded-lg border px-4 py-2 text-sm hover:bg-muted">{local[date]?'保存修改到本机':'保存到本机浏览器'}</button><button onClick={exportOne} className="rounded-lg border px-4 py-2 text-sm hover:bg-muted">导出当前日期 MD</button></div>
+    <div className="mt-7 border-t pt-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-sm font-semibold">本机已保存 · {localDates.length} 条</h3><p className="text-xs text-muted-foreground">勾选本次要合并导出的复盘。</p></div><div className="flex gap-2"><button onClick={()=>setSelected(localDates)} className="rounded-lg border px-3 py-2 text-xs hover:bg-muted">全选</button><button onClick={()=>setSelected([])} className="rounded-lg border px-3 py-2 text-xs hover:bg-muted">清空</button><button onClick={exportSelected} className="inline-flex items-center gap-1 rounded-lg border px-3 py-2 text-xs hover:bg-muted"><Download size={14}/>导出所选 MD</button></div></div><div className="mt-3 divide-y rounded-lg border">{localDates.length?localDates.map(d=><div key={d} className="flex items-center gap-3 px-3 py-2.5 text-sm"><input type="checkbox" checked={selected.includes(d)} onChange={e=>setSelected(v=>e.target.checked?[...v,d]:v.filter(x=>x!==d))} aria-label={`选择 ${d} 的复盘`}/><button onClick={()=>{chooseDate(d);const x=new Date(`${d}T12:00:00`);setMonth(new Date(x.getFullYear(),x.getMonth(),1))}} className="flex-1 text-left hover:underline">{d}</button><button onClick={()=>deleteLocal(d)} title="删除本机正文" aria-label={`删除 ${d} 的本机复盘`} className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"><Trash2 size={15}/></button></div>):<p className="px-3 py-4 text-xs text-muted-foreground">当前浏览器还没有保存复盘。</p>}</div></div></section>}
     {status&&<p role="status" className="text-sm text-muted-foreground">{status}</p>}
   </main>;
 }
