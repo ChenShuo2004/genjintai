@@ -15,6 +15,26 @@ Deno.serve(async req=>{
   let messageKey='';
   try{
     const input=await req.json().catch(()=>({}));
+    if(input.mode==='test'){
+      const memberId=String(input.memberId||'');
+      if(!memberId)return reply({error:'memberId required'},400);
+      const [{data:member,error:memberError},{data:link,error:linkError}]=await Promise.all([
+        db.from('members').select('id,name').eq('id',memberId).maybeSingle(),
+        db.from('feishu_member_links').select('feishu_open_id').eq('member_id',memberId).maybeSingle(),
+      ]);
+      if(memberError||linkError)throw memberError||linkError;
+      if(!member||!link?.feishu_open_id)return reply({error:'Member or Feishu mention not found'},404);
+      messageKey=`test:${shanghaiDate()}:${memberId}`;
+      const {data:prior}=await db.from('review_md_reminder_deliveries').select('status').eq('message_key',messageKey).maybeSingle();
+      if(prior?.status==='sent')return reply({ok:true,skipped:'already_sent'});
+      const card={config:{wide_screen_mode:true},header:{template:'blue',title:{tag:'plain_text',content:'今日 MD 打包提醒 · 测试'}},elements:[{tag:'markdown',content:`今天是 <at id=${link.feishu_open_id}></at> 打包 MD 文档的日子，记得打包！\n\n请把四次复盘整理成一份 MD 发给思考中。\n\n本条为测试提醒，不计入实际四次一包的统计。`}]};
+      const t=await token(),chatId=await chat(t);
+      const response=await fetch('https://open.feishu.cn/open-apis/im/v1/messages?receive_id_type=chat_id',{method:'POST',headers:{authorization:`Bearer ${t}`,'content-type':'application/json; charset=utf-8'},body:JSON.stringify({receive_id:chatId,msg_type:'interactive',content:JSON.stringify(card)})});
+      const result=await response.json();if(!response.ok||result.code!==0)throw Error(`飞书发送失败：${result.msg||response.status}`);
+      const {error:logError}=await db.from('review_md_reminder_deliveries').upsert({message_key:messageKey,status:'sent',message_id:result.data?.message_id||null,summary:{mode:'test',memberId,name:member.name,date:shanghaiDate()},sent_at:new Date().toISOString()},{onConflict:'message_key'});
+      if(logError)throw logError;
+      return reply({ok:true,mode:'test',member:member.name,messageId:result.data?.message_id||null});
+    }
     const day=input.dryRun&&/^\d{4}-\d{2}-\d{2}$/.test(input.asOfDate||'')?input.asOfDate:shanghaiDate();
     const mode=input.mode==='late'?'late':'daily';
     const [{data:scheduled,error:scheduleError},{data:allBatches,error:batchError}]=await Promise.all([
