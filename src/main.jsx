@@ -257,6 +257,7 @@ const requestedPageForMember = (member) => {
   const requestedPage = new URLSearchParams(window.location.search).get("page");
   if (requestedPage === "entry" && !member?.isObserver) return "entry";
   if (requestedPage === "dashboard") return "dashboard";
+  if (requestedPage === "reviews") return "reviews";
   return member?.isObserver ? "dashboard" : null;
 };
 const AUDIT_DATA_MARKER = "系统验收临时";
