@@ -847,12 +847,13 @@ function Avatar({ member, small = false, className = "" }) {
 function Sidebar({ page, setPage, mobileOpen, setMobileOpen, currentMember, onSwitchMember, submittedCount }) {
   const nav = [
     { id: "dashboard", label: "今日总览", icon: LayoutDashboard },
+    ...(currentMember.isObserver ? [{ id: "reviews", label: "四天复盘", icon: CalendarDays }] : []),
     { id: "entry", label: "填写进度", icon: PenLine },
+    ...(!currentMember.isObserver ? [{ id: "reviews", label: "四天复盘", icon: CalendarDays }] : []),
     { id: "longTerm", label: "长期事项", icon: Target },
     { id: "socialAccounts", label: "自媒体账户", icon: Link2 },
     { id: "websiteAnalytics", label: "网站数据", icon: BarChart3 },
     { id: "history", label: "历史记录", icon: History },
-    { id: "reviews", label: "四天复盘", icon: CalendarDays },
     { id: "recycle", label: "回收站", icon: Trash2 },
   ].filter((item) => !(currentMember.isObserver && item.id === "entry"));
   const progressPercent = Math.round((submittedCount / members.length) * 100);
@@ -966,21 +967,21 @@ function MobileNavigation({ page, setPage, currentMember }) {
   const navigation = currentMember.isObserver
     ? [
         { id: "dashboard", label: "总览", icon: LayoutDashboard },
+        { id: "reviews", label: "复盘", icon: CalendarDays },
         { id: "longTerm", label: "事项", icon: Target },
         { id: "socialAccounts", label: "账户", icon: Link2 },
         { id: "websiteAnalytics", label: "网站", icon: BarChart3 },
         { id: "history", label: "记录", icon: History },
-        { id: "reviews", label: "复盘", icon: CalendarDays },
         { id: "recycle", label: "回收站", icon: Trash2 },
       ]
     : [
         { id: "dashboard", label: "总览", icon: LayoutDashboard },
         { id: "entry", label: "填写", icon: PenLine },
+        { id: "reviews", label: "复盘", icon: CalendarDays },
         { id: "longTerm", label: "事项", icon: Target },
         { id: "socialAccounts", label: "账户", icon: Link2 },
         { id: "websiteAnalytics", label: "网站", icon: BarChart3 },
         { id: "history", label: "记录", icon: History },
-        { id: "reviews", label: "复盘", icon: CalendarDays },
       ];
   return (
     <nav
