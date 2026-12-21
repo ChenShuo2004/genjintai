@@ -424,6 +424,7 @@ const socialData = [
 ];
 
 const SOCIAL_ACCOUNT_STORAGE_KEY = "genjintai-social-accounts";
+const SOCIAL_ACCOUNT_ARCHIVE_MARKER = "genjintai-social-account-archive-2026-12-21";
 const LONG_TERM_STORAGE_KEY = "genjintai-long-term-items";
 const LONG_TERM_ARCHIVE_MARKER = "genjintai-long-term-archive-2026-12-21";
 const PENDING_SYNC_KEY = "genjintai-pending-sync-v1";
@@ -446,6 +447,25 @@ const archiveOldLongTermBrowserState = () => {
   }
 };
 archiveOldLongTermBrowserState();
+const isSocialSyncJob = (job) => job?.type === "save_social_account" ||
+  (["set_entity_deleted", "restore_entity"].includes(job?.type) && job.payload?.entityType === "social_account");
+const archiveOldSocialBrowserState = () => {
+  try {
+    if (window.localStorage.getItem(SOCIAL_ACCOUNT_ARCHIVE_MARKER)) return;
+    const accounts = JSON.parse(window.localStorage.getItem(SOCIAL_ACCOUNT_STORAGE_KEY) || "[]");
+    const queue = JSON.parse(window.localStorage.getItem(PENDING_SYNC_KEY) || "[]");
+    const pending = Array.isArray(queue) ? queue.filter(isSocialSyncJob) : [];
+    if ((Array.isArray(accounts) && accounts.length) || pending.length) {
+      window.localStorage.setItem(`${SOCIAL_ACCOUNT_ARCHIVE_MARKER}-backup`, JSON.stringify({ accounts, pending }));
+    }
+    window.localStorage.setItem(SOCIAL_ACCOUNT_STORAGE_KEY, "[]");
+    if (pending.length) window.localStorage.setItem(PENDING_SYNC_KEY, JSON.stringify(queue.filter((job) => !isSocialSyncJob(job))));
+    window.localStorage.setItem(SOCIAL_ACCOUNT_ARCHIVE_MARKER, "done");
+  } catch {
+    // Keep the old browser data if the backup cannot be written.
+  }
+};
+archiveOldSocialBrowserState();
 const socialAccountPlatforms = ["X / Twitter", "小红书", "抖音", "视频号", "B站", "公众号"];
 const longTermVersionStatuses = ["未标注", "待开发", "开发中", "已上线", "暂停维护"];
 const longTermAreas = [
@@ -3630,8 +3650,8 @@ function SocialAccountsPage({ accounts, setAccounts, currentMember }) {
                 <EmptyMedia variant="icon">
                   <Search />
                 </EmptyMedia>
-                <EmptyTitle className="text-base">没有找到符合条件的账户</EmptyTitle>
-                <EmptyDescription>调整搜索词或筛选条件后再试，或点击右上角添加账户。</EmptyDescription>
+                <EmptyTitle className="text-base">{accounts.length ? "没有找到符合条件的账户" : "暂无自媒体账户"}</EmptyTitle>
+                <EmptyDescription>{accounts.length ? "调整搜索词或筛选条件后再试。" : "旧账户已封存，等待新名单录入。"}</EmptyDescription>
               </EmptyHeader>
             </Empty>
           )}
