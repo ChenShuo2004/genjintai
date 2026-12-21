@@ -417,11 +417,18 @@ const formatShortDate = (dateKey) => {
   return month && day ? `${month}月${day}日` : dateKey;
 };
 
-const socialData = [
-  { key: "douyin", name: "抖音", short: "抖", color: "#536f73" },
-  { key: "red", name: "小红书", short: "红", color: "#d4564f" },
-  { key: "wechat-channels", name: "视频号", short: "视", color: "#30866f" },
+const socialPlatformGroups = [
+  { label: "国内平台", platforms: ["抖音", "小红书", "视频号", "快手", "哔哩哔哩", "微博", "知乎", "微信公众号", "豆瓣", "今日头条", "百家号"] },
+  { label: "国际平台", platforms: ["X / Twitter（推特）", "TikTok", "Instagram", "YouTube", "Facebook", "Threads", "LinkedIn", "Pinterest", "Reddit", "Snapchat", "Twitch", "Telegram", "Discord", "WhatsApp"] },
+  { label: "其他", platforms: ["其他"] },
 ];
+const socialAccountPlatforms = socialPlatformGroups.flatMap((group) => group.platforms);
+const socialData = socialAccountPlatforms.map((name, index) => ({
+  key: `social-${index}`,
+  name,
+  short: ({ "X / Twitter（推特）": "𝕏", "TikTok": "TK", "Instagram": "IG", "YouTube": "YT", "Facebook": "FB", "LinkedIn": "in" })[name] || name.slice(0, 1),
+  color: ({ "抖音": "#536f73", "小红书": "#d4564f", "视频号": "#30866f", "X / Twitter（推特）": "#252825" })[name] || "#58677a",
+}));
 
 const SOCIAL_ACCOUNT_STORAGE_KEY = "genjintai-social-accounts";
 const SOCIAL_ACCOUNT_ARCHIVE_MARKER = "genjintai-social-account-archive-2026-12-21";
@@ -466,7 +473,6 @@ const archiveOldSocialBrowserState = () => {
   }
 };
 archiveOldSocialBrowserState();
-const socialAccountPlatforms = ["抖音", "小红书", "视频号"];
 const longTermVersionStatuses = ["未标注", "待开发", "开发中", "已上线", "暂停维护"];
 const longTermAreas = [
   { id: "ai-tools", name: "AI 工具", mark: "AI", description: "产品、实验与可用工具" },
@@ -720,7 +726,7 @@ const buildDashboardMembers = (entries) => {
 
 const buildSocialSummary = (entries) => {
   const accounts = readSocialAccounts();
-  return socialData.map((platform) => {
+  return socialData.filter((platform) => accounts.some((account) => account.platform === platform.name)).map((platform) => {
     let posts = 0;
     let exposure = 0;
     let engagement = 0;
@@ -1940,14 +1946,14 @@ function Dashboard({
         </FrameHeader>
         <FramePanel className="p-3">
           <div className="grid gap-3 md:grid-cols-3">
-            {socialSummary.map((item) => (
+            {socialSummary.length ? socialSummary.map((item) => (
               <SocialCard
                 key={item.key}
                 item={item}
                 dayLabel={isToday ? "今天" : "当天"}
                 onOpen={setSelectedSocialPlatform}
               />
-            ))}
+            )) : <p className="text-sm text-muted-foreground">还没有登记自媒体账户。</p>}
           </div>
         </FramePanel>
       </Frame>
@@ -2092,11 +2098,14 @@ function EntryForm({
     initialEntry?.socialMetrics || {}
   );
 
-  const activePlatform = socialData.find((item) => item.key === platform) || socialData[0];
+  const ownedSocialPlatforms = socialData.filter((item) =>
+    availableSocialAccounts.some((account) => account.owner === currentMember.name && account.platform === item.name)
+  );
+  const activePlatform = ownedSocialPlatforms.find((item) => item.key === platform) || ownedSocialPlatforms[0] || null;
   const platformAccounts = availableSocialAccounts.filter(
     (account) =>
       account.owner === currentMember.name &&
-      account.platform === activePlatform.name
+      account.platform === activePlatform?.name
   );
   const selectedPlatformAccounts = platformAccounts.filter(
     (account) => socialMetrics[account.id]?.enabled
@@ -3029,19 +3038,12 @@ function EntryForm({
             </div>
           </FrameHeader>
           <FramePanel className="space-y-4">
-            <Tabs value={platform} onValueChange={setPlatform}>
-              <TabsList className="w-full">
-                {socialData.map((item) => (
-                  <TabsTab key={item.key} value={item.key} className="gap-1.5">
-                    <span className="font-bold" style={{ color: item.color }}>{item.short}</span>
-                    <span>{item.name}</span>
-                    <span className="text-xs text-muted-foreground tabular-nums">
-                      {platformAccountCount(item.name)}
-                    </span>
-                  </TabsTab>
-                ))}
-              </TabsList>
-            </Tabs>
+            {activePlatform && <div className="flex items-center gap-2">
+              <label htmlFor="social-platform" className="text-sm text-muted-foreground">平台</label>
+              <select id="social-platform" className="coss-select max-w-xs" value={activePlatform.key} onChange={(event) => setPlatform(event.target.value)}>
+                {ownedSocialPlatforms.map((item) => <option key={item.key} value={item.key}>{item.name} · {platformAccountCount(item.name)} 个账号</option>)}
+              </select>
+            </div>}
 
             {platformAccounts.length > 0 ? (
               <div className="grid gap-2">
@@ -3084,7 +3086,7 @@ function EntryForm({
                   <EmptyMedia variant="icon" className="mb-3">
                     <Link2 />
                   </EmptyMedia>
-                  <EmptyTitle className="text-sm font-semibold">暂无 {activePlatform.name} 账户</EmptyTitle>
+                  <EmptyTitle className="text-sm font-semibold">{activePlatform ? `暂无 ${activePlatform.name} 账户` : "还没有你的自媒体账户"}</EmptyTitle>
                 </EmptyHeader>
                 <EmptyContent>
                   <Button size="sm" variant="outline" onClick={() => setPage("socialAccounts")}>
@@ -3353,6 +3355,7 @@ function MemberLogin({ onLogin, savedMemberId }) {
 function SocialAccountsPage({ accounts, setAccounts, currentMember }) {
   const emptyAccountForm = {
     platform: socialAccountPlatforms[0],
+    customPlatform: "",
     name: "",
     owner: members[0].name,
     url: "",
@@ -3372,6 +3375,7 @@ function SocialAccountsPage({ accounts, setAccounts, currentMember }) {
         !normalizedQuery ||
         account.name.toLowerCase().includes(normalizedQuery) ||
         account.platform.toLowerCase().includes(normalizedQuery) ||
+        (account.customPlatform || "").toLowerCase().includes(normalizedQuery) ||
         account.owner.toLowerCase().includes(normalizedQuery);
       const matchesPlatform = platformFilter === "全部平台" || account.platform === platformFilter;
       const matchesOwner = ownerFilter === "全部成员" || account.owner === ownerFilter;
@@ -3400,6 +3404,7 @@ function SocialAccountsPage({ accounts, setAccounts, currentMember }) {
     setEditingAccountId(account.id);
     setForm({
       platform: account.platform,
+      customPlatform: account.customPlatform || "",
       name: account.name,
       owner: account.owner,
       url: account.url,
@@ -3417,6 +3422,10 @@ function SocialAccountsPage({ accounts, setAccounts, currentMember }) {
       setFormError("请填写账户名称和账户链接。");
       return;
     }
+    if (form.platform === "其他" && !form.customPlatform.trim()) {
+      setFormError("请填写其他平台的名称。");
+      return;
+    }
     const normalizedUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
     try {
       new URL(normalizedUrl);
@@ -3432,6 +3441,7 @@ function SocialAccountsPage({ accounts, setAccounts, currentMember }) {
       ...(existingAccount || {}),
       id: existingAccount?.id || `account-${Date.now()}`,
       platform: form.platform,
+      customPlatform: form.platform === "其他" ? form.customPlatform.trim() : "",
       name,
       owner: form.owner,
       url: normalizedUrl,
@@ -3495,11 +3505,15 @@ function SocialAccountsPage({ accounts, setAccounts, currentMember }) {
                   <span className="text-xs font-medium text-muted-foreground">平台</span>
                   <div className="relative">
                     <select className="coss-select" value={form.platform} onChange={(event) => setForm({ ...form, platform: event.target.value })}>
-                      {socialAccountPlatforms.map((platform) => <option key={platform}>{platform}</option>)}
+                      {socialPlatformGroups.map((group) => <optgroup key={group.label} label={group.label}>{group.platforms.map((platform) => <option key={platform}>{platform}</option>)}</optgroup>)}
                     </select>
                     <ChevronDown size={14} className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground" />
                   </div>
                 </label>
+                {form.platform === "其他" && <label className="grid gap-1.5">
+                  <span className="text-xs font-medium text-muted-foreground">平台名称</span>
+                  <Input value={form.customPlatform} onChange={(event) => setForm({ ...form, customPlatform: event.target.value })} placeholder="填写平台名称" />
+                </label>}
                 <label className="grid gap-1.5">
                   <span className="text-xs font-medium text-muted-foreground">账户名称</span>
                   <Input
@@ -3554,7 +3568,7 @@ function SocialAccountsPage({ accounts, setAccounts, currentMember }) {
             <div className="relative sm:min-w-32">
               <select className="coss-select" value={platformFilter} onChange={(event) => setPlatformFilter(event.target.value)}>
                 <option>全部平台</option>
-                {socialAccountPlatforms.map((platform) => <option key={platform}>{platform}</option>)}
+                {socialPlatformGroups.map((group) => <optgroup key={group.label} label={group.label}>{group.platforms.map((platform) => <option key={platform}>{platform}</option>)}</optgroup>)}
               </select>
               <ChevronDown size={14} className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground" />
             </div>
@@ -3592,9 +3606,9 @@ function SocialAccountsPage({ accounts, setAccounts, currentMember }) {
                               "bg-muted text-foreground",
                             )}
                           >
-                            {account.platform.slice(0, 1)}
+                            {(account.customPlatform || account.platform).slice(0, 1)}
                           </span>
-                          <span className="font-medium text-foreground">{account.platform}</span>
+                          <span className="font-medium text-foreground">{account.customPlatform || account.platform}</span>
                         </div>
                       </TableCell>
                       <TableCell className="font-semibold text-foreground">{account.name}</TableCell>
