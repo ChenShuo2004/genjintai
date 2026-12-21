@@ -418,9 +418,9 @@ const formatShortDate = (dateKey) => {
 };
 
 const socialData = [
-  { key: "x", name: "X / Twitter", short: "𝕏", color: "#252825" },
-  { key: "red", name: "小红书", short: "RED", color: "#d4564f" },
   { key: "douyin", name: "抖音", short: "抖", color: "#536f73" },
+  { key: "red", name: "小红书", short: "红", color: "#d4564f" },
+  { key: "wechat-channels", name: "视频号", short: "视", color: "#30866f" },
 ];
 
 const SOCIAL_ACCOUNT_STORAGE_KEY = "genjintai-social-accounts";
@@ -466,7 +466,7 @@ const archiveOldSocialBrowserState = () => {
   }
 };
 archiveOldSocialBrowserState();
-const socialAccountPlatforms = ["X / Twitter", "小红书", "抖音", "视频号", "B站", "公众号"];
+const socialAccountPlatforms = ["抖音", "小红书", "视频号"];
 const longTermVersionStatuses = ["未标注", "待开发", "开发中", "已上线", "暂停维护"];
 const longTermAreas = [
   { id: "ai-tools", name: "AI 工具", mark: "AI", description: "产品、实验与可用工具" },
@@ -2041,7 +2041,7 @@ function EntryForm({
         (account) => account.owner === currentMember.name && account.platform === item.name
       )
     );
-    return firstOwnedPlatform?.key || "x";
+    return firstOwnedPlatform?.key || socialData[0].key;
   });
   const [saved, setSaved] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -3034,7 +3034,7 @@ function EntryForm({
                 {socialData.map((item) => (
                   <TabsTab key={item.key} value={item.key} className="gap-1.5">
                     <span className="font-bold" style={{ color: item.color }}>{item.short}</span>
-                    <span>{item.name === "X / Twitter" ? "Twitter" : item.name}</span>
+                    <span>{item.name}</span>
                     <span className="text-xs text-muted-foreground tabular-nums">
                       {platformAccountCount(item.name)}
                     </span>
@@ -3582,7 +3582,6 @@ function SocialAccountsPage({ accounts, setAccounts, currentMember }) {
               <TableBody>
                 {filteredAccounts.map((account) => {
                   const owner = members.find((member) => member.name === account.owner) || members[0];
-                  const isX = account.platform === "X / Twitter";
                   return (
                     <TableRow key={account.id}>
                       <TableCell className="pl-4">
@@ -3590,12 +3589,10 @@ function SocialAccountsPage({ accounts, setAccounts, currentMember }) {
                           <span
                             className={cn(
                               "grid size-7 shrink-0 place-items-center rounded-lg text-xs font-bold",
-                              isX
-                                ? "bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900"
-                                : "bg-muted text-foreground",
+                              "bg-muted text-foreground",
                             )}
                           >
-                            {isX ? "𝕏" : account.platform.slice(0, 1)}
+                            {account.platform.slice(0, 1)}
                           </span>
                           <span className="font-medium text-foreground">{account.platform}</span>
                         </div>
