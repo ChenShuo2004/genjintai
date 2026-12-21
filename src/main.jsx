@@ -481,14 +481,6 @@ const longTermAreas = [
   { id: "daily-work", name: "日常工作事宜", mark: "日", description: "运营、协作与日常事务" },
 ];
 const DEMO_SOCIAL_ACCOUNT_IDS = new Set(["account-x-1", "account-red-1", "account-douyin-1"]);
-const socialMetricFields = [
-  { key: "posts", label: "发布内容", unit: "条" },
-  { key: "exposure", label: "曝光量 / 播放量", unit: "次" },
-  { key: "likes", label: "点赞", unit: "次" },
-  { key: "comments", label: "评论", unit: "条" },
-  { key: "saves", label: "收藏", unit: "次" },
-  { key: "newFollowers", label: "新增粉丝", unit: "人" },
-];
 
 const readSocialAccounts = () => {
   try {
@@ -1992,7 +1984,6 @@ function EntryForm({
   onEntryChange,
   allEntries,
   longTermItems,
-  socialAccounts,
   onBlockerAction,
   selectedDate,
   onDateChange,
@@ -2040,15 +2031,6 @@ function EntryForm({
   );
   const fallbackTomorrow = "";
 
-  const availableSocialAccounts = socialAccounts;
-  const [platform, setPlatform] = useState(() => {
-    const firstOwnedPlatform = socialData.find((item) =>
-      availableSocialAccounts.some(
-        (account) => account.owner === currentMember.name && account.platform === item.name
-      )
-    );
-    return firstOwnedPlatform?.key || socialData[0].key;
-  });
   const [saved, setSaved] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [hasTemporaryDraft, setHasTemporaryDraft] = useState(Boolean(temporaryEntry));
@@ -2056,7 +2038,6 @@ function EntryForm({
   const suppressTemporarySaveOnce = useRef(false);
   const [clearMessage, setClearMessage] = useState("");
   const [confirmClear, setConfirmClear] = useState(false);
-  const [confirmSocialClear, setConfirmSocialClear] = useState(false);
   const [validationError, setValidationError] = useState("");
   const isOrderReporter = canReportOrders(currentMember.name);
   const [orderStatus, setOrderStatus] = useState(
@@ -2094,50 +2075,8 @@ function EntryForm({
       })
     );
   });
-  const [socialMetrics, setSocialMetrics] = useState(
-    initialEntry?.socialMetrics || {}
-  );
+  const socialMetrics = initialEntry?.socialMetrics || {};
 
-  const ownedSocialPlatforms = socialData.filter((item) =>
-    availableSocialAccounts.some((account) => account.owner === currentMember.name && account.platform === item.name)
-  );
-  const activePlatform = ownedSocialPlatforms.find((item) => item.key === platform) || ownedSocialPlatforms[0] || null;
-  const platformAccounts = availableSocialAccounts.filter(
-    (account) =>
-      account.owner === currentMember.name &&
-      account.platform === activePlatform?.name
-  );
-  const selectedPlatformAccounts = platformAccounts.filter(
-    (account) => socialMetrics[account.id]?.enabled
-  );
-  const platformAccountCount = (platformName) =>
-    availableSocialAccounts.filter(
-      (account) => account.owner === currentMember.name && account.platform === platformName
-    ).length;
-  const updateSocialMetric = (accountId, field, value) => {
-    setSocialMetrics((current) => ({
-      ...current,
-      [accountId]: {
-        ...current[accountId],
-        enabled: current[accountId]?.enabled ?? true,
-        [field]: value,
-      },
-    }));
-  };
-  const toggleSocialAccount = (accountId) => {
-    setSocialMetrics((current) => ({
-      ...current,
-      [accountId]: {
-        ...current[accountId],
-        enabled: !current[accountId]?.enabled,
-      },
-    }));
-  };
-  const summaryValue = (field) =>
-    selectedPlatformAccounts.reduce(
-      (sum, account) => sum + Number(socialMetrics[account.id]?.[field] || 0),
-      0
-    );
   const selectableLongTermItems = longTermItems.filter(
     (item) => item.versionStatus !== "暂停维护"
   );
@@ -2286,7 +2225,6 @@ function EntryForm({
     blockerAssigneeId,
     tomorrowPlan,
     previousPlanChecks,
-    socialMetrics,
   ]);
 
   const persistEntry = async (submissionStatus = "draft") => {
@@ -2350,16 +2288,7 @@ function EntryForm({
     blockerDescription.trim() ||
     blockerAssigneeId ||
     tomorrowPlan.trim() ||
-    Object.values(previousPlanChecks).some(Boolean) ||
-    Object.keys(socialMetrics).length > 0;
-
-  const hasSocialData = Object.keys(socialMetrics).length > 0;
-  const clearSocialMetrics = () => {
-    setSocialMetrics({});
-    setConfirmSocialClear(false);
-    setClearMessage("自媒体数据已清空，保存后同步云端");
-    setTimeout(() => setClearMessage(""), 3000);
-  };
+    Object.values(previousPlanChecks).some(Boolean);
 
   const clearEntryForm = async () => {
     const savedEntry = storedTodayEntry;
@@ -2376,7 +2305,6 @@ function EntryForm({
     setPreviousPlanChecks(
       Object.fromEntries(pendingPreviousPlans.map((plan) => [planKey(plan), ""]))
     );
-    setSocialMetrics({});
     setShowAddMenu(false);
     setShowLongTermPicker(false);
     setValidationError("");
@@ -3015,146 +2943,6 @@ function EntryForm({
           </FramePanel>
         </Frame>
 
-        <Frame>
-          <FrameHeader className="flex-row items-center justify-between gap-2 py-3">
-            <FrameTitle>自媒体数据</FrameTitle>
-            <div className="flex items-center gap-1.5">
-              {confirmSocialClear ? (
-                <>
-                  <Button size="xs" variant="destructive" onClick={clearSocialMetrics}>确认清空</Button>
-                  <Button size="xs" variant="outline" onClick={() => setConfirmSocialClear(false)}>取消</Button>
-                </>
-              ) : (
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  className="text-muted-foreground"
-                  disabled={!hasSocialData}
-                  onClick={() => setConfirmSocialClear(true)}
-                >
-                  <Trash2 /> 清空
-                </Button>
-              )}
-            </div>
-          </FrameHeader>
-          <FramePanel className="space-y-4">
-            {activePlatform && <div className="flex items-center gap-2">
-              <label htmlFor="social-platform" className="text-sm text-muted-foreground">平台</label>
-              <select id="social-platform" className="coss-select max-w-xs" value={activePlatform.key} onChange={(event) => setPlatform(event.target.value)}>
-                {ownedSocialPlatforms.map((item) => <option key={item.key} value={item.key}>{item.name} · {platformAccountCount(item.name)} 个账号</option>)}
-              </select>
-            </div>}
-
-            {platformAccounts.length > 0 ? (
-              <div className="grid gap-2">
-                {platformAccounts.map((account) => {
-                  const selected = Boolean(socialMetrics[account.id]?.enabled);
-                  return (
-                    <button
-                      type="button"
-                      key={account.id}
-                      aria-pressed={selected}
-                      aria-label={`${selected ? "取消选择" : "选择"}账户 ${account.name}`}
-                      onClick={() => toggleSocialAccount(account.id)}
-                      className={cn(
-                        "flex w-full cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-all",
-                        selected
-                          ? "border-primary bg-primary/[0.04] ring-1 ring-primary"
-                          : "bg-muted/20 hover:bg-accent/60",
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          "grid size-4.5 shrink-0 place-items-center rounded-md border",
-                          selected ? "border-primary bg-primary text-primary-foreground" : "border-input bg-background",
-                        )}
-                      >
-                        {selected && <Check size={11} />}
-                      </span>
-                      <strong className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{account.name}</strong>
-                      <ChevronDown
-                        size={15}
-                        className={cn("text-muted-foreground transition-transform", selected && "rotate-180 text-foreground")}
-                      />
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <Empty className="rounded-xl border border-dashed py-8 md:py-8">
-                <EmptyHeader>
-                  <EmptyMedia variant="icon" className="mb-3">
-                    <Link2 />
-                  </EmptyMedia>
-                  <EmptyTitle className="text-sm font-semibold">{activePlatform ? `暂无 ${activePlatform.name} 账户` : "还没有你的自媒体账户"}</EmptyTitle>
-                </EmptyHeader>
-                <EmptyContent>
-                  <Button size="sm" variant="outline" onClick={() => setPage("socialAccounts")}>
-                    添加账户
-                  </Button>
-                </EmptyContent>
-              </Empty>
-            )}
-
-            <div className="grid gap-3">
-              {selectedPlatformAccounts.map((account) => {
-                const metric = socialMetrics[account.id] || {};
-                return (
-                  <Card key={account.id} className="overflow-hidden">
-                    <div className="flex items-center justify-between border-b bg-muted/40 px-3.5 py-2">
-                      <strong className="truncate text-sm font-medium text-foreground">{account.name}</strong>
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        onClick={() => toggleSocialAccount(account.id)}
-                        aria-label={`收起账户 ${account.name}`}
-                      >
-                        <X />
-                      </Button>
-                    </div>
-                    <div className="grid grid-cols-2 gap-3 p-3.5">
-                      {socialMetricFields.map((field) => (
-                        <label key={field.key} className="grid gap-1">
-                          <span className="text-xs text-muted-foreground">{field.label}</span>
-                          <div className="relative flex items-center">
-                            <Input
-                              type="number"
-                              min="0"
-                              value={metric[field.key] ?? ""}
-                              onChange={(event) => updateSocialMetric(account.id, field.key, event.target.value)}
-                              aria-label={`${account.name} ${field.label}`}
-                              className="pr-8 tabular-nums"
-                            />
-                            <span className="pointer-events-none absolute right-2.5 text-xs text-muted-foreground">
-                              {field.unit}
-                            </span>
-                          </div>
-                        </label>
-                      ))}
-                    </div>
-                    <div className="px-3.5 pb-3.5">
-                      <Textarea
-                        size="sm"
-                        value={metric.note || ""}
-                        onChange={(event) => updateSocialMetric(account.id, "note", event.target.value)}
-                        placeholder="补充说明（选填）"
-                        aria-label={`${account.name} 补充说明`}
-                      />
-                    </div>
-                  </Card>
-                );
-              })}
-            </div>
-
-            {selectedPlatformAccounts.length > 0 && (
-              <div className="rounded-xl border bg-muted/40 px-3.5 py-2.5 text-xs text-muted-foreground">
-                合计：发布 <strong className="text-foreground tabular-nums">{summaryValue("posts")}</strong> 条 ·
-                曝光 <strong className="text-foreground tabular-nums">{summaryValue("exposure").toLocaleString("zh-CN")}</strong> ·
-                涨粉 <strong className="text-foreground tabular-nums">+{summaryValue("newFollowers")}</strong>
-              </div>
-            )}
-          </FramePanel>
-        </Frame>
       </div>
 
       <LeadFunnelEntry
@@ -5219,22 +5007,12 @@ function ObserverEntryEditor({ entry, onClose, onSaved, currentMember }) {
   const [workText, setWorkText] = useState(() =>
     normalizeEntryWorkItems(entry).map((item) => item.content).join("\n")
   );
-  const [socialJson, setSocialJson] = useState(() =>
-    JSON.stringify(entry.socialMetrics || {}, null, 2)
-  );
   const [leadFunnelJson, setLeadFunnelJson] = useState(() =>
     JSON.stringify(normalizeLeadFunnel(entry), null, 2)
   );
   const [error, setError] = useState("");
   const save = async (event) => {
     event.preventDefault();
-    let socialMetrics;
-    try {
-      socialMetrics = JSON.parse(socialJson || "{}");
-    } catch {
-      setError("自媒体数据不是有效的 JSON，请检查后再保存。");
-      return;
-    }
     let parsedLeadFunnel;
     try {
       parsedLeadFunnel = sanitizeLeadFunnelForSave(JSON.parse(leadFunnelJson || "{}"));
@@ -5263,7 +5041,6 @@ function ObserverEntryEditor({ entry, onClose, onSaved, currentMember }) {
         longTermItemId: item.longTermItemId,
         content: item.content,
       })),
-      socialMetrics,
       leadFunnel: parsedLeadFunnel,
       updatedAt: new Date().toISOString(),
     };
@@ -5351,10 +5128,6 @@ function ObserverEntryEditor({ entry, onClose, onSaved, currentMember }) {
               <label className="grid gap-1.5 sm:col-span-2">
                 <span className="text-xs font-medium text-muted-foreground">明天继续做什么</span>
                 <Textarea value={form.tomorrowPlan || ""} onChange={(event) => setForm({ ...form, tomorrowPlan: event.target.value })} />
-              </label>
-              <label className="grid gap-1.5 sm:col-span-2">
-                <span className="text-xs font-medium text-muted-foreground">自媒体数据（JSON）</span>
-                <Textarea className="font-mono text-xs" value={socialJson} onChange={(event) => setSocialJson(event.target.value)} />
               </label>
               <label className="grid gap-1.5 sm:col-span-2">
                 <span className="text-xs font-medium text-muted-foreground">咨询与成交数据（JSON）</span>
@@ -6097,7 +5870,6 @@ function App() {
             currentMember={currentMember}
             allEntries={allEntries}
             longTermItems={longTermItems}
-            socialAccounts={socialAccounts}
             onBlockerAction={changeBlockerState}
             onEntryChange={() => setEntryRevision((current) => current + 1)}
           />
