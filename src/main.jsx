@@ -425,6 +425,27 @@ const socialData = [
 
 const SOCIAL_ACCOUNT_STORAGE_KEY = "genjintai-social-accounts";
 const LONG_TERM_STORAGE_KEY = "genjintai-long-term-items";
+const LONG_TERM_ARCHIVE_MARKER = "genjintai-long-term-archive-2026-12-21";
+const PENDING_SYNC_KEY = "genjintai-pending-sync-v1";
+const isLongTermSyncJob = (job) => job?.type === "save_long_term_item" ||
+  (["set_entity_deleted", "restore_entity"].includes(job?.type) && job.payload?.entityType === "long_term_item");
+const archiveOldLongTermBrowserState = () => {
+  try {
+    if (window.localStorage.getItem(LONG_TERM_ARCHIVE_MARKER)) return;
+    const items = JSON.parse(window.localStorage.getItem(LONG_TERM_STORAGE_KEY) || "[]");
+    const queue = JSON.parse(window.localStorage.getItem(PENDING_SYNC_KEY) || "[]");
+    const pending = Array.isArray(queue) ? queue.filter(isLongTermSyncJob) : [];
+    if ((Array.isArray(items) && items.length) || pending.length) {
+      window.localStorage.setItem(`${LONG_TERM_ARCHIVE_MARKER}-backup`, JSON.stringify({ items, pending }));
+    }
+    window.localStorage.setItem(LONG_TERM_STORAGE_KEY, "[]");
+    if (pending.length) window.localStorage.setItem(PENDING_SYNC_KEY, JSON.stringify(queue.filter((job) => !isLongTermSyncJob(job))));
+    window.localStorage.setItem(LONG_TERM_ARCHIVE_MARKER, "done");
+  } catch {
+    // Keep the old browser data if the backup cannot be written.
+  }
+};
+archiveOldLongTermBrowserState();
 const socialAccountPlatforms = ["X / Twitter", "小红书", "抖音", "视频号", "B站", "公众号"];
 const longTermVersionStatuses = ["未标注", "待开发", "开发中", "已上线", "暂停维护"];
 const longTermAreas = [
@@ -2786,7 +2807,7 @@ function EntryForm({
                       <FileText size={15} className="shrink-0 text-muted-foreground" />
                       自由填写
                     </button>
-                    <button
+                    {selectableLongTermItems.length > 0 && <button
                       type="button"
                       onClick={() => {
                         setShowLongTermPicker(true);
@@ -2796,7 +2817,7 @@ function EntryForm({
                     >
                       <Target size={15} className="shrink-0 text-info" />
                       关联长期事项
-                    </button>
+                    </button>}
                   </div>
                 )}
               </div>
@@ -3620,600 +3641,16 @@ function SocialAccountsPage({ accounts, setAccounts, currentMember }) {
   );
 }
 
-function LongTermDetail({ item, entries, currentMember, onClose }) {
-  const [auditHistory, setAuditHistory] = useState([]);
-  useEffect(() => {
-    getAuditHistory({
-      entityType: "long_term_item",
-      entityKey: item.id,
-      viewerMemberId: currentMember.id,
-    }).then(setAuditHistory).catch(() => setAuditHistory([]));
-  }, [item.id, currentMember.id]);
-  const activity = entries
-    .filter(isEntryConfirmed)
-    .flatMap((entry) => getEntryProjectUpdates(entry)
-      .filter((update) => update.longTermItemId === item.id)
-      .map((update) => ({
-        ...update,
-        date: entry.date,
-        member: members.find((member) => String(member.id) === String(entry.memberId)),
-      })))
-    .sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  const contributors = [...new Map(activity.filter((record) => record.member).map((record) => [record.member.id, record.member])).values()];
-  const area = longTermAreas.find((record) => record.id === item.areaId);
+function LongTermPage() {
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogPopup className="max-w-2xl">
-        <DialogHeader>
-          <Badge variant="info" className="w-max">{area?.name || "长期事项"}</Badge>
-          <DialogTitle className="mt-1">{item.title}</DialogTitle>
-        </DialogHeader>
-        <DialogPanel className="space-y-5">
-          <Frame>
-            <FramePanel className="grid grid-cols-3 divide-x p-0">
-              <div className="grid gap-1 px-4 py-3">
-                <span className="text-xs text-muted-foreground">当前版本</span>
-                <strong className="text-sm font-semibold">{item.currentVersion || "未标注"}</strong>
-              </div>
-              <div className="grid gap-1 px-4 py-3">
-                <span className="text-xs text-muted-foreground">版本状态</span>
-                <div><StatusBadge status={item.versionStatus || "未标注"} /></div>
-              </div>
-              <div className="grid gap-1 px-4 py-3">
-                <span className="text-xs text-muted-foreground">参与成员</span>
-                <strong className="text-sm font-semibold tabular-nums">{contributors.length} 人</strong>
-              </div>
-            </FramePanel>
-          </Frame>
-
-          <div className="space-y-1.5">
-            <span className="text-xs font-medium text-muted-foreground">当前重点</span>
-            <p className="m-0 text-sm leading-relaxed text-foreground">
-              {item.currentFocus || "尚未填写当前重点。"}
-            </p>
-          </div>
-
-          <Separator />
-
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <strong className="text-sm font-semibold text-foreground">成员推进时间线</strong>
-              <Badge variant="secondary">{activity.length} 次推进</Badge>
-            </div>
-            {activity.length ? (
-              <div className="grid gap-3">
-                {activity.map((record, index) => (
-                  <article key={`${record.date}-${record.id}-${index}`} className="flex items-start gap-2.5 rounded-xl border bg-muted/20 p-3">
-                    <Avatar member={record.member || observerMember} small />
-                    <div className="grid gap-1">
-                      <strong className="text-xs font-semibold text-foreground">
-                        {record.member?.name || "未知成员"} · {formatShortDate(record.date)}
-                      </strong>
-                      <p className="m-0 text-sm leading-relaxed text-foreground/85">{record.content}</p>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">还没有成员关联推进。</p>
-            )}
-          </div>
-
-          <Separator />
-
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between">
-              <strong className="text-sm font-semibold text-foreground">版本变更</strong>
-              <Badge variant="secondary">{auditHistory.length} 条</Badge>
-            </div>
-            {auditHistory.length ? (
-              <div className="divide-y rounded-xl border">
-                {auditHistory.map((event) => (
-                  <article key={event.id} className="grid gap-1 px-3.5 py-2.5 text-xs sm:grid-cols-[96px_1fr_auto] sm:items-center">
-                    <strong className="font-medium text-foreground">
-                      {loginProfiles.find((record) => String(record.id) === String(event.actor_member_id))?.name || "团队成员"}
-                    </strong>
-                    <span className="text-muted-foreground">{event.changed_fields?.join("、") || "保存事项"}</span>
-                    <small className="text-muted-foreground tabular-nums">{new Date(event.created_at).toLocaleString("zh-CN")}</small>
-                  </article>
-                ))}
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">暂无变更记录。</p>
-            )}
-          </div>
-        </DialogPanel>
-      </DialogPopup>
-    </Dialog>
-  );
-}
-
-function LongTermPage({ items, setItems, currentMember, entries }) {
-  const todayKey = formatDateKey(new Date());
-  const makeEmptyForm = () => ({
-    areaId: longTermAreas[0].id,
-    title: "",
-    startDate: todayKey,
-    targetDate: "",
-    currentVersion: "",
-    versionStatus: "待开发",
-    currentFocus: "",
-  });
-  const [showForm, setShowForm] = useState(false);
-  const [formError, setFormError] = useState("");
-  const [form, setForm] = useState(makeEmptyForm);
-  const [selectedAreaId, setSelectedAreaId] = useState("all");
-  const [selectedItem, setSelectedItem] = useState(null);
-  const [versionDrafts, setVersionDrafts] = useState({});
-  const visibleAreas =
-    selectedAreaId === "all"
-      ? longTermAreas
-      : longTermAreas.filter((area) => area.id === selectedAreaId);
-
-  const toggleAddForm = () => {
-    if (showForm) {
-      setShowForm(false);
-      return;
-    }
-    setForm({
-      ...makeEmptyForm(),
-      areaId: selectedAreaId === "all" ? longTermAreas[0].id : selectedAreaId,
-    });
-    setShowForm(true);
-  };
-
-  const addItem = async (event) => {
-    event.preventDefault();
-    const title = form.title.trim();
-    if (!title) {
-      setFormError("请填写具体事项名称。");
-      return;
-    }
-    const timestamp = new Date().toISOString();
-    const item = {
-      ...form,
-      title,
-      id: `long-term-${Date.now()}`,
-      createdBy: currentMember.id,
-      createdAt: timestamp,
-      updatedAt: timestamp,
-      revision: 0,
-    };
-    setItems((current) => [item, ...current]);
-    if (isSupabaseConfigured) {
-      await enqueueOperation("save_long_term_item", item, {
-        expectedRevision: 0,
-        actorMemberId: currentMember.id,
-        dedupeKey: `long-term:${item.id}`,
-      });
-    }
-    setForm(makeEmptyForm());
-    setFormError("");
-    setShowForm(false);
-  };
-
-  const saveVersion = (item) => {
-    const draft = versionDrafts[item.id] || {
-      currentVersion: item.currentVersion || "",
-      versionStatus: item.versionStatus || "未标注",
-      broadcast: false,
-    };
-    const hasChanges =
-      draft.currentVersion.trim() !== (item.currentVersion || "").trim() ||
-      draft.versionStatus !== (item.versionStatus || "未标注");
-    if (!hasChanges) return;
-    setItems((current) => {
-      let updatedItem = null;
-      let previousRevision = 0;
-      const next = current.map((record) => {
-        if (record.id !== item.id) return record;
-        previousRevision = Number(record.revision || 0);
-        updatedItem = {
-          ...record,
-          currentVersion: draft.currentVersion.trim(),
-          versionStatus: draft.versionStatus,
-          updatedAt: new Date().toISOString(),
-        };
-        return updatedItem;
-      });
-      if (updatedItem && isSupabaseConfigured) {
-        enqueueOperation("save_long_term_item", updatedItem, {
-          expectedRevision: previousRevision,
-          actorMemberId: currentMember.id,
-          broadcast: draft.broadcast,
-          dedupeKey: `long-term:${updatedItem.id}`,
-        });
-      }
-      return next;
-    });
-    setVersionDrafts((current) => ({
-      ...current,
-      [item.id]: {
-        currentVersion: draft.currentVersion.trim(),
-        versionStatus: draft.versionStatus,
-        broadcast: false,
-      },
-    }));
-  };
-
-  const removeItem = async (item) => {
-    if (window.confirm(`确认删除长期事项“${item.title}”吗？已有的每日推进记录仍会保留。`)) {
-      setItems((current) => current.filter((record) => record.id !== item.id));
-      if (isSupabaseConfigured) {
-        await enqueueOperation("set_entity_deleted", {
-          entityType: "long_term_item",
-          entityKey: String(item.id),
-          actorMemberId: currentMember.id,
-          expectedRevision: Number(item.revision || 0),
-        }, { dedupeKey: `delete:long-term:${item.id}` });
-      }
-    }
-  };
-
-  const getItemActivity = (itemId) =>
-    entries
-      .filter(isEntryConfirmed)
-      .flatMap((entry) =>
-        getEntryProjectUpdates(entry)
-          .filter((update) => update.longTermItemId === itemId)
-          .map((update) => ({
-            ...update,
-            member: members.find((member) => String(member.id) === String(entry.memberId)),
-            date: entry.date,
-            updatedAt: entry.updatedAt,
-          }))
-      )
-      .sort((first, second) => String(second.updatedAt).localeCompare(String(first.updatedAt)));
-
-  const areaAccentStyles = {
-    "ai-tools": "bg-info/10 text-info-foreground",
-    "reading-room": "bg-success/10 text-success-foreground",
-    "knowledge-map": "bg-purple-500/10 text-purple-700 dark:text-purple-400",
-    "daily-work": "bg-warning/10 text-warning-foreground",
-  };
-
-  return (
-    <div className="mx-auto max-w-[1380px] space-y-5 px-4 py-6 pb-24 sm:px-7 lg:pb-14">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="m-0 font-heading text-xl font-semibold tracking-tight text-foreground sm:text-2xl">长期事项</h1>
-        <Button variant={showForm ? "outline" : "default"} onClick={toggleAddForm}>
-          {showForm ? <X /> : <Plus />}
-          {showForm ? "取消" : "添加事项"}
-        </Button>
+    <div className="mx-auto max-w-[1380px] px-4 py-6 pb-24 sm:px-7 lg:pb-14">
+      <h1 className="m-0 font-heading text-xl font-semibold tracking-tight text-foreground sm:text-2xl">长期事项</h1>
+      <div className="mt-5 rounded-xl border bg-background px-6 py-12 text-center">
+        <p className="m-0 text-sm text-muted-foreground">旧长期事项已封存。这里暂时留空，等待新的方向。</p>
       </div>
-
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {longTermAreas.map((area) => {
-          const areaItems = items.filter((item) => item.areaId === area.id);
-          const developingCount = areaItems.filter((item) => item.versionStatus === "开发中").length;
-          const isSelected = selectedAreaId === area.id;
-          return (
-            <Card
-              key={area.id}
-              render={
-                <button
-                  type="button"
-                  aria-pressed={isSelected}
-                  aria-label={`${isSelected ? "取消筛选" : "只看"}${area.name}事项`}
-                  onClick={() => setSelectedAreaId((current) => (current === area.id ? "all" : area.id))}
-                />
-              }
-              className={cn(
-                "cursor-pointer justify-between gap-3 p-4 text-left transition-all hover:border-foreground/20 hover:shadow-sm",
-                selectedAreaId !== "all" && !isSelected && "opacity-55",
-                isSelected && "border-primary ring-1 ring-primary",
-              )}
-            >
-              <div className="flex items-center gap-2.5">
-                <i
-                  className={cn(
-                    "grid size-8 shrink-0 place-items-center rounded-lg text-xs font-bold not-italic",
-                    areaAccentStyles[area.id] || "bg-muted text-foreground",
-                  )}
-                >
-                  {area.mark}
-                </i>
-                <h2 className="m-0 truncate font-heading text-sm font-semibold text-foreground">{area.name}</h2>
-              </div>
-              <strong className="font-heading text-xl font-bold tabular-nums text-foreground">
-                {developingCount}
-                <small className="ml-1 text-xs font-normal text-muted-foreground">/ {areaItems.length} 开发中</small>
-              </strong>
-            </Card>
-          );
-        })}
-      </section>
-
-      {showForm && (
-        <Frame>
-          <FrameHeader className="py-3">
-            <FrameTitle>添加长期事项</FrameTitle>
-          </FrameHeader>
-          <FramePanel>
-            <form onSubmit={addItem} className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <label className="grid gap-1.5">
-                  <span className="text-xs font-medium text-muted-foreground">所属板块</span>
-                  <div className="relative">
-                    <select className="coss-select" value={form.areaId} onChange={(event) => setForm({ ...form, areaId: event.target.value })}>
-                      {longTermAreas.map((area) => <option key={area.id} value={area.id}>{area.name}</option>)}
-                    </select>
-                    <ChevronDown size={14} className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground" />
-                  </div>
-                </label>
-                <label className="grid gap-1.5 sm:col-span-2">
-                  <span className="text-xs font-medium text-muted-foreground">具体事项名称</span>
-                  <Input
-                    value={form.title}
-                    onChange={(event) => setForm({ ...form, title: event.target.value })}
-                    placeholder="例如：掼蛋、整体框架重构、冥想与心理"
-                  />
-                </label>
-                <label className="grid gap-1.5">
-                  <span className="text-xs font-medium text-muted-foreground">版本状态</span>
-                  <div className="relative">
-                    <select className="coss-select" value={form.versionStatus} onChange={(event) => setForm({ ...form, versionStatus: event.target.value })}>
-                      {longTermVersionStatuses.map((status) => <option key={status}>{status}</option>)}
-                    </select>
-                    <ChevronDown size={14} className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground" />
-                  </div>
-                </label>
-                <label className="grid gap-1.5">
-                  <span className="text-xs font-medium text-muted-foreground">当前版本</span>
-                  <Input
-                    value={form.currentVersion}
-                    onChange={(event) => setForm({ ...form, currentVersion: event.target.value })}
-                    placeholder="例如：尚未发布、v0.2"
-                  />
-                </label>
-                <label className="grid gap-1.5">
-                  <span className="text-xs font-medium text-muted-foreground">开始日期</span>
-                  <input type="date" className="coss-date-input w-full" value={form.startDate} onChange={(event) => setForm({ ...form, startDate: event.target.value })} />
-                </label>
-                <label className="grid gap-1.5">
-                  <span className="text-xs font-medium text-muted-foreground">目标日期</span>
-                  <input type="date" className="coss-date-input w-full" value={form.targetDate} onChange={(event) => setForm({ ...form, targetDate: event.target.value })} />
-                </label>
-                <label className="grid gap-1.5 sm:col-span-2 lg:col-span-4">
-                  <span className="text-xs font-medium text-muted-foreground">当前重点</span>
-                  <Input
-                    value={form.currentFocus}
-                    onChange={(event) => setForm({ ...form, currentFocus: event.target.value })}
-                    placeholder="这件事现在最需要推动什么"
-                  />
-                </label>
-              </div>
-              <div className="flex flex-wrap items-center justify-end gap-3">
-                {formError && (
-                  <span className="mr-auto inline-flex items-center gap-1.5 text-xs font-medium text-destructive-foreground">
-                    <AlertCircle size={14} /> {formError}
-                  </span>
-                )}
-                <Button type="submit">保存具体事项</Button>
-              </div>
-            </form>
-          </FramePanel>
-        </Frame>
-      )}
-
-      <div className="grid gap-5">
-        {visibleAreas.map((area) => {
-          const areaItems = items.filter((item) => item.areaId === area.id);
-          return (
-            <Frame key={area.id}>
-              <FrameHeader className="flex-row items-center justify-between gap-3 py-3">
-                <div className="flex items-center gap-2.5">
-                  <i
-                    className={cn(
-                      "grid size-7 shrink-0 place-items-center rounded-lg text-xs font-bold not-italic",
-                      areaAccentStyles[area.id] || "bg-muted text-foreground",
-                    )}
-                  >
-                    {area.mark}
-                  </i>
-                  <FrameTitle>{area.name}</FrameTitle>
-                </div>
-                <Button
-                  size="xs"
-                  variant="outline"
-                  onClick={() => {
-                    setForm({ ...makeEmptyForm(), areaId: area.id });
-                    setShowForm(true);
-                    window.scrollTo({ top: 0, behavior: "smooth" });
-                  }}
-                >
-                  <Plus /> 添加
-                </Button>
-              </FrameHeader>
-              <FramePanel className="divide-y p-0">
-                {areaItems.length ? areaItems.map((item) => {
-                  const activity = getItemActivity(item.id);
-                  const contributors = [...new Map(activity.filter((record) => record.member).map((record) => [record.member.id, record.member])).values()];
-                  const latest = activity[0];
-                  const todayActivity = activity.filter((record) => record.date === todayKey);
-                  const versionStatus = item.versionStatus || "未标注";
-                  const versionDraft = versionDrafts[item.id] || {
-                    itemId: item.id,
-                    currentVersion: item.currentVersion || "",
-                    versionStatus,
-                    broadcast: false,
-                  };
-                  const versionChanged =
-                    versionDraft.currentVersion.trim() !== (item.currentVersion || "").trim() ||
-                    versionDraft.versionStatus !== versionStatus;
-                  const isOverdue = item.targetDate && item.targetDate < todayKey && versionStatus !== "已上线";
-
-                  return (
-                    <article key={item.id} className="grid gap-5 p-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(290px,0.85fr)]">
-                      <div className="min-w-0 space-y-3">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <StatusBadge status={versionStatus} />
-                          <Badge variant="outline" className="font-mono text-xs">
-                            {item.currentVersion?.trim() || "版本未标注"}
-                          </Badge>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => setSelectedItem(item)}
-                          className="group inline-flex cursor-pointer items-center gap-1.5 text-left"
-                        >
-                          <h3 className="m-0 font-heading text-base font-semibold text-foreground transition-colors group-hover:text-info-foreground">
-                            {item.title}
-                          </h3>
-                          <ChevronRight size={15} className="text-muted-foreground transition-transform group-hover:translate-x-0.5" />
-                        </button>
-
-                        <p className="m-0 truncate text-sm text-muted-foreground">
-                          {latest ? `${latest.member?.name || "成员"}：${latest.content}` : item.currentFocus || "还没有成员提交推进记录。"}
-                        </p>
-
-                        <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                          <span className={cn("inline-flex items-center gap-1", isOverdue && "font-medium text-destructive-foreground")}>
-                            <CalendarDays size={13} /> {item.targetDate ? `${formatShortDate(item.targetDate)} 目标` : "未设目标日期"}
-                          </span>
-                          <span>{contributors.length} 位成员有推进记录</span>
-                          {contributors.length > 0 && (
-                            <div className="flex -space-x-1.5">
-                              {contributors.slice(0, 4).map((member) => (
-                                <Avatar key={member.id} member={member} small className="size-5.5 rounded-full text-[10px] ring-2 ring-background" />
-                              ))}
-                            </div>
-                          )}
-                        </div>
-
-                        {todayActivity.length > 0 && (
-                          <div className="rounded-xl border bg-muted/30 p-3">
-                            <div className="mb-1.5 flex items-center justify-between text-xs">
-                              <strong className="font-medium text-foreground">今日推进</strong>
-                              <span className="text-muted-foreground tabular-nums">{todayActivity.length} 条</span>
-                            </div>
-                            <div className="divide-y">
-                              {todayActivity.map((record, index) => (
-                                <article key={`${record.member?.id || "member"}-${record.id}-${index}`} className="flex items-start gap-2 py-2 first:pt-1 last:pb-0">
-                                  <Avatar member={record.member || observerMember} small className="size-5.5 rounded-md text-[10px]" />
-                                  <p className="m-0 grid gap-0.5 text-xs leading-relaxed text-foreground/85">
-                                    <strong className="font-semibold text-foreground">{record.member?.name || "成员"}</strong>
-                                    {record.content}
-                                  </p>
-                                </article>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-
-                      <Card className="h-max bg-muted/25 p-3.5 shadow-none">
-                        <div className="grid grid-cols-2 gap-2.5">
-                          <label className="grid gap-1.5">
-                            <span className="text-xs font-medium text-muted-foreground">当前版本</span>
-                            <Input
-                              size="sm"
-                              value={versionDraft.currentVersion}
-                              onChange={(event) => setVersionDrafts((current) => ({
-                                ...current,
-                                [item.id]: { ...versionDraft, itemId: item.id, currentVersion: event.target.value },
-                              }))}
-                              placeholder="尚未发布 / v0.2"
-                            />
-                          </label>
-                          <label className="grid gap-1.5">
-                            <span className="text-xs font-medium text-muted-foreground">版本状态</span>
-                            <div className="relative">
-                              <select
-                                className="coss-select h-7.5 sm:h-7 text-xs"
-                                value={versionDraft.versionStatus}
-                                onChange={(event) => setVersionDrafts((current) => ({
-                                  ...current,
-                                  [item.id]: { ...versionDraft, itemId: item.id, versionStatus: event.target.value },
-                                }))}
-                              >
-                                {longTermVersionStatuses.map((status) => <option key={status}>{status}</option>)}
-                              </select>
-                              <ChevronDown size={13} className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground" />
-                            </div>
-                          </label>
-                        </div>
-
-                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
-                          <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-                            <input
-                              type="checkbox"
-                              className="size-3.5 rounded accent-primary"
-                              checked={versionDraft.broadcast}
-                              onChange={(event) => setVersionDrafts((current) => ({
-                                ...current,
-                                [item.id]: { ...versionDraft, itemId: item.id, broadcast: event.target.checked },
-                              }))}
-                            />
-                            <span className="inline-flex items-center gap-1"><Send size={11} /> 通知所有人</span>
-                          </label>
-                          <div className="flex items-center gap-1.5">
-                            <Button
-                              size="sm"
-                              disabled={!versionChanged}
-                              onClick={() => saveVersion(item)}
-                            >
-                              保存版本
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon-sm"
-                              className="text-muted-foreground hover:text-destructive-foreground"
-                              onClick={() => removeItem(item)}
-                              aria-label={`删除${item.title}`}
-                            >
-                              <Trash2 />
-                            </Button>
-                          </div>
-                        </div>
-                      </Card>
-                    </article>
-                  );
-                }) : (
-                  <div className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
-                    <span>这个板块还没有具体事项。</span>
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      onClick={() => {
-                        setForm({ ...makeEmptyForm(), areaId: area.id });
-                        setShowForm(true);
-                      }}
-                    >
-                      添加第一项
-                    </Button>
-                  </div>
-                )}
-              </FramePanel>
-            </Frame>
-          );
-        })}
-      </div>
-
-      {selectedItem && (
-        <LongTermDetail
-          item={items.find((item) => item.id === selectedItem.id) || selectedItem}
-          entries={entries}
-          currentMember={currentMember}
-          onClose={() => setSelectedItem(null)}
-        />
-      )}
     </div>
   );
 }
-
-const formatAnalyticsNumber = (value) => Number(value || 0).toLocaleString("zh-CN");
-
-const formatAnalyticsDuration = (seconds) => {
-  const totalSeconds = Math.max(0, Math.round(Number(seconds || 0)));
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const remainingSeconds = totalSeconds % 60;
-  return hours > 0
-    ? `${hours}时${String(minutes).padStart(2, "0")}分`
-    : `${minutes}分${String(remainingSeconds).padStart(2, "0")}秒`;
-};
 
 function WebsiteAnalyticsPage() {
   const [metrics, setMetrics] = useState([]);
@@ -6642,14 +6079,7 @@ function App() {
             currentMember={currentMember}
           />
         )}
-        {page === "longTerm" && (
-          <LongTermPage
-            items={longTermItems}
-            setItems={setLongTermItems}
-            currentMember={currentMember}
-            entries={allEntries}
-          />
-        )}
+        {page === "longTerm" && <LongTermPage />}
         {page === "socialAccounts" && (
           <SocialAccountsPage
             accounts={socialAccounts}
