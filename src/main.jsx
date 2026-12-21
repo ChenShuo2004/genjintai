@@ -1695,7 +1695,6 @@ function Dashboard({
 }) {
   const [filter, setFilter] = useState("未提交");
   const [selectedSocialPlatform, setSelectedSocialPlatform] = useState(null);
-  const [websiteMetrics, setWebsiteMetrics] = useState([]);
   const submittedEntries = useMemo(
     () => todayEntries.filter(isEntryConfirmed),
     [todayEntries]
@@ -1721,9 +1720,6 @@ function Dashboard({
       })),
     [todayEntries, allEntries, selectedDate, unresolvedBlockers]
   );
-  const teamBlockerCount = unresolvedBlockers.filter(
-    (entry) => entry.blockerType === "team"
-  ).length;
   const socialSummary = useMemo(
     () => buildSocialSummary(submittedEntries),
     [submittedEntries]
@@ -1752,30 +1748,6 @@ function Dashboard({
   );
   const [, currentMonth, currentDay] = selectedDate.split("-");
   const isToday = selectedDate === formatDateKey(new Date());
-  const selectedWebsiteMetric = useMemo(
-    () => websiteMetrics.find((row) => row.date === selectedDate)
-      || websiteMetrics.filter((row) => row.date <= selectedDate).at(-1),
-    [websiteMetrics, selectedDate]
-  );
-  const websiteMetricUsesEarlierDate = Boolean(selectedWebsiteMetric && selectedWebsiteMetric.date !== selectedDate);
-  useEffect(() => {
-    let active = true;
-    const loadWebsiteMetric = async () => {
-      if (!isSupabaseConfigured) return;
-      try {
-        const rows = await fetchWebsiteMetrics({ days: 30 });
-        if (active) setWebsiteMetrics(rows);
-      } catch {
-        // 首页网站卡片保持安静失败，完整错误状态由网站数据页承接。
-      }
-    };
-    loadWebsiteMetric();
-    const unsubscribe = subscribeToWebsiteMetrics(loadWebsiteMetric);
-    return () => {
-      active = false;
-      unsubscribe();
-    };
-  }, []);
   const filtered = useMemo(() => {
     const membersInView = filter === "有卡点"
       ? dashboardMembers.filter((member) => member.openBlockers.length)
@@ -1824,20 +1796,12 @@ function Dashboard({
         </div>
       </div>
 
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard
           label="已提交"
           value={submittedEntries.length}
           suffix={`/ ${members.length}`}
           note={`完成率 ${submittedPercentage}%`}
-        />
-        <StatCard
-          label="未解决卡点"
-          value={unresolvedBlockers.length}
-          suffix="个"
-          note={teamBlockerCount ? `${teamBlockerCount} 个待协助` : "暂无卡点"}
-          accent={unresolvedBlockers.length > 0}
-          onClick={() => jumpToTeamProgress("有卡点")}
         />
         <StatCard
           label={`${isToday ? "今日" : "当天"}咨询`}
@@ -1861,40 +1825,6 @@ function Dashboard({
           note={todayProjectGroups.length ? `${todayProjectGroups.length} 个事项` : "暂无更新"}
           onClick={() => setPage("longTerm")}
         />
-        <Card
-          render={
-            <button
-              type="button"
-              onClick={() => setPage("websiteAnalytics")}
-              aria-label={`${selectedWebsiteMetric ? `${formatShortDate(selectedWebsiteMetric.date)}网站访问` : "网站访问"}：PV ${selectedWebsiteMetric?.pv || 0}，UV ${selectedWebsiteMetric?.uv || 0}。查看网站趋势`}
-            />
-          }
-          className="col-span-2 cursor-pointer gap-1.5 p-4 text-left transition-all hover:border-foreground/20 hover:shadow-sm lg:col-span-1"
-        >
-          <span className="truncate text-xs font-medium text-muted-foreground">
-            {websiteMetricUsesEarlierDate
-              ? `网站访问 · ${formatShortDate(selectedWebsiteMetric.date)}`
-              : "网站访问"}
-          </span>
-          <div className="flex items-center gap-3">
-            <span className="flex items-baseline gap-1">
-              <strong className="font-heading text-2xl font-bold tabular-nums text-foreground">
-                {formatAnalyticsNumber(selectedWebsiteMetric?.pv)}
-              </strong>
-              <small className="text-[11px] font-medium text-muted-foreground">PV</small>
-            </span>
-            <Separator orientation="vertical" className="h-4" />
-            <span className="flex items-baseline gap-1">
-              <strong className="font-heading text-2xl font-bold tabular-nums text-foreground">
-                {formatAnalyticsNumber(selectedWebsiteMetric?.uv)}
-              </strong>
-              <small className="text-[11px] font-medium text-muted-foreground">UV</small>
-            </span>
-          </div>
-          <span className="truncate text-xs text-muted-foreground">
-            {selectedWebsiteMetric ? "每日 21:00 更新" : "暂无同步数据"}
-          </span>
-        </Card>
       </section>
 
       <Frame id="team-progress" className="scroll-mt-20">

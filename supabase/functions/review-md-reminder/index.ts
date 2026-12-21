@@ -36,18 +36,14 @@ Deno.serve(async req=>{
       return reply({ok:true,mode:'test',member:member.name,messageId:result.data?.message_id||null});
     }
     const day=input.dryRun&&/^\d{4}-\d{2}-\d{2}$/.test(input.asOfDate||'')?input.asOfDate:shanghaiDate();
-    const mode=input.mode==='late'?'late':input.mode==='legacy_kickoff'?'legacy_kickoff':'daily';
-    const [{data:scheduled,error:scheduleError},{data:allBatches,error:batchError},{data:todaySchedules,error:todayError},{data:todayCheckins,error:checkinError},{data:team,error:teamError},{data:legacyDoneRows,error:legacyError}]=await Promise.all([
+    const mode=input.mode==='late'?'late':'daily';
+    const [{data:scheduled,error:scheduleError},{data:allBatches,error:batchError},{data:todaySchedules,error:todayError},{data:todayCheckins,error:checkinError}]=await Promise.all([
       db.from('review_schedules').select('member_id,review_date').gte('review_date','2026-12-20').lte('review_date',day).order('review_date'),
       db.from('review_md_batches').select('id,member_id,batch_no,review_dates,created_at,sent_at').order('created_at'),
       db.from('review_schedules').select('member_id').eq('review_date',day),
       db.from('review_checkins').select('member_id').eq('review_date',day),
-      db.from('members').select('id,name').eq('is_active',true).eq('role','member'),
-      db.from('review_legacy_pack_status').select('member_id'),
     ]);
-    if(scheduleError||batchError||todayError||checkinError||teamError||legacyError)throw scheduleError||batchError||todayError||checkinError||teamError||legacyError;
-    const doneLegacy=new Set((legacyDoneRows||[]).map(x=>x.member_id));
-    const legacyPending=mode==='late'?[]:(team||[]).filter(m=>!doneLegacy.has(m.id)).map(m=>m.id);
+    if(scheduleError||batchError||todayError||checkinError)throw scheduleError||batchError||todayError||checkinError;
     const checkedToday=new Set((todayCheckins||[]).map(c=>c.member_id));
     const writingDue=[...new Set((todaySchedules||[]).map(s=>s.member_id))].filter(id=>!checkedToday.has(id));
     const existing=(allBatches||[]) as Batch[];
@@ -63,18 +59,18 @@ Deno.serve(async req=>{
         newlyDue.push({member_id:id,batch_no:nextNo++,review_dates:dates});
       }
     }
-    if(input.dryRun)return reply({ok:true,dryRun:true,date:day,writingDue,legacyPending,newlyDue,pending:existing.filter(b=>!b.sent_at).map(b=>({memberId:b.member_id,batchNo:b.batch_no,dates:b.review_dates}))});
+    if(input.dryRun)return reply({ok:true,dryRun:true,date:day,writingDue,newlyDue,pending:existing.filter(b=>!b.sent_at).map(b=>({memberId:b.member_id,batchNo:b.batch_no,dates:b.review_dates}))});
     const newIds:string[]=[];
-    for(const due of mode==='legacy_kickoff'?[]:newlyDue){
+    for(const due of newlyDue){
       const {data,error}=await db.from('review_md_batches').insert(due).select('id,member_id,batch_no,review_dates,created_at,sent_at').single();
       if(error)throw error;existing.push(data as Batch);newIds.push(data.id);
     }
     const pending=existing.filter(b=>!b.sent_at&&(mode==='daily'||(mode==='late'&&newIds.includes(b.id))));
-    messageKey=mode==='late'?`late:${newIds.join(',')}`:mode==='legacy_kickoff'?`legacy-kickoff:${day}`:`daily:${day}`;
-    if(!pending.length&&(mode==='late'||!writingDue.length)&&!legacyPending.length)return reply({ok:true,date:day,skipped:'no_reminders_due'});
+    messageKey=mode==='late'?`late:${newIds.join(',')}`:`daily:${day}`;
+    if(!pending.length&&(mode==='late'||!writingDue.length))return reply({ok:true,date:day,skipped:'no_reminders_due'});
     const {data:delivered,error:deliveredError}=await db.from('review_md_reminder_deliveries').select('status').eq('message_key',messageKey).maybeSingle();
     if(deliveredError)throw deliveredError;if(delivered?.status==='sent')return reply({ok:true,date:day,skipped:'already_sent'});
-    const peopleIds=[...new Set([...pending.map(b=>b.member_id),...(mode==='legacy_kickoff'?[]:writingDue),...legacyPending])];
+    const peopleIds=[...new Set([...pending.map(b=>b.member_id),...writingDue])];
     const [{data:members,error:memberError},{data:links,error:linkError}]=await Promise.all([
       db.from('members').select('id,name').in('id',peopleIds),
       db.from('feishu_member_links').select('member_id,feishu_open_id').in('member_id',peopleIds),
@@ -86,18 +82,17 @@ Deno.serve(async req=>{
     const todayDue=pending.filter(b=>b.review_dates[3]===day);
     const overdue=pending.filter(b=>b.review_dates[3]<day);
     const lines=[
-      ...(legacyPending.length?[`**历史复盘一次性打包**：${legacyPending.map(mention).join('、')}。请把过去的复盘全部整理成 MD，发给思考中，并在跟进台点「我已打包并发送给思考中」。`]:[]),
-      ...(mode!=='legacy_kickoff'&&writingDue.length?[`**今天写复盘**：${writingDue.map(mention).join('、')}。今天是预约的复盘日，记得写；正文仍留在自己的浏览器。`]:[]),
+      ...(writingDue.length?[`**今天写复盘**：${writingDue.map(mention).join('、')}。今天是预约的复盘日，记得写；正文仍留在自己的浏览器。`]:[]),
       ...todayDue.map(b=>`• 今天是 ${mention(b.member_id)} 打包 MD 文档的日子，记得打包！第 ${b.batch_no} 包四次复盘：${b.review_dates.join('、')}。`),
       ...overdue.map(b=>`• ${mention(b.member_id)} 的第 ${b.batch_no} 包 MD 还未标记已发送（${b.review_dates[0]} 至 ${b.review_dates[3]}）。`),
     ];
     const content=`${lines.join('\n\n')}${pending.length?'\n\n请把对应四次复盘导出成 MD 发给思考中，完成后在跟进台点「我已发送给思考中」。':''}\n\n跟进台只保存日期与发送状态，不保存复盘正文。`;
-    const card={config:{wide_screen_mode:true},header:{template:'blue',title:{tag:'plain_text',content:mode==='legacy_kickoff'?'历史复盘打包提醒':'今日复盘与 MD 打包提醒'}},elements:[{tag:'markdown',content}]};
+    const card={config:{wide_screen_mode:true},header:{template:'blue',title:{tag:'plain_text',content:'今日复盘与 MD 打包提醒'}},elements:[{tag:'markdown',content}]};
     const t=await token(),chatId=await chat(t);
     const response=await fetch('https://open.feishu.cn/open-apis/im/v1/messages?receive_id_type=chat_id',{method:'POST',headers:{authorization:`Bearer ${t}`,'content-type':'application/json; charset=utf-8'},body:JSON.stringify({receive_id:chatId,msg_type:'interactive',content:JSON.stringify(card)})});
     const result=await response.json();if(!response.ok||result.code!==0)throw Error(`飞书发送失败：${result.msg||response.status}`);
-    const {error:logError}=await db.from('review_md_reminder_deliveries').upsert({message_key:messageKey,status:'sent',message_id:result.data?.message_id||null,summary:{date:day,writingDue,legacyPending,batchIds:pending.map(b=>b.id),newlyDue:newlyDue.length,members:people.map(p=>p.name)},sent_at:new Date().toISOString()},{onConflict:'message_key'});
-    if(logError)throw logError;return reply({ok:true,date:day,writingReminded:writingDue.length,legacyReminded:legacyPending.length,mdReminded:pending.length,newlyDue:newlyDue.length});
+    const {error:logError}=await db.from('review_md_reminder_deliveries').upsert({message_key:messageKey,status:'sent',message_id:result.data?.message_id||null,summary:{date:day,writingDue,batchIds:pending.map(b=>b.id),newlyDue:newlyDue.length,members:people.map(p=>p.name)},sent_at:new Date().toISOString()},{onConflict:'message_key'});
+    if(logError)throw logError;return reply({ok:true,date:day,writingReminded:writingDue.length,mdReminded:pending.length,newlyDue:newlyDue.length});
   }catch(e){
     if(messageKey)await db.from('review_md_reminder_deliveries').upsert({message_key:messageKey,status:'failed',summary:{},sent_at:new Date().toISOString()},{onConflict:'message_key'});
     return reply({error:e instanceof Error?e.message:String(e)},500);
