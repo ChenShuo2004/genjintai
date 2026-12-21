@@ -7,7 +7,6 @@ import {
   AlertCircle,
   ArrowRight,
   Bell,
-  BarChart3,
   CalendarDays,
   Check,
   CheckCircle2,
@@ -97,24 +96,12 @@ import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import {
-  CartesianGrid,
-  Legend,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import {
   fetchCloudSnapshot,
-  fetchWebsiteMetrics,
   getAuditHistory,
   isSupabaseConfigured,
   markTeamNotificationRead,
   restoreEntity,
   subscribeToCloudChanges,
-  subscribeToWebsiteMetrics,
   updateBlockerState,
 } from "./supabase";
 import {
@@ -891,7 +878,6 @@ function Sidebar({ page, setPage, mobileOpen, setMobileOpen, currentMember, onSw
     ...(!currentMember.isObserver ? [{ id: "reviews", label: "四天复盘", icon: CalendarDays }] : []),
     { id: "longTerm", label: "长期事项", icon: Target },
     { id: "socialAccounts", label: "自媒体账户", icon: Link2 },
-    { id: "websiteAnalytics", label: "网站数据", icon: BarChart3 },
     { id: "history", label: "历史记录", icon: History },
     { id: "recycle", label: "回收站", icon: Trash2 },
   ].filter((item) => !(currentMember.isObserver && item.id === "entry"));
@@ -1009,7 +995,6 @@ function MobileNavigation({ page, setPage, currentMember }) {
         { id: "reviews", label: "复盘", icon: CalendarDays },
         { id: "longTerm", label: "事项", icon: Target },
         { id: "socialAccounts", label: "账户", icon: Link2 },
-        { id: "websiteAnalytics", label: "网站", icon: BarChart3 },
         { id: "history", label: "记录", icon: History },
         { id: "recycle", label: "回收站", icon: Trash2 },
       ]
@@ -1019,7 +1004,6 @@ function MobileNavigation({ page, setPage, currentMember }) {
         { id: "reviews", label: "复盘", icon: CalendarDays },
         { id: "longTerm", label: "事项", icon: Target },
         { id: "socialAccounts", label: "账户", icon: Link2 },
-        { id: "websiteAnalytics", label: "网站", icon: BarChart3 },
         { id: "history", label: "记录", icon: History },
       ];
   return (
@@ -1080,7 +1064,6 @@ function Topbar({
     reviews: "四天复盘",
     longTerm: "长期事项",
     socialAccounts: "自媒体账户",
-    websiteAnalytics: "网站数据",
     recycle: "回收站",
   };
   const localEntryStateLabels = {
@@ -3471,421 +3454,6 @@ function LongTermPage() {
   );
 }
 
-function WebsiteAnalyticsPage() {
-  const [metrics, setMetrics] = useState([]);
-  const [rangeMode, setRangeMode] = useState("7");
-  const [detailDays, setDetailDays] = useState(15);
-  const [chartMode, setChartMode] = useState("traffic");
-  const [loadState, setLoadState] = useState("loading");
-  const [errorMessage, setErrorMessage] = useState("");
-
-  const loadMetrics = async ({ quiet = false } = {}) => {
-    if (!isSupabaseConfigured) {
-      setLoadState("error");
-      setErrorMessage("云端数据服务尚未配置。");
-      return;
-    }
-    if (!quiet) setLoadState("loading");
-    try {
-      const rows = await fetchWebsiteMetrics({ days: 30 });
-      setMetrics(rows);
-      setLoadState("ready");
-      setErrorMessage("");
-    } catch (error) {
-      setLoadState("error");
-      setErrorMessage(error?.message || "网站数据读取失败，请稍后重试。");
-    }
-  };
-
-  useEffect(() => {
-    loadMetrics();
-    const unsubscribe = subscribeToWebsiteMetrics(
-      () => loadMetrics({ quiet: true }),
-      (status) => {
-        if (status === "CHANNEL_ERROR") setErrorMessage("实时数据连接暂时中断，页面会在重新打开时补拉。");
-      }
-    );
-    const handleFocus = () => loadMetrics({ quiet: true });
-    window.addEventListener("focus", handleFocus);
-    return () => {
-      unsubscribe();
-      window.removeEventListener("focus", handleFocus);
-    };
-  }, []);
-
-  const yesterdayKey = useMemo(() => {
-    const date = new Date();
-    date.setDate(date.getDate() - 1);
-    return formatDateKey(date);
-  }, []);
-  const todayKey = useMemo(() => formatDateKey(new Date()), []);
-  const visibleMetrics = useMemo(
-    () => rangeMode === "today"
-      ? metrics.filter((row) => row.date === todayKey)
-      : rangeMode === "yesterday"
-        ? metrics.filter((row) => row.date === yesterdayKey)
-        : metrics.slice(-Number(rangeMode)),
-    [metrics, rangeMode, todayKey, yesterdayKey]
-  );
-  const rangeLabel = rangeMode === "today" ? "今天" : rangeMode === "yesterday" ? "昨天" : `最近 ${rangeMode} 天`;
-  const isSingleDayRange = rangeMode === "today" || rangeMode === "yesterday";
-  const rangeSummary = useMemo(() => {
-    const count = visibleMetrics.length;
-    const sum = (key) => visibleMetrics.reduce((total, row) => total + Number(row[key] || 0), 0);
-    const average = (key) => count
-      ? visibleMetrics.reduce((total, row) => total + Number(row[key] || 0), 0) / count
-      : 0;
-    return {
-      pv: sum("pv"),
-      uv: isSingleDayRange ? sum("uv") : Math.round(average("uv")),
-      ipCount: isSingleDayRange ? sum("ipCount") : Math.round(average("ipCount")),
-      sessionCount: sum("sessionCount"),
-      bounceRate: average("bounceRate"),
-      avgDurationSeconds: average("avgDurationSeconds"),
-      registrationCount: sum("registrationCount"),
-      conversionCount: sum("conversionCount"),
-    };
-  }, [visibleMetrics, isSingleDayRange]);
-  const detailMetrics = useMemo(() => metrics.slice(-detailDays), [metrics, detailDays]);
-  const productRankings = useMemo(() => {
-    const products = new Map();
-    const readStepValue = (step) => Number(
-      step?.uv ?? step?.users ?? step?.userCount ?? step?.count ?? step?.eventCount ?? step?.events ?? 0
-    ) || 0;
-    visibleMetrics.forEach((row) => {
-      const funnels = Array.isArray(row.rawPayload?.funnels) ? row.rawPayload.funnels : [];
-      funnels.forEach((funnel) => {
-        const name = funnel.productName || funnel.name || funnel.productSlug || funnel.slug || "未命名产品";
-        const key = String(funnel.productId || funnel.productSlug || name);
-        const steps = Array.isArray(funnel.steps) ? funnel.steps : [];
-        const entered = readStepValue(steps[0]) || Number(funnel.enteredUv || funnel.totalUv || 0);
-        const completed = readStepValue(steps.at(-1)) || Number(funnel.completedUv || funnel.completionUv || 0);
-        const current = products.get(key) || { key, name, entered: 0, completed: 0 };
-        current.entered += entered;
-        current.completed += completed;
-        products.set(key, current);
-      });
-    });
-    return [...products.values()]
-      .map((item) => ({
-        ...item,
-        conversionRate: item.entered ? Math.min(100, (item.completed / item.entered) * 100) : 0,
-      }))
-      .sort((a, b) => b.completed - a.completed || b.entered - a.entered)
-      .slice(0, 10);
-  }, [visibleMetrics]);
-  const productRankMax = Math.max(1, ...productRankings.map((item) => item.completed || item.entered));
-  const chartData = useMemo(
-    () => visibleMetrics.map((row) => ({
-      ...row,
-      label: `${Number(row.date.slice(5, 7))}/${Number(row.date.slice(8, 10))}`,
-      bounceRatePercent: Number((row.bounceRate * 100).toFixed(1)),
-      avgDurationMinutes: Number((row.avgDurationSeconds / 60).toFixed(1)),
-    })),
-    [visibleMetrics]
-  );
-  const latest = metrics.at(-1);
-  const chartDefinitions = {
-    traffic: [
-      { key: "pv", label: "浏览量 PV", color: "#2563eb", axis: "left" },
-      { key: "uv", label: "访客数 UV", color: "#10b981", axis: "left" },
-      { key: "ipCount", label: "IP 数", color: "#f59e0b", axis: "left" },
-    ],
-    quality: [
-      { key: "bounceRatePercent", label: "跳出率", color: "#ea580c", axis: "left", unit: "%" },
-      { key: "avgDurationMinutes", label: "平均访问分钟", color: "#2563eb", axis: "right", unit: " 分" },
-    ],
-    conversion: [
-      { key: "registrationCount", label: "注册人数", color: "#2563eb", axis: "left" },
-      { key: "conversionCount", label: "转化次数", color: "#10b981", axis: "left" },
-    ],
-  };
-  const activeLines = chartDefinitions[chartMode];
-
-  const renderContent = () => {
-    if (loadState === "loading") {
-      return (
-        <div className="grid gap-4" aria-live="polite">
-          <div className="h-32 animate-pulse rounded-2xl border bg-muted/60" />
-          <div className="h-96 animate-pulse rounded-2xl border bg-muted/60" />
-        </div>
-      );
-    }
-    if (loadState === "error" && !metrics.length) {
-      return (
-        <Frame>
-          <FramePanel>
-            <Empty className="py-12 md:py-14" role="alert">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <AlertCircle className="text-destructive" />
-                </EmptyMedia>
-                <EmptyTitle className="text-base">暂时无法读取网站数据</EmptyTitle>
-                <EmptyDescription>{errorMessage}</EmptyDescription>
-              </EmptyHeader>
-              <EmptyContent>
-                <Button variant="outline" onClick={() => loadMetrics()}>
-                  <RotateCcw /> 重新读取
-                </Button>
-              </EmptyContent>
-            </Empty>
-          </FramePanel>
-        </Frame>
-      );
-    }
-    if (!metrics.length) {
-      return (
-        <Frame>
-          <FramePanel>
-            <Empty className="py-12 md:py-14">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <BarChart3 />
-                </EmptyMedia>
-                <EmptyTitle className="text-base">还没有网站日指标</EmptyTitle>
-                <EmptyDescription>服务端完成第一次同步后，这里会自动出现趋势和每日明细。</EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          </FramePanel>
-        </Frame>
-      );
-    }
-
-    return (
-      <>
-        <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label={`${rangeLabel}网站指标`}>
-          {[
-            { label: isSingleDayRange ? `${rangeLabel} PV` : `${rangeLabel}累计 PV`, value: formatAnalyticsNumber(rangeSummary.pv) },
-            { label: isSingleDayRange ? `${rangeLabel} UV` : `${rangeLabel}日均 UV`, value: formatAnalyticsNumber(rangeSummary.uv) },
-            { label: `${rangeLabel}注册`, value: formatAnalyticsNumber(rangeSummary.registrationCount) },
-            { label: `${rangeLabel}转化`, value: formatAnalyticsNumber(rangeSummary.conversionCount) },
-          ].map((item) => (
-            <Card key={item.label} className="gap-1.5 p-4">
-              <span className="text-xs font-medium text-muted-foreground">{item.label}</span>
-              <strong className="font-heading text-2xl font-bold tracking-tight tabular-nums text-foreground sm:text-3xl">{item.value}</strong>
-            </Card>
-          ))}
-        </section>
-
-        <Frame>
-          <FramePanel className="grid grid-cols-2 divide-y p-0 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-            <div className="grid gap-1 px-5 py-4 border-r sm:border-r-0">
-              <span className="text-xs text-muted-foreground">{isSingleDayRange ? "IP 数" : "日均 IP"}</span>
-              <strong className="font-heading text-lg font-bold tabular-nums text-foreground">{formatAnalyticsNumber(rangeSummary.ipCount)}</strong>
-            </div>
-            <div className="grid gap-1 px-5 py-4">
-              <span className="text-xs text-muted-foreground">{isSingleDayRange ? "会话数" : "会话总数"}</span>
-              <strong className="font-heading text-lg font-bold tabular-nums text-foreground">{formatAnalyticsNumber(rangeSummary.sessionCount)}</strong>
-            </div>
-            <div className="grid gap-1 px-5 py-4 border-r sm:border-r-0">
-              <span className="text-xs text-muted-foreground">平均跳出率</span>
-              <strong className="font-heading text-lg font-bold tabular-nums text-foreground">{(rangeSummary.bounceRate * 100).toFixed(1)}%</strong>
-            </div>
-            <div className="grid gap-1 px-5 py-4">
-              <span className="text-xs text-muted-foreground">平均访问时长</span>
-              <strong className="font-heading text-lg font-bold tabular-nums text-foreground">{formatAnalyticsDuration(rangeSummary.avgDurationSeconds)}</strong>
-            </div>
-          </FramePanel>
-        </Frame>
-
-        <Frame>
-          <FrameHeader className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <FrameTitle>指标趋势</FrameTitle>
-            <Tabs value={chartMode} onValueChange={setChartMode}>
-              <TabsList aria-label="趋势指标">
-                {[
-                  ["traffic", "访问"],
-                  ["quality", "质量"],
-                  ["conversion", "转化"],
-                ].map(([key, label]) => (
-                  <TabsTab key={key} value={key}>{label}</TabsTab>
-                ))}
-              </TabsList>
-            </Tabs>
-          </FrameHeader>
-          <FramePanel>
-            <div className="h-80 w-full sm:h-88" role="img" aria-label={`${rangeLabel}网站数据折线图`}>
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={chartData} margin={{ top: 14, right: 12, left: 0, bottom: 0 }}>
-                  <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
-                  <XAxis dataKey="label" tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} tickLine={false} axisLine={false} />
-                  <YAxis yAxisId="left" tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} tickLine={false} axisLine={false} width={48} />
-                  {activeLines.some((line) => line.axis === "right") && (
-                    <YAxis yAxisId="right" orientation="right" tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} tickLine={false} axisLine={false} width={48} />
-                  )}
-                  <Tooltip
-                    contentStyle={{
-                      background: "var(--popover)",
-                      color: "var(--popover-foreground)",
-                      border: "1px solid var(--border)",
-                      borderRadius: 12,
-                      boxShadow: "0 12px 32px rgba(0,0,0,0.12)",
-                    }}
-                    labelStyle={{ color: "var(--foreground)", fontWeight: 600, marginBottom: 6 }}
-                    formatter={(value, name) => {
-                      const suffix = name === "跳出率" ? "%" : name === "平均访问分钟" ? " 分" : "";
-                      return [`${formatAnalyticsNumber(value)}${suffix}`, name];
-                    }}
-                  />
-                  <Legend iconType="line" wrapperStyle={{ fontSize: 12, paddingTop: 10 }} />
-                  {activeLines.map((line) => (
-                    <Line
-                      key={line.key}
-                      yAxisId={line.axis}
-                      type="monotone"
-                      dataKey={line.key}
-                      name={line.label}
-                      stroke={line.color}
-                      strokeWidth={2.5}
-                      dot={{ r: 2.5, fill: line.color, strokeWidth: 0 }}
-                      activeDot={{ r: 5, strokeWidth: 2, stroke: "var(--background)" }}
-                    />
-                  ))}
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          </FramePanel>
-        </Frame>
-
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(300px,0.82fr)_minmax(480px,1.35fr)]">
-          <Frame>
-            <FrameHeader className="py-3">
-              <FrameTitle>产品排行</FrameTitle>
-            </FrameHeader>
-            <FramePanel className="p-4">
-              {productRankings.length ? (
-                <div className="divide-y">
-                  {productRankings.map((item, index) => {
-                    const ratio = Math.max(4, ((item.completed || item.entered) / productRankMax) * 100);
-                    return (
-                      <article key={item.key} className="grid grid-cols-[26px_1fr] gap-2.5 py-3 first:pt-0 last:pb-0">
-                        <span className="pt-0.5 font-mono text-xs font-semibold text-muted-foreground">
-                          {String(index + 1).padStart(2, "0")}
-                        </span>
-                        <div className="grid min-w-0 gap-1.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <strong className="truncate text-sm font-medium text-foreground">{item.name}</strong>
-                            <Badge variant="info" size="sm" className="tabular-nums">{item.conversionRate.toFixed(1)}%</Badge>
-                          </div>
-                          <Progress value={ratio}>
-                            <ProgressTrack>
-                              <ProgressIndicator />
-                            </ProgressTrack>
-                          </Progress>
-                          <p className="m-0 text-xs text-muted-foreground tabular-nums">
-                            进入 {formatAnalyticsNumber(item.entered)} · 完成 {formatAnalyticsNumber(item.completed)}
-                          </p>
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
-              ) : (
-                <Empty className="py-10 md:py-10">
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon" className="mb-3">
-                      <Target />
-                    </EmptyMedia>
-                    <EmptyTitle className="text-sm font-semibold">所选范围暂无产品漏斗数据</EmptyTitle>
-                    <EmptyDescription className="text-xs">
-                      产品产生访问或完成记录后，会按真实数值出现在这里。
-                    </EmptyDescription>
-                  </EmptyHeader>
-                </Empty>
-              )}
-            </FramePanel>
-          </Frame>
-
-          <Frame>
-            <FrameHeader className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <FrameTitle>每日明细</FrameTitle>
-              <Tabs value={String(detailDays)} onValueChange={(v) => setDetailDays(Number(v))}>
-                <TabsList aria-label="每日明细范围">
-                  {[7, 15, 30].map((days) => (
-                    <TabsTab key={days} value={String(days)}>{days} 天</TabsTab>
-                  ))}
-                </TabsList>
-              </Tabs>
-            </FrameHeader>
-            <FramePanel className="p-0 overflow-hidden">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="pl-4">日期</TableHead>
-                    <TableHead className="text-right">访问</TableHead>
-                    <TableHead className="text-right">质量</TableHead>
-                    <TableHead className="pr-4 text-right">增长</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {[...detailMetrics].reverse().map((row) => (
-                    <TableRow key={row.date}>
-                      <TableCell className="pl-4 font-medium tabular-nums">{formatShortDate(row.date)}</TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        <div className="font-semibold text-foreground">PV {formatAnalyticsNumber(row.pv)}</div>
-                        <div className="mt-0.5 text-xs text-muted-foreground">UV {formatAnalyticsNumber(row.uv)} · IP {formatAnalyticsNumber(row.ipCount)}</div>
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        <div className="font-semibold text-foreground">{(row.bounceRate * 100).toFixed(1)}%</div>
-                        <div className="mt-0.5 text-xs text-muted-foreground">{formatAnalyticsDuration(row.avgDurationSeconds)}</div>
-                      </TableCell>
-                      <TableCell className="pr-4 text-right tabular-nums">
-                        <div className="font-semibold text-foreground">注册 {formatAnalyticsNumber(row.registrationCount)}</div>
-                        <div className="mt-0.5 text-xs text-muted-foreground">转化 {formatAnalyticsNumber(row.conversionCount)}</div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </FramePanel>
-          </Frame>
-        </div>
-      </>
-    );
-  };
-
-  return (
-    <div className="mx-auto max-w-[1380px] space-y-5 px-4 py-6 pb-24 sm:px-7 lg:pb-14">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-baseline gap-3">
-          <h1 className="m-0 font-heading text-xl font-semibold tracking-tight text-foreground sm:text-2xl">网站数据</h1>
-          {latest && (
-            <span className="text-xs text-muted-foreground tabular-nums">
-              更新至 {formatShortDate(latest.date)}
-            </span>
-          )}
-        </div>
-        <Tabs value={rangeMode} onValueChange={setRangeMode}>
-          <TabsList aria-label="网站数据查看范围">
-            {[
-              ["today", "今天"],
-              ["yesterday", "昨天"],
-              ["7", "7 天"],
-              ["30", "30 天"],
-            ].map(([key, label]) => (
-              <TabsTab key={key} value={key}>{label}</TabsTab>
-            ))}
-          </TabsList>
-        </Tabs>
-      </div>
-
-      {rangeMode === "today" && !visibleMetrics.length && loadState === "ready" && (
-        <Alert variant="info">
-          <Clock3 />
-          <AlertDescription>今天数据将在 21:00 同步，完成后页面会自动更新。</AlertDescription>
-        </Alert>
-      )}
-      {errorMessage && metrics.length > 0 && (
-        <Alert variant="warning">
-          <AlertCircle />
-          <AlertDescription>{errorMessage}</AlertDescription>
-        </Alert>
-      )}
-      {renderContent()}
-    </div>
-  );
-}
-
 function HistoryPage({ openMember, entries, currentMember }) {
   const [query, setQuery] = useState("");
   const [dateRange, setDateRange] = useState("7");
@@ -4023,17 +3591,6 @@ function HistoryPage({ openMember, entries, currentMember }) {
     rangeStart.setDate(rangeStart.getDate() - rangeDays + 1);
     const rangeStartKey = formatDateKey(rangeStart);
     const rangeEndKey = formatDateKey(today);
-    let websiteMetrics = [];
-    let websiteDataError = "";
-    if (isSupabaseConfigured) {
-      try {
-        websiteMetrics = (await fetchWebsiteMetrics({ days: rangeDays }))
-          .filter((row) => row.date >= rangeStartKey && row.date <= rangeEndKey)
-          .sort((first, second) => String(first.date).localeCompare(String(second.date)));
-      } catch (error) {
-        websiteDataError = error instanceof Error ? error.message : "网站数据读取失败";
-      }
-    }
     const weeklyEntries = entries
       .filter((entry) => entry.date >= rangeStartKey && entry.date <= rangeEndKey)
       .sort((first, second) =>
@@ -4148,38 +3705,9 @@ function HistoryPage({ openMember, entries, currentMember }) {
       `- 自媒体总曝光/播放：${weeklyExposure.toLocaleString("zh-CN")}`,
       `- 咨询与成交：咨询 ${weeklyLeadTotals.inquiries} 人 · 进入微信 ${weeklyLeadTotals.wechatAdded} 人 · 成交 ${weeklyLeadTotals.deals} 单`,
       "",
-      "## 1. 网站数据",
-      "",
     ];
 
-    if (websiteDataError) {
-      lines.push(`- 网站数据读取失败：${cleanInline(websiteDataError)}`, "");
-    } else if (!websiteMetrics.length) {
-      lines.push("- 所选范围内没有已同步的网站数据。", "");
-    } else {
-      const total = (key) => websiteMetrics.reduce((sum, row) => sum + numberValue(row[key]), 0);
-      const average = (key) => websiteMetrics.reduce((sum, row) => sum + numberValue(row[key]), 0) / websiteMetrics.length;
-      lines.push(
-        `- 已同步天数：${websiteMetrics.length} 天`,
-        `- 浏览量 PV 合计：${total("pv").toLocaleString("zh-CN")}`,
-        `- 访客数 UV：${websiteMetrics.length === 1 ? total("uv").toLocaleString("zh-CN") : `日均 ${Math.round(average("uv")).toLocaleString("zh-CN")}`}`,
-        `- 注册人数合计：${total("registrationCount").toLocaleString("zh-CN")}`,
-        `- 转化次数合计：${total("conversionCount").toLocaleString("zh-CN")}`,
-        `- 平均跳出率：${(average("bounceRate") * 100).toFixed(1)}%`,
-        `- 平均访问时长：${formatAnalyticsDuration(average("avgDurationSeconds"))}`,
-        "",
-        "| 日期 | PV | UV | IP | 跳出率 | 平均时长 | 注册 | 转化 |",
-        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
-      );
-      websiteMetrics.forEach((row) => {
-        lines.push(
-          `| ${row.date} | ${row.pv.toLocaleString("zh-CN")} | ${row.uv.toLocaleString("zh-CN")} | ${row.ipCount.toLocaleString("zh-CN")} | ${(row.bounceRate * 100).toFixed(1)}% | ${formatAnalyticsDuration(row.avgDurationSeconds)} | ${row.registrationCount.toLocaleString("zh-CN")} | ${row.conversionCount.toLocaleString("zh-CN")} |`
-        );
-      });
-      lines.push("");
-    }
-
-    lines.push("## 2. 按成员记录", "");
+    lines.push("## 1. 按成员记录", "");
 
     members.forEach((member) => {
       const memberEntries = weeklyEntries.filter(
@@ -4261,7 +3789,7 @@ function HistoryPage({ openMember, entries, currentMember }) {
       });
     });
 
-    lines.push("## 3. 按长期事项跟进", "");
+    lines.push("## 2. 按长期事项跟进", "");
     const projectGroups = new Map();
     weeklyProjectUpdates.forEach(({ entry, ...update }) => {
       const item = longTermItems.find(
@@ -4319,7 +3847,7 @@ function HistoryPage({ openMember, entries, currentMember }) {
     }
 
     lines.push(
-      "## 4. AI 阅读提示",
+      "## 3. AI 阅读提示",
       "",
       "- 分析成员时，请区分“已提交”和“草稿”。",
       "- 分析事项进展时，以“按长期事项跟进”为主，以“按成员记录”为上下文补充。",
@@ -5890,7 +5418,6 @@ function App() {
             currentMember={currentMember}
           />
         )}
-        {page === "websiteAnalytics" && <WebsiteAnalyticsPage />}
         {page === "recycle" && (
           <RecycleBinPage
             deletedEntities={deletedEntities}
