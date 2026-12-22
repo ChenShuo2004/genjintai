@@ -2,7 +2,15 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import teamLogo from "./assets/team-logo.png";
 import ReviewCalendar from "./components/ReviewCalendar";
+import TeamBoard from "./components/TeamBoard";
+import SocialAccountsBoard from "./components/SocialAccountsBoard";
 import { deriveBlockerLifecycle } from "./blocker-state.js";
+import {
+  SOCIAL_ACCOUNT_PLATFORMS, socialPlatformGroups,
+  TEAM_BOARD_AREAS,
+  readKnowledgeDocs,
+  writeKnowledgeDocs,
+} from "./team-board.js";
 import {
   AlertCircle,
   ArrowRight,
@@ -25,6 +33,7 @@ import {
   Moon,
   PenLine,
   Plus,
+  Radar,
   Search,
   Send,
   Settings,
@@ -245,6 +254,7 @@ const requestedPageForMember = (member) => {
   if (requestedPage === "entry" && !member?.isObserver) return "entry";
   if (requestedPage === "dashboard") return "dashboard";
   if (requestedPage === "reviews") return "reviews";
+  if (requestedPage === "longTerm") return "longTerm";
   return member?.isObserver ? "dashboard" : null;
 };
 const AUDIT_DATA_MARKER = "系统验收临时";
@@ -404,12 +414,7 @@ const formatShortDate = (dateKey) => {
   return month && day ? `${month}月${day}日` : dateKey;
 };
 
-const socialPlatformGroups = [
-  { label: "国内平台", platforms: ["抖音", "小红书", "视频号", "快手", "哔哩哔哩", "微博", "知乎", "微信公众号", "豆瓣", "今日头条", "百家号"] },
-  { label: "国际平台", platforms: ["X / Twitter（推特）", "TikTok", "Instagram", "YouTube", "Facebook", "Threads", "LinkedIn", "Pinterest", "Reddit", "Snapchat", "Twitch", "Telegram", "Discord", "WhatsApp"] },
-  { label: "其他", platforms: ["其他"] },
-];
-const socialAccountPlatforms = socialPlatformGroups.flatMap((group) => group.platforms);
+const socialAccountPlatforms = SOCIAL_ACCOUNT_PLATFORMS;
 const socialData = socialAccountPlatforms.map((name, index) => ({
   key: `social-${index}`,
   name,
@@ -461,12 +466,7 @@ const archiveOldSocialBrowserState = () => {
 };
 archiveOldSocialBrowserState();
 const longTermVersionStatuses = ["未标注", "待开发", "开发中", "已上线", "暂停维护"];
-const longTermAreas = [
-  { id: "ai-tools", name: "AI 工具", mark: "AI", description: "产品、实验与可用工具" },
-  { id: "reading-room", name: "阅览室", mark: "阅", description: "内容更新、框架与体验" },
-  { id: "knowledge-map", name: "知识地图", mark: "图", description: "主题知识与案例结构" },
-  { id: "daily-work", name: "日常工作事宜", mark: "日", description: "运营、协作与日常事务" },
-];
+const longTermAreas = TEAM_BOARD_AREAS;
 const DEMO_SOCIAL_ACCOUNT_IDS = new Set(["account-x-1", "account-red-1", "account-douyin-1"]);
 
 const readSocialAccounts = () => {
@@ -876,7 +876,7 @@ function Sidebar({ page, setPage, mobileOpen, setMobileOpen, currentMember, onSw
     ...(currentMember.isObserver ? [{ id: "reviews", label: "四天复盘", icon: CalendarDays }] : []),
     { id: "entry", label: "填写进度", icon: PenLine },
     ...(!currentMember.isObserver ? [{ id: "reviews", label: "四天复盘", icon: CalendarDays }] : []),
-    { id: "longTerm", label: "长期事项", icon: Target },
+    { id: "longTerm", label: "团队看板", icon: Radar },
     { id: "socialAccounts", label: "自媒体账户", icon: Link2 },
     { id: "history", label: "历史记录", icon: History },
     { id: "recycle", label: "回收站", icon: Trash2 },
@@ -993,7 +993,7 @@ function MobileNavigation({ page, setPage, currentMember }) {
     ? [
         { id: "dashboard", label: "总览", icon: LayoutDashboard },
         { id: "reviews", label: "复盘", icon: CalendarDays },
-        { id: "longTerm", label: "事项", icon: Target },
+        { id: "longTerm", label: "看板", icon: Radar },
         { id: "socialAccounts", label: "账户", icon: Link2 },
         { id: "history", label: "记录", icon: History },
         { id: "recycle", label: "回收站", icon: Trash2 },
@@ -1002,7 +1002,7 @@ function MobileNavigation({ page, setPage, currentMember }) {
         { id: "dashboard", label: "总览", icon: LayoutDashboard },
         { id: "entry", label: "填写", icon: PenLine },
         { id: "reviews", label: "复盘", icon: CalendarDays },
-        { id: "longTerm", label: "事项", icon: Target },
+        { id: "longTerm", label: "看板", icon: Radar },
         { id: "socialAccounts", label: "账户", icon: Link2 },
         { id: "history", label: "记录", icon: History },
       ];
@@ -1062,7 +1062,7 @@ function Topbar({
     entry: "填写进度",
     history: "历史记录",
     reviews: "四天复盘",
-    longTerm: "长期事项",
+    longTerm: "团队看板",
     socialAccounts: "自媒体账户",
     recycle: "回收站",
   };
@@ -2747,7 +2747,7 @@ function EntryForm({
                       <FileText size={15} className="shrink-0 text-muted-foreground" />
                       自由填写
                     </button>
-                    {selectableLongTermItems.length > 0 && <button
+                    <button
                       type="button"
                       onClick={() => {
                         setShowLongTermPicker(true);
@@ -2755,9 +2755,9 @@ function EntryForm({
                       }}
                       className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg p-2 text-left text-sm font-medium text-foreground transition-colors hover:bg-accent"
                     >
-                      <Target size={15} className="shrink-0 text-info" />
-                      关联长期事项
-                    </button>}
+                      <Radar size={15} className="shrink-0 text-info" />
+                      关联团队看板事项
+                    </button>
                   </div>
                 )}
               </div>
@@ -2765,7 +2765,7 @@ function EntryForm({
               {showLongTermPicker && (
                 <Card className="bg-muted/30 p-3.5">
                   <div className="mb-2.5 flex items-center justify-between gap-2">
-                    <strong className="text-sm font-medium text-foreground">选择长期事项</strong>
+                    <strong className="text-sm font-medium text-foreground">选择团队看板流量事项</strong>
                     <Button variant="ghost" size="icon-xs" onClick={() => setShowLongTermPicker(false)}>
                       <X />
                     </Button>
@@ -2776,7 +2776,7 @@ function EntryForm({
                         const areaItems = selectableLongTermItems.filter((item) => item.areaId === area.id);
                         if (!areaItems.length) return null;
                         return (
-                          <section key={area.id} className="grid gap-1.5 sm:grid-cols-[84px_1fr] sm:items-start">
+                          <section key={area.id} className="grid gap-1.5 sm:grid-cols-[96px_1fr] sm:items-start">
                             <span className="pt-1 text-xs text-muted-foreground">{area.name}</span>
                             <div className="flex flex-wrap gap-1.5">
                               {areaItems.map((item) => (
@@ -2796,8 +2796,8 @@ function EntryForm({
                     </div>
                   ) : (
                     <div className="flex items-center justify-between gap-3 text-sm">
-                      <span className="text-muted-foreground">暂无可选长期事项</span>
-                      <Button size="xs" variant="outline" onClick={() => setPage("longTerm")}>前往建立</Button>
+                      <span className="text-muted-foreground">暂无可选流量事项</span>
+                      <Button size="xs" variant="outline" onClick={() => setPage("longTerm")}>前往团队看板建立</Button>
                     </div>
                   )}
                 </Card>
@@ -4877,6 +4877,8 @@ function App() {
   const [entryRevision, setEntryRevision] = useState(0);
   const [longTermItems, setLongTermItems] = useState(readLongTermItems);
   const [socialAccounts, setSocialAccounts] = useState(readSocialAccounts);
+  const [knowledgeReady, setKnowledgeReady] = useState(!isSupabaseConfigured);
+  const [knowledgeDocs, setKnowledgeDocs] = useState(readKnowledgeDocs);
   const [dashboardDate, setDashboardDate] = useState(
     () => defaultDashboardDateForMember(initialMember)
   );
@@ -4996,6 +4998,10 @@ function App() {
   }, [socialAccounts]);
 
   useEffect(() => {
+    writeKnowledgeDocs(knowledgeDocs);
+  }, [knowledgeDocs]);
+
+  useEffect(() => {
     const unsubscribe = subscribeToSyncState(setSyncState);
     const retry = () => flushSyncQueue();
     const retryWhenVisible = () => {
@@ -5038,6 +5044,7 @@ function App() {
       const dailyEntries = snapshot.dailyEntries.filter((entry) => !entry.deletedAt && !isAuditData(entry));
       const sharedLongTermItems = snapshot.longTermItems.filter((item) => !item.deletedAt && !isAuditData(item));
       const sharedSocialAccounts = snapshot.socialAccounts.filter((account) => !account.deletedAt && !isAuditData(account));
+      const sharedKnowledgeDocs = (snapshot.knowledgeDocs || []).filter((doc) => !doc.deletedAt && !isAuditData(doc));
       const deleted = [
         ...snapshot.dailyEntries.filter((entry) => entry.deletedAt).map((entry) => ({
           ...entry,
@@ -5083,6 +5090,11 @@ function App() {
       );
       setLongTermItems(sharedLongTermItems);
       setSocialAccounts(sharedSocialAccounts);
+      setKnowledgeReady(snapshot.knowledgeReady);
+      if (snapshot.knowledgeReady) {
+        writeKnowledgeDocs(sharedKnowledgeDocs);
+        setKnowledgeDocs(sharedKnowledgeDocs);
+      }
       setTeamNotifications(snapshot.teamNotifications || []);
       setDeletedEntities(deleted);
       setEntryRevision((current) => current + 1);
@@ -5410,12 +5422,26 @@ function App() {
             currentMember={currentMember}
           />
         )}
-        {page === "longTerm" && <LongTermPage />}
+        {page === "longTerm" && (
+          <TeamBoard
+            items={longTermItems}
+            setItems={setLongTermItems}
+            knowledgeReady={knowledgeReady}
+            knowledgeDocs={knowledgeDocs}
+            setKnowledgeDocs={setKnowledgeDocs}
+            socialAccounts={socialAccounts}
+            entries={allEntries}
+            members={members}
+            currentMember={currentMember}
+            onNavigate={setPage}
+          />
+        )}
         {page === "socialAccounts" && (
-          <SocialAccountsPage
+          <SocialAccountsBoard
             accounts={socialAccounts}
             setAccounts={setSocialAccounts}
             currentMember={currentMember}
+            members={members}
           />
         )}
         {page === "recycle" && (

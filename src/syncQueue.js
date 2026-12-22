@@ -1,6 +1,7 @@
 import {
   restoreEntity,
   saveDailyEntry,
+  saveKnowledgeDoc,
   saveLongTermItem,
   saveSocialAccount,
   setEntityDeleted,
@@ -37,7 +38,7 @@ const canonicalize = (value) => {
 
 const cloudAlreadyHasPayload = (job, result) => {
   if (!result?.cloudPayload || !job?.payload) return false;
-  if (!["save_daily_entry", "save_long_term_item", "save_social_account"].includes(job.type)) {
+  if (!["save_daily_entry", "save_long_term_item", "save_social_account", "save_knowledge_doc"].includes(job.type)) {
     return false;
   }
   return JSON.stringify(canonicalize(result.cloudPayload)) ===
@@ -64,6 +65,7 @@ const execute = (job) => {
   if (type === "save_daily_entry") return saveDailyEntry(payload, options);
   if (type === "save_long_term_item") return saveLongTermItem(payload, options);
   if (type === "save_social_account") return saveSocialAccount(payload, options);
+  if (type === "save_knowledge_doc") return saveKnowledgeDoc(payload, options);
   if (type === "update_blocker_state") return updateBlockerState(payload);
   if (type === "set_entity_deleted") return setEntityDeleted(payload);
   if (type === "restore_entity") return restoreEntity(payload);
@@ -84,6 +86,7 @@ export const overlayPendingOperations = (snapshot) => {
     dailyEntries: [...(snapshot.dailyEntries || [])],
     longTermItems: [...(snapshot.longTermItems || [])],
     socialAccounts: [...(snapshot.socialAccounts || [])],
+    knowledgeDocs: [...(snapshot.knowledgeDocs || [])],
   };
   readQueue().forEach((job) => {
     if (!job.payload || job.state === "conflict") return;
@@ -104,6 +107,10 @@ export const overlayPendingOperations = (snapshot) => {
     if (job.type === "save_social_account") {
       next.socialAccounts = next.socialAccounts.filter((item) => item.id !== job.payload.id);
       next.socialAccounts.push(job.payload);
+    }
+    if (job.type === "save_knowledge_doc") {
+      next.knowledgeDocs = next.knowledgeDocs.filter((item) => item.id !== job.payload.id);
+      next.knowledgeDocs.push(job.payload);
     }
     if (job.type === "set_entity_deleted") {
       const { entityType, entityKey } = job.payload;

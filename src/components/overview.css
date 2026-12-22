@@ -1,0 +1,50 @@
+.bo {container-type:inline-size;--blue:#385bec;--line:color-mix(in srgb,currentColor 11%,transparent);--sub:color-mix(in srgb,currentColor 64%,transparent)}
+.dark .bo{--blue:#93afff}
+.bo button{cursor:pointer}
+.bo-head,.bo-panel header,.bo-tabs,.bo-head>div,.bo-channel,.bo-channel button,.bo-tabs button,.bo-metrics span,.bo-empty button{display:flex;align-items:center;gap:9px}
+.bo-head,.bo-panel header{justify-content:space-between}
+.bo-head h1{font-size:26px;font-weight:700;letter-spacing:-.04em}
+.bo-head button,.bo-empty button{padding:9px 14px;border:1px solid var(--line);border-radius:10px;font-weight:550;font-size:13px;display:flex;align-items:center;gap:6px}
+.bo-head button:last-child{background:#3657ed;color:white;box-shadow:0 3px 8px #3346be22}
+.bo-head button:hover,.bo-empty button:hover{filter:brightness(.92)}
+.bo-tabs{border-bottom:1px solid var(--line);gap:26px}
+.bo-tabs button{font-size:14px;padding:0 0 13px;border-bottom:2px solid transparent;color:var(--sub);font-weight:550}
+.bo-tabs button[aria-pressed=true],.bo-tabs button:hover{color:var(--blue);border-color:currentColor}
+.bo-tabs button:last-child{margin-left:auto;font-size:12px}
+.bo-metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.bo-metrics button,.bo-panel{background:var(--background);border:1px solid var(--line);border-radius:17px;box-shadow:0 3px 9px #18203d04}
+.bo-metrics button{position:relative;overflow:hidden;text-align:left;padding:18px;background:linear-gradient(110deg,var(--background) 20%,hsl(var(--h) 96% 65%/.13)),var(--background);transition:transform .25s}
+.bo-metrics button:hover{transform:translateY(-3px)}
+.bo-metrics canvas{width:44%;position:absolute;right:0;top:50%;transform:translateY(-50%);transition:transform .5s;filter:drop-shadow(0 8px 6px hsl(var(--h) 80% 50%/.18))}
+.bo-metrics button:hover canvas{transform:translateY(-50%) rotate(22deg)}
+.bo-metrics span,.bo-metrics strong,.bo-metrics small{position:relative;z-index:1}
+.bo-metrics span{font-size:13px;font-weight:550;gap:5px}
+.bo-metrics strong{display:block;font:650 clamp(26px,3cqw,38px)/1.4 system-ui;letter-spacing:-.045em}
+.bo small,.bo-last,.bo-empty p{font-size:12px;color:var(--sub)}
+.bo-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px;align-items:start}
+.bo-panel{padding:0 20px;min-width:0}
+.bo-panel header{height:62px}
+.bo-panel h2{font-size:16px;font-weight:650}
+.bo-channel{border-top:1px solid var(--line);gap:14px}
+.bo-channel button:first-child{flex:1;min-width:0;text-align:left;height:65px;gap:12px}
+.bo-channel span{color:white;border-radius:11px;width:35px;height:35px;display:grid;place-items:center;flex:none;box-shadow:inset 0 2px 4px #ffffff38}
+.bo-channel div:first-of-type{width:125px}
+.bo-channel small,.bo-channel b,.bo-last{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bo-channel b,.bo-empty b{font-size:14px;font-weight:600}
+.bo-channel small{flex:none}
+.bo-last{flex:1}
+.bo-channel button:last-child{padding:6px;border:1px solid var(--line);border-radius:8px}
+.bo-channel button:hover,.bo-feed:hover{color:var(--blue)}
+.bo-empty{text-align:center;display:grid;justify-items:center;align-content:center;min-height:455px;border-top:1px solid var(--line);gap:12px}
+.bo-empty p{line-height:1.8}
+.bo-empty button{color:var(--blue);background:#5678ff0c}
+.bo-feed{display:block;padding:16px 0;border-top:1px solid var(--line);width:100%;text-align:left;font-size:13px;overflow-wrap:anywhere}
+.bo-feed small{display:block;margin-bottom:6px}
+@container(max-width:850px){.bo-grid{grid-template-columns:1fr}.bo-empty{min-height:290px}.bo-metrics{grid-template-columns:1fr 1fr}}
+@container(max-width:540px){
+.bo-head h1{font-size:19px}.bo-head button{font-size:12px;padding:8px}.bo-head button svg,.bo-tabs button:last-child,.bo-last{display:none}
+.bo-tabs{justify-content:space-between;gap:4px}.bo-tabs button{font-size:13px;gap:5px}
+.bo-metrics{gap:9px}.bo-metrics button{padding:11px}.bo-metrics span,.bo small{font-size:11px}
+.bo-metrics canvas{width:41%;right:1%}.bo-panel{padding:0 12px}.bo-channel div:first-of-type{flex:1;min-width:0}.bo-channel button:first-child{gap:8px}.bo-channel{gap:5px}
+}
+@media(prefers-reduced-motion:reduce){.bo-metrics *{transition:none!important}}

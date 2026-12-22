@@ -1,0 +1,50 @@
+.city{position:relative;isolation:isolate;background:radial-gradient(ellipse at 70% 40%,#174180 0,#0a1a3a 38%,#060d20 75%);color:#eff9ff;overflow:hidden;border-radius:21px;border:1px solid #273e63;box-shadow:0 12px 26px #091a351a;container-type:inline-size}
+.city-wide{position:fixed;inset:12px;z-index:45;box-shadow:0 0 0 100vw #020617de;overflow:auto}
+.bo:has(.city-wide){container-type:normal}
+.city-scene{position:absolute;inset:0 0 56px 28%;display:flex;align-content:center;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;overflow:hidden}
+.city-scene canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.city-scene.ready{mask-image:linear-gradient(90deg,transparent,#000 8%)}
+.city button{display:flex;align-items:center;justify-content:center;gap:6px;border:1px solid #a3cdff38;border-radius:8px;font-size:12px;color:#ecf6ff;background:#0b1a35cf;padding:7px 10px}
+.city button:disabled{opacity:.4;cursor:default}
+.city button:hover:not(:disabled),.city button[aria-pressed=true]{border-color:#64f5ff;background:#143c54;color:#abfaff}
+.city button svg{width:15px;height:15px}
+.city button[hidden]{display:none}
+.city .district{position:relative;padding:5px 9px;font-weight:550;white-space:nowrap;box-shadow:0 4px 10px #04091e66;backdrop-filter:blur(7px)}
+.ready .district{position:absolute;transform:translate(-50%,-50%)}
+.district b{color:#72f9fa;font:600 12px monospace}
+.city-controls{display:flex;gap:6px;position:absolute;top:14px;right:14px}
+.city-hud{width:30%;min-height:clamp(365px,42cqw,490px);padding:32px 0 15px 3%;display:flex;flex-direction:column;justify-content:center;pointer-events:none}
+.city-wide .city-hud{min-height:calc(100% - 56px)}
+.city-id,.city-actions,.city-replay{display:flex;align-items:center;gap:8px}
+.city-id{font:600 12px monospace;letter-spacing:1px;color:#69efff}
+.city h2{font-size:clamp(24px,3.3cqw,44px);font-weight:680;margin:14px 0 1px;letter-spacing:-.045em}
+.city-count,.city-note small,.city-replay span{font-size:12px;color:#abc0df}
+.city-count strong{font:500 28px system-ui;color:#79faff}
+.city-note{margin:22px 0 15px;border-left:2px solid #5eecff;padding-left:13px;animation:arrive .45s ease-out;overflow-wrap:anywhere}
+.city-note b,.city-note p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:14px}
+.city-note p{font-size:13px;color:#b4c9e9;line-height:1.65;margin-top:5px;-webkit-line-clamp:3}
+.city-actions{pointer-events:auto;flex-wrap:wrap}
+.city-replay{height:56px;padding:0 2%;background:#081227eb;border-top:1px solid #a1c8ff26}
+.city-replay button{padding:6px;background:none;border:none}
+.city-replay>button:first-child{background:#75f5ff;color:#04152d;font-weight:650;padding:7px 12px}
+.city-replay>div{flex:1;display:flex;gap:3px}
+.city-replay>div button{flex:1;padding:0;height:32px;min-width:0}
+.city-replay>div button:before{content:'';background:#324768;width:100%;height:4px;border-radius:4px}
+.city-replay>div .seen:before{background:#70fcff;box-shadow:0 0 10px #67edff77}
+@keyframes arrive{from{transform:translateY(12px);opacity:0}}
+.bo-progress{position:relative;margin-left:11px;border-left:2px solid #4e79fd;padding-left:18px}
+.bo-progress>div{position:relative;animation:arrive .4s ease-out}
+.bo-progress>div:before{content:"";position:absolute;left:-25px;top:15px;width:10px;height:10px;border-radius:50%;background:#5880ff;box-shadow:0 0 0 4px #5680ff30}
+@container(max-width:740px){
+.city-scene{position:relative;inset:auto;width:100%;height:clamp(244px,65cqw,370px)}
+.city-scene.ready{mask-image:none}
+.city-hud,.city-wide .city-hud{width:100%;min-height:0;padding:0 16px 14px;display:block}
+.city-id{font-size:11px}
+.city h2{display:inline-block;font-size:22px;margin:6px 12px 0 0}
+.city-count{display:inline-block}.city-count strong{font-size:19px}
+.city-note{margin:9px 0 0}.city-note p{font-size:12px;-webkit-line-clamp:2}
+.city-actions:not(:empty){margin-top:10px}.city .district{font-size:10px;padding:4px 6px;gap:3px}
+.city-replay{gap:3px}.city-controls{top:5px;right:6px}.city-controls button{padding:5px}
+.city-replay span{font-size:10px}
+}
+@media(prefers-reduced-motion:reduce){.city-note,.bo-progress>div{animation:none}}

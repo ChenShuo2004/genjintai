@@ -46,11 +46,19 @@ export const fetchCloudSnapshot = async ({ includeDeleted = true } = {}) => {
   const notificationsUnavailable = notificationRows.error?.code === "42P01";
   if (notificationRows.error && !notificationsUnavailable) throw notificationRows.error;
 
+  const knowledgeRows = await supabase
+    .from("knowledge_docs")
+    .select(fields)
+    .order("updated_at", { ascending: false });
+  const knowledgeUnavailable = Boolean(knowledgeRows.error);
+
   const keep = (row) => includeDeleted || !row.deleted_at;
   return {
     dailyEntries: unwrap(dailyRows).filter(keep).map(withMetadata),
     longTermItems: unwrap(longTermRows).filter(keep).map(withMetadata),
     socialAccounts: unwrap(accountRows).filter(keep).map(withMetadata),
+    knowledgeReady: !knowledgeUnavailable,
+    knowledgeDocs: knowledgeUnavailable ? [] : (knowledgeRows.data || []).filter(keep).map(withMetadata),
     members: unwrap(memberRows),
     teamNotifications: notificationsUnavailable ? [] : notificationRows.data || [],
   };
@@ -104,6 +112,40 @@ export const saveSocialAccount = (account, options) =>
     p_actor_member_id: String(options?.actorMemberId),
     p_force: Boolean(options?.force),
   });
+
+export const saveKnowledgeDoc = (doc, options) =>
+  callRpc("save_knowledge_doc", {
+    p_payload: doc,
+    p_expected_revision: Number(options?.expectedRevision || 0),
+    p_actor_member_id: String(options?.actorMemberId),
+    p_force: Boolean(options?.force),
+  });
+
+export const triggerSocialMetricsSync = async ({ dryRun = true, accountId = null } = {}) => {
+  if (!supabase) {
+    return {
+      ok: true,
+      mode: "local_preview",
+      provider: "monid",
+      configured: false,
+      schedule: "every_7_days",
+      message: "本地预览模式：同步接口契约已就绪，接入 Supabase + MONID_API_KEY 后即可开启每 7 天自动同步。",
+    };
+  }
+  const { data, error } = await supabase.functions.invoke("social-metrics-sync", {
+    body: { dryRun, accountId },
+  });
+  if (error) {
+    return {
+      ok: false,
+      mode: "not_deployed",
+      provider: "monid",
+      configured: false,
+      message: `同步函数尚未部署到云端或暂不可达（${error.message || "FunctionsFetchError"}），当前可继续使用人工/日报双轨数据。`,
+    };
+  }
+  return data;
+};
 
 export const updateBlockerState = ({
   memberId,
@@ -173,10 +215,11 @@ export const fetchDailyEntriesPage = async ({
 export const subscribeToCloudChanges = (onChange, onStatus) => {
   if (!supabase) return () => {};
   const channel = supabase
-    .channel("genjintai-shared-data-v4")
+    .channel("genjintai-shared-data-v5")
     .on("postgres_changes", { event: "*", schema: "public", table: "daily_entries" }, onChange)
     .on("postgres_changes", { event: "*", schema: "public", table: "long_term_items" }, onChange)
     .on("postgres_changes", { event: "*", schema: "public", table: "social_accounts" }, onChange)
+    .on("postgres_changes", { event: "*", schema: "public", table: "knowledge_docs" }, onChange)
     .on("postgres_changes", { event: "*", schema: "public", table: "team_notifications" }, onChange)
     .subscribe((status, error) => {
       onStatus?.(status, error);
