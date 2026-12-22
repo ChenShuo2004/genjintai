@@ -284,7 +284,7 @@ export default function TeamKnowledgePanel({
         >
           全部分类 ({activeDocs.length})
         </button>
-        {KNOWLEDGE_CATEGORIES.map((category) => {
+        {KNOWLEDGE_CATEGORIES.filter(category => categoryCounts.has(category)).map((category) => {
           const count = categoryCounts.get(category) || 0;
           const active = selectedCategory === category;
           return (
@@ -325,7 +325,7 @@ export default function TeamKnowledgePanel({
 
       {/* 文档卡片列表 */}
       {filteredDocs.length > 0 ? (
-        <div className="grid gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-3.5 md:grid-cols-2 xl:grid-cols-2">
           {filteredDocs.map((doc) => {
             const versionCount = Array.isArray(doc.versions) ? doc.versions.length : 1;
             const latestSummary = doc.versions?.[0]?.summary || "持续迭代中";

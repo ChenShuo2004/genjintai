@@ -52,13 +52,19 @@ export const fetchCloudSnapshot = async ({ includeDeleted = true } = {}) => {
     .order("updated_at", { ascending: false });
   const knowledgeUnavailable = Boolean(knowledgeRows.error);
 
+  // Older knowledge RPCs store soft deletes only in the document payload.
+  const knowledge = (knowledgeRows.data || []).map(row => ({
+    ...withMetadata(row),
+    deletedAt: row.deleted_at || row.payload?.deletedAt || null,
+    deletedByMemberId: row.deleted_by_member_id || row.payload?.deletedByMemberId || "",
+  }));
   const keep = (row) => includeDeleted || !row.deleted_at;
   return {
     dailyEntries: unwrap(dailyRows).filter(keep).map(withMetadata),
     longTermItems: unwrap(longTermRows).filter(keep).map(withMetadata),
     socialAccounts: unwrap(accountRows).filter(keep).map(withMetadata),
     knowledgeReady: !knowledgeUnavailable,
-    knowledgeDocs: knowledgeUnavailable ? [] : (knowledgeRows.data || []).filter(keep).map(withMetadata),
+    knowledgeDocs: knowledgeUnavailable ? [] : knowledge.filter(doc => includeDeleted || !doc.deletedAt),
     members: unwrap(memberRows),
     teamNotifications: notificationsUnavailable ? [] : notificationRows.data || [],
   };
