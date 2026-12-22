@@ -98,7 +98,7 @@ export default function TeamBoard({
     [items],
   );
 
-  // 聚合所有动态：来自「今日日报关联长期事项」+ 看板内直接补录的 logs
+  // 只展示当前流量事项的日报更新和看板补录；已封存事项的旧日报保留在历史记录中。
   const allDynamics = useMemo(() => {
     const records = [];
 
@@ -119,7 +119,8 @@ export default function TeamBoard({
           const matchedItem = activeItems.find(
             (item) => String(item.id) === String(update.longTermItemId),
           );
-          const area = getAreaMeta(matchedItem?.areaId || "ops-system");
+          if (!matchedItem) return;
+          const area = getAreaMeta(matchedItem.areaId);
           records.push({
             id: `daily-${entry.memberId}-${entry.date}-${update.id || idx}`,
             source: "daily",
@@ -129,8 +130,8 @@ export default function TeamBoard({
             memberColor,
             areaId: area.id,
             areaName: area.name,
-            itemId: matchedItem?.id || update.longTermItemId,
-            itemTitle: matchedItem?.title || "未归类事项",
+            itemId: matchedItem.id,
+            itemTitle: matchedItem.title,
             summary: text.split("\n")[0].slice(0, 72),
             content: text,
             linkUrl: update.linkUrl || "",
