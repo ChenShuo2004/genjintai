@@ -255,6 +255,7 @@ const requestedPageForMember = (member) => {
   if (requestedPage === "dashboard") return "dashboard";
   if (requestedPage === "reviews") return "reviews";
   if (requestedPage === "longTerm") return "longTerm";
+  if (requestedPage === "socialAccounts" && !member?.isObserver) return "socialAccounts";
   return member?.isObserver ? "dashboard" : null;
 };
 const AUDIT_DATA_MARKER = "系统验收临时";

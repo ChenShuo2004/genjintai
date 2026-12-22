@@ -71,7 +71,7 @@ export default function SocialAccountsBoard({
   const emptyAccountForm = {
     platform: SOCIAL_ACCOUNT_PLATFORMS[0],
     name: "",
-    owner: members[0]?.name || "",
+    owner: currentMember?.name || members[0]?.name || "",
     url: "",
     positioning: "",
     businessCategory: SOCIAL_BUSINESS_CATEGORIES[0],
@@ -85,7 +85,9 @@ export default function SocialAccountsBoard({
   const [statusFilter, setStatusFilter] = useState("全部状态");
   const [categoryFilter, setCategoryFilter] = useState("全部类目");
   const [ownerFilter, setOwnerFilter] = useState("全部成员");
-  const [showForm, setShowForm] = useState(false);
+  const [showForm, setShowForm] = useState(
+    () => new URLSearchParams(window.location.search).get("new") === "1",
+  );
   const [editingAccountId, setEditingAccountId] = useState(null);
   const [formError, setFormError] = useState("");
   const [form, setForm] = useState(emptyAccountForm);
