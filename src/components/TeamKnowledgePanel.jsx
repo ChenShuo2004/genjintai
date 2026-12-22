@@ -325,7 +325,7 @@ export default function TeamKnowledgePanel({
 
       {/* 文档卡片列表 */}
       {filteredDocs.length > 0 ? (
-        <div className="grid gap-3.5 md:grid-cols-2 xl:grid-cols-2">
+        <div className="grid gap-3.5 md:grid-cols-2">
           {filteredDocs.map((doc) => {
             const versionCount = Array.isArray(doc.versions) ? doc.versions.length : 1;
             const latestSummary = doc.versions?.[0]?.summary || "持续迭代中";
