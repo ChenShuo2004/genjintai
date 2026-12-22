@@ -81,8 +81,14 @@ export const socialPlatformGroups = [
   { areaId: "overseas", label: "国际平台", platforms: ["X / Twitter（推特）", "TikTok", "Instagram", "YouTube", "Facebook", "Threads", "LinkedIn", "Pinterest", "Reddit", "Snapchat", "Twitch", "Telegram", "Discord", "WhatsApp"] },
   { areaId: "ecommerce", label: "货架电商平台", platforms: ["淘宝", "闲鱼"] },
   { areaId: "aigc", label: "AIGC 制作平台", platforms: ["即梦", "可灵", "海螺"] },
+  { label: "创作工具", platforms: ["像素", "剪映"] },
   { label: "其他", platforms: ["其他"] },
 ];
+export const matchesAccountArea = (account, area) =>
+  account.platform === area.name || socialPlatformGroups.some(
+    group => group.areaId === area.id && group.platforms.includes(account.platform)
+  );
+
 export const SOCIAL_ACCOUNT_PLATFORMS = socialPlatformGroups.flatMap((group) => group.platforms);
 export const SOCIAL_ACCOUNT_STATUSES = [
   { value: "运营中", variant: "success" },

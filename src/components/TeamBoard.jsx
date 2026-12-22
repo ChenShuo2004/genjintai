@@ -1,4 +1,5 @@
 import { buildLeadTrendData } from "../lead-funnel";
+import AccountQuickEdit from "./AccountQuickEdit";
 import ProgressCity from "./ProgressCity";
 import {Channels, Metrics, EmptyFeed} from "./BoardOverview";
 import React, { useMemo, useState } from "react";
@@ -59,11 +60,13 @@ export default function TeamBoard({
   knowledgeDocs,
   setKnowledgeDocs,
   socialAccounts,
+  setSocialAccounts,
   entries,
   members,
   currentMember,
   onNavigate,
 }) {
+  const [editArea, setEditArea] = useState(null);
   const [activeTab, setActiveTab] = useState("dynamics");
   const [selectedAreaId, setSelectedAreaId] = useState("all");
   const [feedQuery, setFeedQuery] = useState("");
@@ -384,7 +387,10 @@ export default function TeamBoard({
         <button onClick={()=>onNavigate("socialAccounts")}>账号管理 <ArrowUpRight size={14}/></button>
       </nav>
       {activeTab==="dynamics" && <>
-        <ProgressCity stats={heroStats} showTraffic={()=>setActiveTab("traffic")} items={activeItems} records={allDynamics} area={selectedAreaId}
+        {editArea && <AccountQuickEdit areaId={editArea} accounts={socialAccounts}
+          setAccounts={setSocialAccounts} members={members} currentMember={currentMember}
+          close={()=>setEditArea(null)} manage={()=>onNavigate("socialAccounts")} />}
+        <ProgressCity editAccounts={setEditArea} stats={heroStats} showTraffic={()=>setActiveTab("traffic")} items={activeItems} records={allDynamics} area={selectedAreaId}
           choose={setSelectedAreaId} create={openCreateItem} view={setSelectedFeedRecord} open={setSelectedItemId}/>
         <Metrics rows={[
           ["运营账号",heroStats.activeAccountCount,heroStats.platformCount+" 个平台",()=>onNavigate("socialAccounts")],

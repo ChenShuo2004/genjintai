@@ -15,7 +15,7 @@ const demo=[
   [0,"复盘咨询","把评论区的高频问题补进笔记正文"],
 ].map(([i,itemTitle,summary])=>({areaId:areas[i].id,itemTitle,summary}));
 
-export default function ProgressCity({stats,showTraffic,items,records,area,choose,create,view,open}){
+export default function ProgressCity({editAccounts,stats,showTraffic,items,records,area,choose,create,view,open}){
   const [step,setStep]=useState(-1),[playing,setPlaying]=useState(false);
   const [paused,pause]=useState(()=>matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [wide,expand]=useState(false);
@@ -62,6 +62,7 @@ export default function ProgressCity({stats,showTraffic,items,records,area,choos
         onClick={()=>exit(focus===i?"all":id)}>{name}<b>{counts[i]}</b></button>)}
     </div>
     <div className="city-controls">
+      {!current && selected!=="ops-system" && <button onClick={()=>editAccounts(selected)}>快捷编辑</button>}
       <button aria-label={paused?"开启动效":"暂停动效"} title={paused?"开启动效":"暂停动效"} onClick={()=>{pause(!paused);setPlaying(false)}}>{paused?<Play/>:<Pause/>}</button>
       <button aria-label={wide?"缩小":"放大"} onClick={()=>expand(!wide)}>{wide?<Minimize/>:<Maximize/>}</button>
     </div>

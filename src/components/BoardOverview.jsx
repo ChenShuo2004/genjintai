@@ -1,6 +1,6 @@
 import React, {useEffect,useRef} from "react";
 import {ArrowUpRight, ChevronRight, Plus, Globe2, Scissors, Blocks, Music2, Video, BookOpen, Layers, ShoppingBag, Sparkles, Send} from "lucide-react";
-import {TEAM_BOARD_AREAS,normalizeSocialAccount,socialPlatformGroups} from "../team-board";
+import {TEAM_BOARD_AREAS,normalizeSocialAccount,matchesAccountArea} from "../team-board";
 import "./overview.css";
 
 // Static glass sculptures, independent of the metric values.
@@ -55,7 +55,7 @@ export function Channels({items,accounts,records,choose,create}){
     {TEAM_BOARD_AREAS.map(({id,name,accent,description},i)=>{
       const Icon=marks[i];
       const tasks=items.filter(a=>a.areaId===id);
-      const linked=registered.filter(a=>a.platform===name || socialPlatformGroups.some(group=>group.areaId===id && group.platforms.includes(a.platform)));
+      const linked=registered.filter(a=>matchesAccountArea(a,{id,name}));
       const owners=[...new Set([...tasks,...linked].map(a=>a.owner).filter(Boolean))];
       const latest=records.find(a=>a.areaId===id);
       return <React.Fragment key={id}>

@@ -5429,6 +5429,7 @@ function App() {
             knowledgeReady={knowledgeReady}
             knowledgeDocs={knowledgeDocs}
             setKnowledgeDocs={setKnowledgeDocs}
+            setSocialAccounts={setSocialAccounts}
             socialAccounts={socialAccounts}
             entries={allEntries}
             members={members}
