@@ -29,8 +29,8 @@ export function mountCity(host,state){
   }
   const grid=new T.GridHelper(60,100,0x234477,0x234477);
   grid.material.transparent=true;grid.material.opacity=.34;grid.position.y=-.45;scene.add(grid);
-  const colors=[0xff576f,0xffad47,0x47f4ee,0xa986ff,0x4caeff,0x43ffae,0x629aff];
-  const spots=[[-3,-4],[3,-4],[6,0],[3,4],[-3,4],[-6,0],[0,0]];
+  const colors=[0xff576f,0xffad47,0x47f4ee,0xa986ff,0x4caeff,0x43ffae,0xff8043,0xff70cb,0x64f6ff];
+  const spots=[[-5.7,-4.6],[0,-4.6],[5.7,-4.6],[5.7,0],[5.7,4.6],[-5.7,0],[-5.7,4.6],[0,4.6],[0,0]];
   const labels=[...host.querySelectorAll('.district')];
   const blocks=[],dummy=new T.Object3D();
   function block(x,y,z,w,h,d,color){
@@ -65,7 +65,15 @@ export function mountCity(host,state){
       make(floor,box,color,0,.21,0,s,.045,s,true);
       return floor;
     });
-    const light=glow(root,color,2.6);
+    if(i===8){
+      for(let j=0;j<5;j++){
+        const size=1.58-j*.15;
+        make(root,box,0x1858ac,0,1+j*.22,0,size,.21,size).rotation.y=.55;
+        make(root,box,j===4?0xffffff:color,0,1.1+j*.22,0,size,.04,size,true).rotation.y=.55;
+      }
+      floors.forEach(f=>f.position.y+=1.1);
+    }
+    const light=glow(root,color,i===8?3.5:2.6);
     const gem=make(root,new T.OctahedronGeometry(.23),color,0,2,0,1,1,1,true);
     const ring=make(root,new T.TorusGeometry(2.52,.024,6,80),color,0,.13,0,1,1,1,true);
     ring.rotation.x=Math.PI/2;
@@ -75,9 +83,10 @@ export function mountCity(host,state){
   blocks.forEach(([matrix,color],i)=>{buildings.setMatrixAt(i,matrix);buildings.setColorAt(i,color)});
   scene.add(buildings);
   const paths=[];
-  for(let i=0;i<6;i++)for(const j of [(i+1)%6,6]){
+  const perimeter=[0,1,2,3,4,7,6,5];
+  for(const [index,i] of perimeter.entries())for(const j of [perimeter[(index+1)%perimeter.length],8]){
     const [x,z]=spots[i],[u,v]=spots[j];
-    const line=new T.QuadraticBezierCurve3(vec(x,.52,z),vec((x+u)/2,2.3,(z+v)/2),vec(u,.52,v));
+    const line=new T.QuadraticBezierCurve3(vec(x,.52,z),vec((x+u)/2,2.3,(z+v)/2),vec(u,j===8?2.3:.52,v));
     make(scene,new T.TubeGeometry(line,32,.016,5,false),0x418ae2,0,0,0,1,1,1,true);
     const dot=make(scene,new T.SphereGeometry(.052,8,6),0xeeffff,0,0,0,1,1,1,true);
     glow(dot,0x58dfff,.72);paths.push({line,dot});
@@ -91,7 +100,7 @@ export function mountCity(host,state){
   function move(e){const r=host.getBoundingClientRect();px=(e.clientX-r.left)/w-.5;py=(e.clientY-r.top)/h-.5}
   function reset(){px=py=0}
   host.addEventListener('pointermove',move);host.addEventListener('pointerleave',reset);
-  let previous='';
+  let previous='',lastTotal=0,pulse=0;
   function draw(now){
     frame=requestAnimationFrame(draw);
     const {focus,counts,paused}=state.current;
@@ -102,16 +111,19 @@ export function mountCity(host,state){
     if(!paused)elapsed+=dt;
     const t=elapsed,k=paused?1:1-Math.exp(-dt*4);
     const [x,z]=spots[focus]||[0,0];
-    target.lerp(point.set(x*.76,focus<0?.85:1.4,z*.76),k);
+    target.lerp(point.set(x*.76,focus<0?1.35:1.4,z*.76),k);
     zoom+=((focus<0?1:1.74)-zoom)*k;
-    yaw+=((paused?0:Math.sin(t*.4)*.095+px*.26)-yaw)*k;
+    yaw+=((paused?0:Math.sin(t*.4)*.045+px*.09)-yaw)*k;
     cam.position.set(Math.sin(yaw)*20,15+(paused?0:py*4),20*Math.cos(yaw)).add(target);
     cam.lookAt(target);
-    cam.right=Math.max(9,6*w/h)/zoom;cam.left=-cam.right;
+    cam.right=Math.max(9,6.8*w/h)/zoom;cam.left=-cam.right;
     cam.top=cam.right*h/w;cam.bottom=-cam.top;cam.updateProjectionMatrix();cam.updateMatrixWorld();
+    if(counts[8]>lastTotal)pulse=1;
+    lastTotal=counts[8];
+    pulse=paused?0:Math.max(0,pulse-dt*.85);
     districts.forEach(({root,floors,gem,light,ring},i)=>{
       const district=districts[i],selected=focus===i;
-      const height=Math.min(8,counts[i]);
+      const height=i===8?0:Math.min(8,counts[i]);
       district.h+=(height-district.h)*k;
       floors.forEach((floor,j)=>{
         const f=T.MathUtils.clamp(district.h-j,0,1);
@@ -119,11 +131,12 @@ export function mountCity(host,state){
         floor.scale.y=f;
         floor.rotation.y=.55+(1-f)*.9;
       });
-      gem.position.y=.9+.235*district.h+.52+Math.sin(t*2+i)*.08;
+      gem.position.y=(i===8?2:.9)+.235*district.h+.52+Math.sin(t*2+i)*.08;
       gem.rotation.y=t*1.35;light.position.copy(gem.position);
-      light.material.opacity=selected?.95:.54;
+      light.material.opacity=i===8?.65+pulse*.35:selected?.95:.54;
+      if(i===8){light.scale.setScalar(3.5+pulse*4);gem.scale.setScalar(1.45+pulse*.85)}
       ring.visible=selected;ring.scale.setScalar(1+.04*Math.sin(t*4));
-      const p=point.copy(root.position);p.y=gem.position.y+.7;p.project(cam);
+      const p=point.copy(root.position);p.y=i===8?2.55:gem.position.y+.7;p.project(cam);
       const el=labels[i];el.hidden=focus>=0&&!selected;
       el.style.left=Math.max(el.offsetWidth/2+3,Math.min(w-el.offsetWidth/2-3,(1+p.x)*w/2))+'px';
       el.style.top=Math.max(19,(1-p.y)*h/2)+'px';

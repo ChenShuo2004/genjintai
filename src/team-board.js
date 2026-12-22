@@ -51,6 +51,22 @@ export const TEAM_BOARD_AREAS = [
     description: "X / YouTube / TikTok 等海外曝光与技术品牌",
   },
   {
+    id: "ecommerce",
+    name: "货架电商平台",
+    mark: "商",
+    accent: "#ea580c",
+    badgeClass: "bg-orange-500/12 text-orange-700 dark:text-orange-300 border-orange-500/25",
+    description: "淘宝、闲鱼的商品上架、搜索优化与咨询转化",
+  },
+  {
+    id: "aigc",
+    name: "AIGC 制作平台",
+    mark: "创",
+    accent: "#db2777",
+    badgeClass: "bg-pink-500/12 text-pink-700 dark:text-pink-300 border-pink-500/25",
+    description: "即梦、可灵、海螺等平台的作品发布、模板分享与获客",
+  },
+  {
     id: "ops-system",
     name: "运营与交付体系",
     mark: "系",
@@ -62,7 +78,9 @@ export const TEAM_BOARD_AREAS = [
 
 export const socialPlatformGroups = [
   { label: "国内平台", platforms: ["抖音", "小红书", "视频号", "快手", "哔哩哔哩", "微博", "知乎", "微信公众号", "豆瓣", "今日头条", "百家号"] },
-  { label: "国际平台", platforms: ["X / Twitter（推特）", "TikTok", "Instagram", "YouTube", "Facebook", "Threads", "LinkedIn", "Pinterest", "Reddit", "Snapchat", "Twitch", "Telegram", "Discord", "WhatsApp"] },
+  { areaId: "overseas", label: "国际平台", platforms: ["X / Twitter（推特）", "TikTok", "Instagram", "YouTube", "Facebook", "Threads", "LinkedIn", "Pinterest", "Reddit", "Snapchat", "Twitch", "Telegram", "Discord", "WhatsApp"] },
+  { areaId: "ecommerce", label: "货架电商平台", platforms: ["淘宝", "闲鱼"] },
+  { areaId: "aigc", label: "AIGC 制作平台", platforms: ["即梦", "可灵", "海螺"] },
   { label: "其他", platforms: ["其他"] },
 ];
 export const SOCIAL_ACCOUNT_PLATFORMS = socialPlatformGroups.flatMap((group) => group.platforms);

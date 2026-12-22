@@ -1,3 +1,4 @@
+import { buildLeadTrendData } from "../lead-funnel";
 import ProgressCity from "./ProgressCity";
 import {Channels, Metrics, EmptyFeed} from "./BoardOverview";
 import React, { useMemo, useState } from "react";
@@ -193,6 +194,9 @@ export default function TeamBoard({
 
   // Hero 顶部核心统计
   const heroStats = useMemo(() => {
+    const submitted = entries.filter(entry => entry && entry.submissionStatus !== "draft" && entry.date);
+    const dateKeys = [...new Set(submitted.map(entry => entry.date))].sort();
+    const deals = dateKeys.length ? buildLeadTrendData({ entries: submitted, members, dateKeys }).totals.deals : 0;
     const accounts = socialAccounts.map((acc) => normalizeSocialAccount(acc));
     const activeAccounts = accounts.filter((acc) => acc.status === "运营中");
     const totalFollowers = accounts.reduce((sum, acc) => sum + Number(acc.currentFollowers || 0), 0);
@@ -210,6 +214,7 @@ export default function TeamBoard({
     );
 
     return {
+      deals,
       activeAccountCount: activeAccounts.length,
       totalAccountCount: accounts.length,
       platformCount: platforms,
@@ -219,7 +224,7 @@ export default function TeamBoard({
       docCount: activeDocs.length,
       totalVersions,
     };
-  }, [socialAccounts, allDynamics, knowledgeDocs]);
+  }, [socialAccounts, allDynamics, knowledgeDocs, entries, members]);
 
   const selectedItem = useMemo(
     () => activeItems.find((item) => item.id === selectedItemId) || null,
@@ -379,7 +384,7 @@ export default function TeamBoard({
         <button onClick={()=>onNavigate("socialAccounts")}>账号管理 <ArrowUpRight size={14}/></button>
       </nav>
       {activeTab==="dynamics" && <>
-        <ProgressCity items={activeItems} records={allDynamics} area={selectedAreaId}
+        <ProgressCity stats={heroStats} showTraffic={()=>setActiveTab("traffic")} items={activeItems} records={allDynamics} area={selectedAreaId}
           choose={setSelectedAreaId} create={openCreateItem} view={setSelectedFeedRecord} open={setSelectedItemId}/>
         <Metrics rows={[
           ["运营账号",heroStats.activeAccountCount,heroStats.platformCount+" 个平台",()=>onNavigate("socialAccounts")],

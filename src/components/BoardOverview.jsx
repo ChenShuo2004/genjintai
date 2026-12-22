@@ -1,5 +1,5 @@
 import React, {useEffect,useRef} from "react";
-import {ArrowUpRight, ChevronRight, Plus, Globe2, Scissors, Blocks, Music2, Video, BookOpen, Layers, Send} from "lucide-react";
+import {ArrowUpRight, ChevronRight, Plus, Globe2, Scissors, Blocks, Music2, Video, BookOpen, Layers, ShoppingBag, Sparkles, Send} from "lucide-react";
 import {TEAM_BOARD_AREAS,normalizeSocialAccount,socialPlatformGroups} from "../team-board";
 import "./overview.css";
 
@@ -45,18 +45,22 @@ export function Metrics({rows}){
   })}</div>
 }
 
-const marks=[BookOpen,Video,Music2,Blocks,Scissors,Globe2,Layers];
+const marks=[BookOpen,Video,Music2,Blocks,Scissors,Globe2,ShoppingBag,Sparkles,Layers];
 export function Channels({items,accounts,records,choose,create}){
   const registered=accounts.map(a=>normalizeSocialAccount(a));
+  const channels=TEAM_BOARD_AREAS.filter(a=>a.id!=="ops-system");
+  const covered=channels.filter(a=>items.some(item=>item.areaId===a.id)).length;
   return <section className="bo-panel">
-    <header><h2>渠道布局</h2><small>已布局　{new Set(items.map(a=>a.areaId)).size} / {TEAM_BOARD_AREAS.length}</small></header>
+    <header><h2>渠道布局</h2><small>已布局　{covered} / {channels.length}</small></header>
     {TEAM_BOARD_AREAS.map(({id,name,accent,description},i)=>{
       const Icon=marks[i];
       const tasks=items.filter(a=>a.areaId===id);
-      const linked=registered.filter(a=>a.platform===name || (id==="overseas" && socialPlatformGroups[1].platforms.includes(a.platform)));
+      const linked=registered.filter(a=>a.platform===name || socialPlatformGroups.some(group=>group.areaId===id && group.platforms.includes(a.platform)));
       const owners=[...new Set([...tasks,...linked].map(a=>a.owner).filter(Boolean))];
       const latest=records.find(a=>a.areaId===id);
-      return <div className="bo-channel" key={id}>
+      return <React.Fragment key={id}>
+        {id==="ops-system" && <header><h2>内部协作</h2></header>}
+        <div className="bo-channel">
         <button onClick={()=>choose(id)}>
           <span style={{background:accent}}><Icon size={18}/></span>
           <div><b>{name}</b><small>{owners.join("、")||"待分配"}</small></div>
@@ -64,7 +68,7 @@ export function Channels({items,accounts,records,choose,create}){
           <small>{tasks.length} 项</small><ChevronRight size={14}/>
         </button>
         <button aria-label={"新建"+name+"事项"} title={"新建"+name+"事项"} onClick={()=>create(id)}><Plus size={16}/></button>
-      </div>
+      </div></React.Fragment>
     })}
   </section>
 }

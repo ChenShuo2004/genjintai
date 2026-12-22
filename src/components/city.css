@@ -48,3 +48,8 @@
 .city-replay span{font-size:10px}
 }
 @media(prefers-reduced-motion:reduce){.city-note,.bo-progress>div{animation:none}}
+
+@container(max-width:330px){.city .district{padding:4px 3px;font-size:9px;gap:2px}.district b{font-size:10px}}
+.city .district.hub{background:#0b3858ed;border-color:#67f7ff;color:white;box-shadow:0 0 14px #33dfff59}
+.hub-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0;color:#b4c9e9;font-size:12px}
+.hub-stats strong{display:block;font:600 20px monospace;color:#77f6ff;overflow-wrap:anywhere}
