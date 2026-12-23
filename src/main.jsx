@@ -5037,6 +5037,7 @@ function App() {
     let refreshTimer = null;
     let refreshPromise = null;
     let refreshAgain = false;
+    let lastRefreshAt = 0;
 
     const applySnapshot = (cloudSnapshot) => {
       const snapshot = overlayPendingOperations(cloudSnapshot);
@@ -5068,18 +5069,18 @@ function App() {
           summary: `${account.platform} · ${account.owner}`,
         })),
       ].sort((a, b) => String(b.deletedAt).localeCompare(String(a.deletedAt)));
-      const dailyKeys = [];
+      const dailyKeys = new Set();
       for (let index = 0; index < window.localStorage.length; index += 1) {
         const key = window.localStorage.key(index);
-        if (key?.startsWith("daily-entry:")) dailyKeys.push(key);
+        if (key?.startsWith("daily-entry:")) dailyKeys.add(key);
       }
-      dailyKeys.forEach((key) => window.localStorage.removeItem(key));
       dailyEntries.forEach((entry) => {
-        window.localStorage.setItem(
-          dailyEntryKey(entry.memberId, entry.date),
-          JSON.stringify(entry)
-        );
+        const key = dailyEntryKey(entry.memberId, entry.date);
+        const value = JSON.stringify(entry);
+        if (window.localStorage.getItem(key) !== value) window.localStorage.setItem(key, value);
+        dailyKeys.delete(key);
       });
+      dailyKeys.forEach((key) => window.localStorage.removeItem(key));
       window.localStorage.setItem(
         LONG_TERM_STORAGE_KEY,
         JSON.stringify(sharedLongTermItems)
@@ -5109,9 +5110,11 @@ function App() {
 
       refreshPromise = (async () => {
         try {
+          lastRefreshAt = Date.now();
           const snapshot = await fetchCloudSnapshot();
           applySnapshot(snapshot);
         } catch (error) {
+          lastRefreshAt = 0;
           console.error("团队数据同步失败", error);
         }
       })();
@@ -5128,14 +5131,15 @@ function App() {
       }
     };
 
-    const scheduleRefresh = (delay = 0) => {
+    const scheduleRefresh = (delay = 0, force = false) => {
+      if (!force && Date.now() - lastRefreshAt < 5 * 60_000) return;
       window.clearTimeout(refreshTimer);
       refreshTimer = window.setTimeout(refreshFromCloud, delay);
     };
 
     scheduleRefresh();
     const unsubscribe = subscribeToCloudChanges(
-      () => scheduleRefresh(180),
+      () => scheduleRefresh(180, true),
       (status, error) => {
         if (status === "SUBSCRIBED") {
           scheduleRefresh();
@@ -5149,12 +5153,12 @@ function App() {
       if (document.visibilityState === "visible") scheduleRefresh();
     };
     const handlePageShow = () => scheduleRefresh();
-    const handleOnline = () => scheduleRefresh();
+    const handleOnline = () => scheduleRefresh(0, true);
     const fallbackRefreshTimer = window.setInterval(() => {
       if (document.visibilityState === "visible" && navigator.onLine) {
         scheduleRefresh();
       }
-    }, 60_000);
+    }, 5 * 60_000);
 
     window.addEventListener("focus", handleFocus);
     window.addEventListener("pageshow", handlePageShow);

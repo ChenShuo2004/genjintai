@@ -32,24 +32,28 @@ export const fetchCloudSnapshot = async ({ includeDeleted = true } = {}) => {
   if (!supabase) return null;
 
   const fields = "payload,revision,updated_by_member_id,deleted_at,deleted_by_member_id";
-  const [dailyRows, longTermRows, accountRows, memberRows] = await Promise.all([
-    supabase.from("daily_entries").select(fields).order("updated_at", { ascending: false }),
+  const fetchDailyRows = async () => {
+    const rows = [];
+    for (let offset = 0; ; offset += 1000) {
+      const page = unwrap(await supabase.from("daily_entries").select(fields)
+        .order("updated_at", { ascending: false })
+        .order("entry_date", { ascending: false })
+        .order("member_id", { ascending: true })
+        .range(offset, offset + 999));
+      rows.push(...page);
+      if (page.length < 1000) return rows;
+    }
+  };
+  const [dailyRows, longTermRows, accountRows, memberRows, notificationRows, knowledgeRows] = await Promise.all([
+    fetchDailyRows(),
     supabase.from("long_term_items").select(fields).order("updated_at", { ascending: false }),
     supabase.from("social_accounts").select(fields).order("updated_at", { ascending: false }),
     supabase.from("members").select("*").eq("is_active", true).order("created_at"),
+    supabase.from("team_notifications").select("*").order("created_at", { ascending: false }).limit(200),
+    supabase.from("knowledge_docs").select(fields).order("updated_at", { ascending: false }),
   ]);
-  const notificationRows = await supabase
-    .from("team_notifications")
-    .select("*")
-    .order("created_at", { ascending: false })
-    .limit(200);
   const notificationsUnavailable = notificationRows.error?.code === "42P01";
   if (notificationRows.error && !notificationsUnavailable) throw notificationRows.error;
-
-  const knowledgeRows = await supabase
-    .from("knowledge_docs")
-    .select(fields)
-    .order("updated_at", { ascending: false });
   const knowledgeUnavailable = Boolean(knowledgeRows.error);
 
   // Older knowledge RPCs store soft deletes only in the document payload.
@@ -60,7 +64,7 @@ export const fetchCloudSnapshot = async ({ includeDeleted = true } = {}) => {
   }));
   const keep = (row) => includeDeleted || !row.deleted_at;
   return {
-    dailyEntries: unwrap(dailyRows).filter(keep).map(withMetadata),
+    dailyEntries: dailyRows.filter(keep).map(withMetadata),
     longTermItems: unwrap(longTermRows).filter(keep).map(withMetadata),
     socialAccounts: unwrap(accountRows).filter(keep).map(withMetadata),
     knowledgeReady: !knowledgeUnavailable,
