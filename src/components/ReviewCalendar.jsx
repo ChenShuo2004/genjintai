@@ -5,6 +5,14 @@ import { deleteReviewImages, exportReviewMarkdown, getReviewImage, imageIds, sav
 
 const keyFor = id => `genjintai-local-reviews-v1-${id}`;
 const preferenceKeyFor = id => `genjintai-review-booking-preference-v1-${id}`;
+const calendarCacheKey = (id, month) => `genjintai-review-calendar-v1-${id}-${month}`;
+const upcomingCacheKey = id => `genjintai-review-upcoming-v1-${id}`;
+const readCache = key => {
+  try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; }
+};
+const writeCache = (key, value) => {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* Cache is optional. */ }
+};
 const readPreference = id => {
   try {
     const x=JSON.parse(localStorage.getItem(preferenceKeyFor(id))||'{}');
@@ -42,9 +50,10 @@ function ReviewImagePreview({memberId,id}) {
 
 export default function ReviewCalendar({currentMember,members}) {
   const [month,setMonth]=useState(()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),1)});
-  const [checkins,setCheckins]=useState([]);
-  const [schedules,setSchedules]=useState([]);
-  const [upcoming,setUpcoming]=useState([]);
+  const [checkins,setCheckins]=useState(()=>readCache(calendarCacheKey(currentMember.id,monthKey(new Date())))?.checkins||[]);
+  const [schedules,setSchedules]=useState(()=>readCache(calendarCacheKey(currentMember.id,monthKey(new Date())))?.schedules||[]);
+  const [upcoming,setUpcoming]=useState(()=>readCache(upcomingCacheKey(currentMember.id))||[]);
+  const [cloudLoading,setCloudLoading]=useState(()=>!readCache(calendarCacheKey(currentMember.id,monthKey(new Date()))));
   const [batches,setBatches]=useState([]);
   const [newSchedules,setNewSchedules]=useState([]);
   const [bookingMode,setBookingMode]=useState(()=>readPreference(currentMember.id).mode);
@@ -58,6 +67,7 @@ export default function ReviewCalendar({currentMember,members}) {
   const [status,setStatus]=useState('');
   const [busy,setBusy]=useState(false);
   const bodyRef=useRef(null);
+  const cloudRequest=useRef(0);
   const isObserver=Boolean(currentMember.isObserver);
   const year=month.getFullYear(), monthIndex=month.getMonth();
   const first=new Date(year,monthIndex,1).getDay();
@@ -80,27 +90,42 @@ export default function ReviewCalendar({currentMember,members}) {
   const loadCloud=async()=>{
     if(!isSupabaseConfigured){setStatus('云端未配置，暂时无法读取日历。');return}
     const from=`${monthKey(month)}-01`,to=`${monthKey(new Date(year,monthIndex+1,1))}-01`;
+    const request=++cloudRequest.current;
+    setCloudLoading(true);
     let cq=supabase.from('review_checkins').select('member_id,review_date').gte('review_date',from).lt('review_date',to);
     let sq=supabase.from('review_schedules').select('member_id,review_date').gte('review_date',from).lt('review_date',to);
     if(!isObserver){cq=cq.eq('member_id',myId);sq=sq.eq('member_id',myId)}
-    const [c,s]=await Promise.all([cq,sq]);
+    const futureQuery=isObserver?Promise.resolve(null):supabase.from('review_schedules').select('member_id,review_date').eq('member_id',myId).gte('review_date',today()).order('review_date').limit(100);
+    let c,s,future;
+    try { [c,s,future]=await Promise.all([cq,sq,futureQuery]); }
+    catch(error){if(request===cloudRequest.current){setCloudLoading(false);setStatus(`日历加载失败：${error.message}`)}return}
+    if(request!==cloudRequest.current)return;
+    setCloudLoading(false);
     if(c.error||s.error){setStatus(`日历加载失败：${(c.error||s.error).message}`);return}
     setCheckins(c.data||[]);setSchedules(s.data||[]);
-    if(!isObserver){const {data:future,error:futureError}=await supabase.from('review_schedules').select('member_id,review_date').eq('member_id',myId).gte('review_date',today()).order('review_date').limit(100);if(futureError)setStatus(`排期加载失败：${futureError.message}`);else setUpcoming(future||[])}
+    writeCache(calendarCacheKey(myId,monthKey(month)),{checkins:c.data||[],schedules:s.data||[]});
+    if(future){if(future.error)setStatus(`排期加载失败：${future.error.message}`);else{setUpcoming(future.data||[]);writeCache(upcomingCacheKey(myId),future.data||[])}}
   };
   const loadBatches=async()=>{
     if(!isSupabaseConfigured)return;
     let bq=supabase.from('review_md_batches').select('id,member_id,batch_no,review_dates,created_at,sent_at').order('created_at',{ascending:false});
     if(!isObserver)bq=bq.eq('member_id',myId);
-    const {data,error}=await bq;
+    const recentQuery=isObserver?Promise.resolve(null):supabase.from('review_schedules').select('review_date').eq('member_id',myId).gte('review_date','2026-12-20').order('review_date');
+    const [{data,error},recent]=await Promise.all([bq,recentQuery]);
     if(error){setStatus(`MD 打包状态加载失败：${error.message}`);return}
     setBatches(data||[]);
-    if(!isObserver){
-      const {data:recent,error:recentError}=await supabase.from('review_schedules').select('review_date').eq('member_id',myId).gte('review_date','2026-12-20').order('review_date');
-      if(recentError)setStatus(`排期计数加载失败：${recentError.message}`);else setNewSchedules(recent||[]);
+    if(recent){
+      if(recent.error)setStatus(`排期计数加载失败：${recent.error.message}`);else setNewSchedules(recent.data||[]);
     }
   };
-  useEffect(()=>{loadCloud()},[year,monthIndex,myId]);
+  useEffect(()=>{
+    const cached=readCache(calendarCacheKey(myId,monthKey(month)));
+    setCheckins(cached?.checkins||[]);setSchedules(cached?.schedules||[]);
+    setUpcoming(readCache(upcomingCacheKey(myId))||[]);
+    setCloudLoading(!cached);
+    loadCloud();
+    return ()=>{cloudRequest.current++};
+  },[year,monthIndex,myId]);
   useEffect(()=>{loadBatches()},[myId,isObserver]);
   useEffect(()=>{setLocal(readLocal(myId));setSelected([]);setDeletePendingDate(null);const preference=readPreference(myId);setBookingMode(preference.mode);setIntervalDays(preference.interval);setBookingCount(preference.count)},[myId]);
   useEffect(()=>{
@@ -202,6 +227,7 @@ export default function ReviewCalendar({currentMember,members}) {
   const chooseDate=d=>{setDate(d)};
   return <main className="mx-auto max-w-7xl space-y-5 px-4 py-6 pb-24 sm:px-6 lg:px-8">
     <div className="flex flex-wrap items-end justify-between gap-4"><div><div className="flex items-center gap-2 text-sm text-muted-foreground"><CalendarDays size={16}/> 四天复盘</div><h1 className="mt-1 text-3xl font-semibold tracking-tight">{year} 年 {monthIndex+1} 月</h1><p className="mt-1 text-sm text-muted-foreground">灰色是已预约，成员颜色是已登记复盘。云端不保存正文。</p></div><div className="flex items-center gap-2"><button className="rounded-lg border px-3 py-2 text-sm hover:bg-muted" onClick={()=>move(-1)} aria-label="上个月"><ChevronLeft size={17}/></button><button className="rounded-lg border px-3 py-2 text-sm hover:bg-muted" onClick={()=>setMonth(new Date(new Date().getFullYear(),new Date().getMonth(),1))}>今天</button><button className="rounded-lg border px-3 py-2 text-sm hover:bg-muted" onClick={()=>move(1)} aria-label="下个月"><ChevronRight size={17}/></button></div></div>
+    {cloudLoading&&<p role="status" className="text-xs text-muted-foreground">正在核对云端日期，已保存的本机内容可先查看。</p>}
     <div className="grid gap-5 xl:grid-cols-[240px_minmax(0,1fr)]"><aside className="rounded-xl border bg-background p-4"><h2 className="text-sm font-semibold">{isObserver?'成员颜色 · 本月完成次数':'我的复盘排期'}</h2>{isObserver?<div className="mt-4 space-y-3">{members.map(m=><div key={m.id} className="flex items-center justify-between gap-2 text-sm"><span className="flex items-center gap-2"><i className="size-2.5 rounded-full" style={{background:m.color}}/>{m.name}</span><span className="tabular-nums text-muted-foreground">{countFor(m)}</span></div>)}</div>:<><div className="mt-4 rounded-lg border bg-muted/20 p-3"><div className="text-sm font-medium">{date}</div><div className="mt-1 text-xs text-muted-foreground">点击日历日期，再预约或撤销。排期设置会按成员记住，下次打开可直接沿用。</div><select value={bookingMode} onChange={e=>setBookingMode(e.target.value)} className="mt-3 w-full rounded-lg border bg-background px-3 py-2 text-sm" aria-label="预约方式"><option value="single">只预约这一天</option><option value="count">排指定次数</option><option value="month">排到本月末</option></select>{bookingMode!=='single'&&<label className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">每 <input type="number" min="1" max="90" value={intervalDays} onChange={e=>setIntervalDays(e.target.value)} aria-label="间隔天数" className="w-16 rounded-lg border bg-background px-2 py-1.5 text-center text-sm text-foreground"/> 天写一次</label>}{bookingMode==='count'&&<label className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">排 <input type="number" min="1" max="30" value={bookingCount} onChange={e=>setBookingCount(e.target.value)} aria-label="预约次数" className="w-16 rounded-lg border bg-background px-2 py-1.5 text-center text-sm text-foreground"/> 次</label>}<p className="mt-2 text-xs text-muted-foreground">{plan.length?`将预约 ${plan.length} 天：${plan[0]}${plan.length>1?` 至 ${plan.at(-1)}`:''}`:'请填写有效的排期参数'}</p><button disabled={busy||!date||date<today()||!plan.length} onClick={reserve} className="mt-3 w-full rounded-lg border bg-background px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50">确认预约</button>{selectedSchedule&&<button onClick={()=>removeSchedule(date)} disabled={busy} className="mt-2 w-full rounded-lg border px-3 py-2 text-sm text-destructive hover:bg-destructive/10 disabled:opacity-50">删除这天的预约</button>}</div><div className="mt-5 flex items-center justify-between border-t pt-4 text-xs font-semibold"><span>接下来的预约</span><button onClick={clearMonth} disabled={busy||!visibleSchedules.some(e=>String(e.member_id)===myId)} className="font-normal text-muted-foreground hover:text-destructive disabled:opacity-40">清空本月</button></div><div className="mt-2 space-y-2">{mySchedules.length?mySchedules.map(e=><div key={e.review_date} className="flex items-center justify-between gap-2 text-xs"><button onClick={()=>{chooseDate(e.review_date);const x=new Date(`${e.review_date}T12:00:00`);setMonth(new Date(x.getFullYear(),x.getMonth(),1))}} className="underline-offset-2 hover:underline">{e.review_date}</button><span className={isChecked(myId,e.review_date)?'text-primary':'text-muted-foreground'}>{isChecked(myId,e.review_date)?'已复盘':'待复盘'}</span><button onClick={()=>removeSchedule(e.review_date)} disabled={busy} title="删除预约" aria-label={`删除 ${e.review_date} 的预约`} className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-40"><Trash2 size={13}/></button></div>):<p className="text-xs text-muted-foreground">还没有预约。</p>}</div></>}<p className="mt-6 border-t pt-4 text-xs leading-5 text-muted-foreground">{isObserver?'彩色标记表示已登记，不代表正文已上传或被阅读。':'预约日期保存在云端；当天 9:01 提醒仍未登记的人。'}</p></aside>
     <div className="overflow-hidden rounded-xl border bg-background"><div className="grid grid-cols-7 border-b bg-muted/30 text-center text-xs text-muted-foreground">{['周日','周一','周二','周三','周四','周五','周六'].map(x=><div className="py-3" key={x}>{x}</div>)}</div><div className="grid grid-cols-7">{cells.map((day,i)=>{const valid=day>0&&day<=days;const d=valid?`${monthKey(month)}-${String(day).padStart(2,'0')}`:'';const es=byDate.get(d)||[];return <div key={i} role={valid?"button":undefined} tabIndex={valid?0:undefined} onClick={()=>valid&&chooseDate(d)} onKeyDown={e=>{if(valid&&(e.key==="Enter"||e.key===" ")){e.preventDefault();chooseDate(d)}}} className={`min-h-24 border-r border-b p-2 text-left align-top transition-colors sm:min-h-28 ${valid?'hover:bg-muted/40':'bg-muted/15'} ${date===d?'bg-primary/5 ring-1 ring-inset ring-primary/50':''}`}><span className={`inline-grid size-6 place-items-center rounded-full text-xs ${d===today()?'bg-primary text-primary-foreground':''}`}>{valid?day:''}</span><div className="mt-1 space-y-1">{es.map(e=>{const m=members.find(x=>String(x.id)===String(e.member_id))||currentMember;const done=isChecked(e.member_id,d);return <div key={e.member_id} className="truncate rounded px-1.5 py-0.5 text-[11px] font-medium" style={done?{background:`${m.color}20`,color:m.color,borderLeft:`3px solid ${m.color}`}:{background:'#e5e7eb',color:'#6b7280',borderLeft:'3px solid #9ca3af'}}>{m.name} · {done?'已复盘':'待复盘'}</div>})}</div>{!isObserver&&valid&&visibleSchedules.some(e=>String(e.member_id)===myId&&e.review_date===d)&&<button type="button" onClick={e=>{e.stopPropagation();removeSchedule(d)}} disabled={busy} aria-label={`删除 ${d} 的预约`} title="删除预约" className="mt-1 rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"><Trash2 size={13}/></button>}</div>})}</div></div></div>
     <section className="rounded-xl border bg-background p-5 sm:p-6"><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-semibold">{isObserver?'MD 四次一包 · 团队状态':'MD 四次一包'}</h2><p className="mt-1 text-xs text-muted-foreground">{isObserver?'这里只记录成员声明是否已发送，不保存 MD 文件。':`从 2026-12-20 的预约日期开始计数，已排 ${progress}/4 次。${nextPackingDate?`第 4 次是 ${nextPackingDate}，当天提醒打包。`:`还差 ${4-progress} 次排期。`}补登记可在之后完成。`}</p></div><button onClick={loadBatches} className="rounded-lg border px-3 py-1.5 text-xs hover:bg-muted">刷新状态</button></div><div className="mt-4 grid gap-3 sm:grid-cols-2">{batches.length?batches.map(batch=>{const owner=members.find(m=>String(m.id)===String(batch.member_id));const missing=isObserver?[]:batch.review_dates.filter(d=>!local[d]?.trim());return <article key={batch.id} className="rounded-lg border p-4"><div className="flex items-center justify-between gap-2"><strong className="text-sm">{isObserver?`${owner?.name||batch.member_id} · `:''}第 {batch.batch_no} 包</strong><span className={`rounded px-2 py-0.5 text-xs ${batch.sent_at?'bg-emerald-100 text-emerald-800':'bg-amber-100 text-amber-800'}`}>{batch.sent_at?'成员标记已发送':'待打包发送'}</span></div><p className="mt-2 text-xs text-muted-foreground">{batch.review_dates.join(' · ')}</p>{!isObserver&&<><div className="mt-3 flex flex-wrap gap-2"><button onClick={()=>exportBatch(batch)} disabled={missing.length>0} className="rounded-lg border px-3 py-1.5 text-xs hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50">导出这四次 MD</button><button onClick={()=>setBatchSent(batch,!batch.sent_at)} disabled={busy} className="rounded-lg border px-3 py-1.5 text-xs hover:bg-muted disabled:opacity-50">{batch.sent_at?'撤销已发送':'我已发送给思考中'}</button></div>{missing.length>0&&<p className="mt-2 text-xs text-muted-foreground">本机缺少 {missing.length} 条正文；可从原设备导出后再发送。</p>}</>}</article>}):<p className="text-xs text-muted-foreground">{isObserver?'暂时没有新的四次一包记录。':'第 4 个预约复盘日到来后，这里会出现待打包记录。'}</p>}</div></section>
