@@ -95,16 +95,21 @@ export default function ReviewCalendar({currentMember,members}) {
     let cq=supabase.from('review_checkins').select('member_id,review_date').gte('review_date',from).lt('review_date',to);
     let sq=supabase.from('review_schedules').select('member_id,review_date').gte('review_date',from).lt('review_date',to);
     if(!isObserver){cq=cq.eq('member_id',myId);sq=sq.eq('member_id',myId)}
-    const futureQuery=isObserver?Promise.resolve(null):supabase.from('review_schedules').select('member_id,review_date').eq('member_id',myId).gte('review_date',today()).order('review_date').limit(100);
-    let c,s,future;
-    try { [c,s,future]=await Promise.all([cq,sq,futureQuery]); }
+    const futureQuery=isObserver?null:supabase.from('review_schedules').select('member_id,review_date').eq('member_id',myId).gte('review_date',today()).order('review_date').limit(100);
+    let c,s;
+    try { [c,s]=await Promise.all([cq,sq]); }
     catch(error){if(request===cloudRequest.current){setCloudLoading(false);setStatus(`日历加载失败：${error.message}`)}return}
     if(request!==cloudRequest.current)return;
     setCloudLoading(false);
     if(c.error||s.error){setStatus(`日历加载失败：${(c.error||s.error).message}`);return}
     setCheckins(c.data||[]);setSchedules(s.data||[]);
     writeCache(calendarCacheKey(myId,monthKey(month)),{checkins:c.data||[],schedules:s.data||[]});
-    if(future){if(future.error)setStatus(`排期加载失败：${future.error.message}`);else{setUpcoming(future.data||[]);writeCache(upcomingCacheKey(myId),future.data||[])}}
+    if(futureQuery){
+      const future=await futureQuery;
+      if(request!==cloudRequest.current)return;
+      if(future.error)setStatus(`排期加载失败：${future.error.message}`);
+      else{setUpcoming(future.data||[]);writeCache(upcomingCacheKey(myId),future.data||[])}
+    }
   };
   const loadBatches=async()=>{
     if(!isSupabaseConfigured)return;
