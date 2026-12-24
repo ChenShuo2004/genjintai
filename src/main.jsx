@@ -1704,6 +1704,68 @@ function SocialTrendModal({ platform, entries, accounts, selectedDate, onClose }
   );
 }
 
+function OrderRevenueOverview({ entries, endDate }) {
+  const summary = useMemo(() => {
+    const days = Array.from({ length: 30 }, (_, index) => {
+      const date = new Date(`${endDate}T12:00:00`);
+      date.setDate(date.getDate() - 29 + index);
+      return formatDateKey(date);
+    });
+    const amounts = new Map(days.map((day) => [day, 0]));
+    const sellers = new Map();
+    let allAmount = 0;
+    let recentCount = 0;
+    for (const entry of entries) {
+      if (!isEntryConfirmed(entry) || entry.date > endDate) continue;
+      for (const order of extractEntryOrders(entry)) {
+        const amount = getOrderTotalAmount(order);
+        allAmount += amount;
+        if (!amounts.has(entry.date)) continue;
+        amounts.set(entry.date, amounts.get(entry.date) + amount);
+        recentCount += order.quantity;
+        sellers.set(order.sellerName, (sellers.get(order.sellerName) || 0) + amount);
+      }
+    }
+    return { days, amounts: days.map((day) => amounts.get(day)), allAmount, recentCount,
+      recentAmount: [...amounts.values()].reduce((sum, amount) => sum + amount, 0),
+      sellers: [...sellers].sort((a, b) => b[1] - a[1]) };
+  }, [entries, endDate]);
+  const money = amount => `¥${amount.toLocaleString("zh-CN", { maximumFractionDigits: 2 })}`;
+  const width = 760, height = 210, left = 48, right = 18, top = 18, bottom = 30;
+  const plotWidth = width - left - right, plotHeight = height - top - bottom;
+  const maximum = Math.max(1, ...summary.amounts);
+  const x = index => left + plotWidth * index / 29;
+  const y = amount => top + plotHeight * (1 - amount / maximum);
+  const points = summary.amounts.map((amount, index) => `${x(index)},${y(amount)}`).join(" ");
+  return <Frame>
+    <FrameHeader className="flex flex-wrap items-start justify-between gap-2">
+      <div><FrameTitle>收款信息</FrameTitle><p className="mt-1 text-xs text-muted-foreground">按已提交日报中的订单金额统计，未区分实际到账。</p></div>
+      <span className="text-xs text-muted-foreground">截至 {formatShortDate(endDate)} · 近 30 天趋势</span>
+    </FrameHeader>
+    <FramePanel className="grid gap-5 p-4 lg:grid-cols-[minmax(0,1fr)_220px]">
+      <div className="min-w-0">
+        <div className="mb-4 grid gap-3 sm:grid-cols-3">
+          <div><span className="text-xs text-muted-foreground">累计登记金额</span><strong className="mt-1 block font-heading text-xl tabular-nums">{money(summary.allAmount)}</strong></div>
+          <div><span className="text-xs text-muted-foreground">近 30 天金额</span><strong className="mt-1 block font-heading text-xl tabular-nums">{money(summary.recentAmount)}</strong></div>
+          <div><span className="text-xs text-muted-foreground">近 30 天出单</span><strong className="mt-1 block font-heading text-xl tabular-nums">{summary.recentCount} 单</strong></div>
+        </div>
+        <div className="overflow-x-auto">
+          <svg viewBox={`0 0 ${width} ${height}`} className="block h-auto w-full min-w-[520px]" role="img" aria-label="近 30 天每日登记订单金额折线图">
+            {[0, 0.5, 1].map(ratio => <g key={ratio}><line x1={left} x2={width-right} y1={y(maximum*ratio)} y2={y(maximum*ratio)} stroke="var(--border)"/><text x={left-8} y={y(maximum*ratio)+4} textAnchor="end" fill="var(--muted-foreground)" fontSize="11">{Math.round(maximum*ratio).toLocaleString("zh-CN")}</text></g>)}
+            <polyline points={points} fill="none" stroke="var(--primary)" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round"/>
+            {summary.amounts.map((amount,index) => <circle key={summary.days[index]} cx={x(index)} cy={y(amount)} r={amount?3.5:2} fill="var(--primary)"><title>{summary.days[index]} · {money(amount)}</title></circle>)}
+            {[0,7,14,21,29].map(index => <text key={index} x={x(index)} y={height-8} textAnchor="middle" fill="var(--muted-foreground)" fontSize="11">{summary.days[index].slice(5).replace('-', '/')}</text>)}
+          </svg>
+        </div>
+      </div>
+      <div className="border-t pt-4 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
+        <h3 className="text-sm font-semibold">近 30 天 · 出单人</h3>
+        <div className="mt-3 space-y-3">{summary.sellers.length ? summary.sellers.map(([name, amount]) => <div key={name} className="flex justify-between gap-3 text-sm"><span>{name}</span><strong className="tabular-nums">{money(amount)}</strong></div>) : <p className="text-xs text-muted-foreground">暂无登记金额</p>}</div>
+      </div>
+    </FramePanel>
+  </Frame>;
+}
+
 function Dashboard({
   setPage,
   openMember,
@@ -1848,6 +1910,8 @@ function Dashboard({
           onClick={() => setPage("longTerm")}
         />
       </section>
+
+      <OrderRevenueOverview entries={allEntries} endDate={selectedDate} />
 
       <Frame id="team-progress" className="scroll-mt-20">
         <FrameHeader className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
