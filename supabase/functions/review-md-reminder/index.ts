@@ -95,6 +95,6 @@ Deno.serve(async req=>{
     if(logError)throw logError;return reply({ok:true,date:day,writingReminded:writingDue.length,mdReminded:pending.length,newlyDue:newlyDue.length});
   }catch(e){
     if(messageKey)await db.from('review_md_reminder_deliveries').upsert({message_key:messageKey,status:'failed',summary:{},sent_at:new Date().toISOString()},{onConflict:'message_key'});
-    return reply({error:e instanceof Error?e.message:String(e)},500);
+    return reply({error:e instanceof Error?e.message:JSON.stringify(e)},500);
   }
 });
