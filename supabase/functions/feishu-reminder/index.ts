@@ -898,7 +898,8 @@ Deno.serve(async (request) => {
             quantity: Math.max(1, Math.trunc(numberValue(item?.quantity) || 1)),
             orderType,
             amount: Math.max(0, numberValue(item?.amount)),
-            amountMode: item?.amountMode === "total" ? "total" : "unit",
+            amountMode: item?.amountMode === "total" || (memberName === "清源" && !item?.amountMode)
+              ? "total" : "unit",
             deliveryCycle: String(item?.deliveryCycle || "").trim(),
           });
         }

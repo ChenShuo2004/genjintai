@@ -155,6 +155,11 @@ const TEAM_ORDER_REPORTER_NAMES = new Set(["清源", "小昌"]);
 const ORDER_REPORTER_NAMES = new Set([...TEAM_ORDER_REPORTER_NAMES, "陈硕"]);
 const ORDER_DELIVERY_CYCLES = ["1天", "2天", "3-7天", "7天以上"];
 const ORDER_AMOUNT_MODE_TOTAL = "total";
+const orderAmountMode = (item, reporterName) =>
+  item?.amountMode === ORDER_AMOUNT_MODE_TOTAL ||
+  (reporterName === "清源" && !item?.amountMode)
+    ? ORDER_AMOUNT_MODE_TOTAL
+    : "unit";
 const canReportOrders = (memberName) => ORDER_REPORTER_NAMES.has(String(memberName || ""));
 const isTeamOrderReporter = (memberName) => TEAM_ORDER_REPORTER_NAMES.has(String(memberName || ""));
 const createBlankOrderItem = (sellerName = "", amountMode = ORDER_AMOUNT_MODE_TOTAL) => ({
@@ -172,7 +177,7 @@ const normalizeOrderItemsForForm = (entry, reporterName) => {
       const quantity = Math.max(1, Math.trunc(numberValue(item.quantity) || 1));
       const storedAmount = Math.max(0, numberValue(item.amount));
       const normalizedAmount = isTeamOrderReporter(reporterName)
-        ? item.amountMode === ORDER_AMOUNT_MODE_TOTAL
+        ? orderAmountMode(item, reporterName) === ORDER_AMOUNT_MODE_TOTAL
           ? storedAmount
           : storedAmount * quantity
         : item.amountMode === ORDER_AMOUNT_MODE_TOTAL
@@ -216,7 +221,7 @@ const extractEntryOrders = (entry) => {
         quantity: Math.max(1, Math.trunc(numberValue(item.quantity) || 1)),
         orderType: String(item.orderType || "").trim(),
         amount: numberValue(item.amount),
-        amountMode: item.amountMode === ORDER_AMOUNT_MODE_TOTAL ? ORDER_AMOUNT_MODE_TOTAL : "unit",
+        amountMode: orderAmountMode(item, reporterName),
         deliveryCycle: String(item.deliveryCycle || "").trim(),
       }))
       .filter((item) => item.sellerName && item.orderType);
