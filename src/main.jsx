@@ -170,6 +170,7 @@ const createBlankOrderItem = (sellerName = "", amountMode = ORDER_AMOUNT_MODE_TO
   amount: "",
   amountMode,
   deliveryCycle: "",
+  excludedFromTotals: false,
 });
 const normalizeOrderItemsForForm = (entry, reporterName) => {
   if (Array.isArray(entry?.orderItems) && entry.orderItems.length) {
@@ -191,6 +192,7 @@ const normalizeOrderItemsForForm = (entry, reporterName) => {
         amount: item.amount === 0 || item.amount ? String(normalizedAmount) : "",
         amountMode: isTeamOrderReporter(reporterName) ? ORDER_AMOUNT_MODE_TOTAL : "unit",
         deliveryCycle: String(item.deliveryCycle || ""),
+        excludedFromTotals: item.excludedFromTotals === true,
       };
     });
   }
@@ -214,6 +216,7 @@ const extractEntryOrders = (entry) => {
   if (!canReportOrders(reporterName) || entry?.orderStatus !== "yes") return [];
   if (Array.isArray(entry.orderItems) && entry.orderItems.length) {
     return entry.orderItems
+      .filter((item) => item?.excludedFromTotals !== true)
       .map((item, index) => ({
         id: item.id || `${entry.memberId || reporterName}-order-${index}`,
         reporterName,
@@ -2213,6 +2216,7 @@ function EntryForm({
               amount: Number(item.amount || 0),
               amountMode: isTeamOrderReporter(currentMember.name) ? ORDER_AMOUNT_MODE_TOTAL : "unit",
               deliveryCycle: item.deliveryCycle,
+              excludedFromTotals: item.excludedFromTotals === true,
             }))
           : [],
       orderCount:
@@ -2626,6 +2630,14 @@ function EntryForm({
                         <Trash2 />
                       </Button>
                     </div>
+                    <label className="mb-3 flex items-center gap-2 text-xs text-muted-foreground">
+                      <input
+                        type="checkbox"
+                        checked={item.excludedFromTotals === true}
+                        onChange={(event) => updateOrderItem(item.id, "excludedFromTotals", event.target.checked)}
+                      />
+                      与其他日报重复，不计入团队金额和单量
+                    </label>
                     <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(120px,0.8fr)_minmax(90px,0.55fr)_minmax(210px,1.6fr)_minmax(120px,0.8fr)_minmax(140px,1fr)]">
                       <div className="space-y-2">
                         <label className="block text-sm font-medium text-foreground">

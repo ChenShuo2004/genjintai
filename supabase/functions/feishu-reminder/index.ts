@@ -886,6 +886,7 @@ Deno.serve(async (request) => {
     if (ORDER_REPORTER_NAMES.has(memberName) && payload.orderStatus === "yes") {
       if (Array.isArray(payload.orderItems) && payload.orderItems.length) {
         for (const item of payload.orderItems) {
+          if (item?.excludedFromTotals === true) continue;
           const sellerName = memberName === "陈硕"
             ? "陈硕"
             : String(item?.sellerName || "").trim();
